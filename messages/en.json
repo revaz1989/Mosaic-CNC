@@ -282,5 +282,33 @@
     "warnShareSum": "Material area shares do not add up to 100%.",
     "warnNoMaterials": "Add at least one material to cost the stone.",
     "warnNoArea": "Enter or measure a figure area."
+  },
+  "jobStatus": {
+    "PLANNED": "Planned",
+    "STOCK_CONFIRMED": "Stock confirmed",
+    "CUTTING": "Cutting",
+    "CUTTING_STOPPED": "Cutting stopped",
+    "ASSEMBLY": "Assembly",
+    "COMPLETED": "Completed",
+    "CANCELLED": "Cancelled"
+  },
+  "production": {
+    "newJob": "New job",
+    "jobNumber": "Job",
+    "fromQuote": "From quote",
+    "noJobs": "No jobs yet.",
+    "consumptions": "Consumptions",
+    "noConsumptions": "No consumption recorded yet.",
+    "slabCodeScan": "Scan or type slab code",
+    "recordConsumption": "Record consumption",
+    "consumptionRecorded": "Consumption recorded.",
+    "advanceStatus": "Status",
+    "terminal": "This job is closed.",
+    "invalidTransition": "That status change isn't allowed.",
+    "remnantSuggestions": "Remnant suggestions",
+    "requiredArea": "Required area (m²)",
+    "findRemnants": "Find remnants",
+    "leftover": "Leftover",
+    "noMatches": "No matching slabs found."
   }
 }

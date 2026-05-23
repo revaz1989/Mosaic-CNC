@@ -20,6 +20,10 @@ export function formatPatternCode(year: number, seq: number): string {
   return `PAT-${yy(year)}-${String(seq).padStart(6, "0")}`;
 }
 
+export function formatJobNumber(year: number, seq: number): string {
+  return `JOB-${yy(year)}-${String(seq).padStart(6, "0")}`;
+}
+
 /** Atomically increment a named counter inside a transaction. */
 async function nextSequence(
   tx: Prisma.TransactionClient,
@@ -67,4 +71,13 @@ export async function nextPatternCode(
   const year = now.getUTCFullYear();
   const seq = await nextSequence(tx, `pattern:${year}`);
   return formatPatternCode(year, seq);
+}
+
+export async function nextJobNumber(
+  tx: Prisma.TransactionClient,
+  now: Date = new Date(),
+): Promise<string> {
+  const year = now.getUTCFullYear();
+  const seq = await nextSequence(tx, `job:${year}`);
+  return formatJobNumber(year, seq);
 }

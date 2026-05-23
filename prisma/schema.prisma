@@ -223,9 +223,10 @@ model Slab {
   material   Material        @relation(fields: [materialId], references: [id])
   supplier   Supplier?       @relation(fields: [supplierId], references: [id])
   group      SlabGroup?      @relation(fields: [groupId], references: [id])
-  parentSlab Slab?           @relation("SlabOffcuts", fields: [parentSlabId], references: [id])
-  offcuts    Slab[]          @relation("SlabOffcuts")
-  movements  StockMovement[]
+  parentSlab   Slab?            @relation("SlabOffcuts", fields: [parentSlabId], references: [id])
+  offcuts      Slab[]           @relation("SlabOffcuts")
+  movements    StockMovement[]
+  consumptions JobConsumption[]
 
   @@index([materialId])
   @@index([supplierId])
@@ -407,6 +408,7 @@ model JobConsumption {
   notes      String?
   createdAt  DateTime      @default(now())
   job        ProductionJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  slab       Slab          @relation(fields: [slabId], references: [id])
 
   @@index([jobId])
   @@index([slabId])

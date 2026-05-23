@@ -282,5 +282,33 @@
     "warnShareSum": "მასალების ფართობის წილები არ ჯამდება 100%-მდე.",
     "warnNoMaterials": "დაამატეთ მინიმუმ ერთი მასალა ქვის ღირებულებისთვის.",
     "warnNoArea": "შეიყვანეთ ან გაზომეთ ფიგურის ფართობი."
+  },
+  "jobStatus": {
+    "PLANNED": "დაგეგმილი",
+    "STOCK_CONFIRMED": "მარაგი დადასტურებული",
+    "CUTTING": "იჭრება",
+    "CUTTING_STOPPED": "ჭრა შეჩერებული",
+    "ASSEMBLY": "აწყობა",
+    "COMPLETED": "დასრულებული",
+    "CANCELLED": "გაუქმებული"
+  },
+  "production": {
+    "newJob": "ახალი დავალება",
+    "jobNumber": "დავალება",
+    "fromQuote": "შეთავაზებიდან",
+    "noJobs": "დავალებები ჯერ არ არის.",
+    "consumptions": "მოხმარება",
+    "noConsumptions": "მოხმარება ჯერ არ დაფიქსირებულა.",
+    "slabCodeScan": "დაასკანირეთ ან აკრიფეთ ფილის კოდი",
+    "recordConsumption": "მოხმარების დაფიქსირება",
+    "consumptionRecorded": "მოხმარება დაფიქსირდა.",
+    "advanceStatus": "სტატუსი",
+    "terminal": "დავალება დახურულია.",
+    "invalidTransition": "სტატუსის ეს ცვლილება დაუშვებელია.",
+    "remnantSuggestions": "ნარჩენების შემოთავაზება",
+    "requiredArea": "საჭირო ფართობი (მ²)",
+    "findRemnants": "ნარჩენების ძებნა",
+    "leftover": "ნარჩენი",
+    "noMatches": "შესაბამისი ფილები ვერ მოიძებნა."
   }
 }

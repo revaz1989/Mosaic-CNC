@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import {
   Boxes,
   Calculator,
+  Factory,
   FileText,
   Gem,
   LayoutDashboard,
@@ -33,6 +34,7 @@ const ICONS: Record<string, LucideIcon> = {
   FileText,
   Shapes,
   SlidersHorizontal,
+  Factory,
 };
 
 export function AppSidebar({ sections }: { sections: NavSection[] }) {

@@ -1,0 +1,47 @@
+import { z } from "zod";
+
+export const JOB_STATUSES = [
+  "PLANNED",
+  "STOCK_CONFIRMED",
+  "CUTTING",
+  "CUTTING_STOPPED",
+  "ASSEMBLY",
+  "COMPLETED",
+  "CANCELLED",
+] as const;
+export type JobStatus = (typeof JOB_STATUSES)[number];
+
+export const createJobSchema = z.object({
+  quoteId: z.string().min(1).nullish(),
+  notes: z.string().max(2000).nullish(),
+});
+export type CreateJobInput = z.infer<typeof createJobSchema>;
+
+export const updateJobStatusSchema = z.object({
+  version: z.coerce.number().int().nonnegative(),
+  status: z.enum(JOB_STATUSES),
+});
+export type UpdateJobStatusInput = z.infer<typeof updateJobStatusSchema>;
+
+export const jobConsumeSchema = z.object({
+  slabId: z.string().min(1),
+  slabVersion: z.coerce.number().int().nonnegative(),
+  areaUsedM2: z.coerce.number().positive(),
+  notes: z.string().max(500).nullish(),
+});
+export type JobConsumeInput = z.infer<typeof jobConsumeSchema>;
+
+// Allowed status transitions. CANCELLED reachable from any non-terminal state.
+export const JOB_TRANSITIONS: Record<JobStatus, JobStatus[]> = {
+  PLANNED: ["STOCK_CONFIRMED", "CANCELLED"],
+  STOCK_CONFIRMED: ["CUTTING", "CANCELLED"],
+  CUTTING: ["CUTTING_STOPPED", "ASSEMBLY", "CANCELLED"],
+  CUTTING_STOPPED: ["CUTTING", "ASSEMBLY", "CANCELLED"],
+  ASSEMBLY: ["COMPLETED", "CANCELLED"],
+  COMPLETED: [],
+  CANCELLED: [],
+};
+
+export function canTransition(from: JobStatus, to: JobStatus): boolean {
+  return JOB_TRANSITIONS[from]?.includes(to) ?? false;
+}
