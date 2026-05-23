@@ -32,7 +32,11 @@ export default async function OrderDetailPage({
   setRequestLocale(locale);
 
   const user = await getCurrentUser();
-  if (!user || !hasPermission(user.role, "QUOTES_VIEW")) {
+  if (
+    !user ||
+    (!hasPermission(user.role, "QUOTES_VIEW") &&
+      !hasPermission(user.role, "JOBS_MANAGE"))
+  ) {
     redirect(`/${locale}/dashboard`);
   }
 
