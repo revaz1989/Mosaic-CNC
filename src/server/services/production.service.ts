@@ -4,6 +4,7 @@ import { nextJobNumber } from "@/lib/codes";
 import { AppError, ConflictError, NotFoundError } from "@/lib/errors";
 import {
   canTransition,
+  isTerminalJobStatus,
   type CreateJobInput,
   type JobConsumeInput,
   type JobStatus,
@@ -96,6 +97,9 @@ export async function consumeForJob(
   return prisma.$transaction(async (tx) => {
     const job = await tx.productionJob.findUnique({ where: { id: jobId } });
     if (!job) throw new NotFoundError();
+    if (isTerminalJobStatus(job.status as JobStatus)) {
+      throw new AppError("VALIDATION_ERROR", "production.jobClosed", 422);
+    }
 
     const slab = await tx.slab.findUnique({ where: { id: input.slabId } });
     if (!slab) throw new NotFoundError();

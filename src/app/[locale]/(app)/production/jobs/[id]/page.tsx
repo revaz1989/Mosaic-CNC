@@ -9,7 +9,11 @@ import {
   findRemnantMatches,
 } from "@/server/services/production.service";
 import { materialOptions } from "@/server/services/catalog.service";
-import { JOB_TRANSITIONS, type JobStatus } from "@/lib/validation/production";
+import {
+  JOB_TRANSITIONS,
+  isTerminalJobStatus,
+  type JobStatus,
+} from "@/lib/validation/production";
 import { JobStatusBadge } from "@/components/production/job-status-badge";
 import {
   JobStatusControls,
@@ -52,6 +56,7 @@ export default async function JobDetailPage({
   if (!job) notFound();
 
   const canManage = hasPermission(user.role, "JOBS_MANAGE");
+  const isTerminal = isTerminalJobStatus(job.status as JobStatus);
   const reqArea = typeof sp.reqArea === "string" ? sp.reqArea : undefined;
   const matId = typeof sp.matId === "string" ? sp.matId : undefined;
   const remnants =
@@ -103,7 +108,7 @@ export default async function JobDetailPage({
           </CardContent>
         </Card>
 
-        {canManage ? (
+        {canManage && !isTerminal ? (
           <Card>
             <CardHeader>
               <CardTitle>{t("production.recordConsumption")}</CardTitle>

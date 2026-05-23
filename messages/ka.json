@@ -302,6 +302,7 @@
     "slabCodeScan": "დაასკანირეთ ან აკრიფეთ ფილის კოდი",
     "recordConsumption": "მოხმარების დაფიქსირება",
     "consumptionRecorded": "მოხმარება დაფიქსირდა.",
+    "jobClosed": "დავალება დახურულია.",
     "advanceStatus": "სტატუსი",
     "terminal": "დავალება დახურულია.",
     "invalidTransition": "სტატუსის ეს ცვლილება დაუშვებელია.",

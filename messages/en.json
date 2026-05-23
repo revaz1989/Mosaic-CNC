@@ -302,6 +302,7 @@
     "slabCodeScan": "Scan or type slab code",
     "recordConsumption": "Record consumption",
     "consumptionRecorded": "Consumption recorded.",
+    "jobClosed": "This job is closed.",
     "advanceStatus": "Status",
     "terminal": "This job is closed.",
     "invalidTransition": "That status change isn't allowed.",

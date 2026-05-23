@@ -45,3 +45,7 @@ export const JOB_TRANSITIONS: Record<JobStatus, JobStatus[]> = {
 export function canTransition(from: JobStatus, to: JobStatus): boolean {
   return JOB_TRANSITIONS[from]?.includes(to) ?? false;
 }
+
+export function isTerminalJobStatus(status: JobStatus): boolean {
+  return status === "COMPLETED" || status === "CANCELLED";
+}
