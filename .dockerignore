@@ -18,4 +18,3 @@ Dockerfile
 .dockerignore
 compose.dev.yml
 README.md
-stone_mosaic_erp_ai_coding_agent_implementation_guide.md
