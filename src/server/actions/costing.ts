@@ -62,13 +62,14 @@ export async function saveQuoteAction(
   try {
     const user = await requirePermission("QUOTES_CREATE");
     const title = String(formData.get("title") ?? "").trim() || null;
+    const customerId = String(formData.get("customerId") ?? "").trim() || null;
     const payload = JSON.parse(String(formData.get("payload") ?? "{}"));
     const parsed = quotePayloadSchema.safeParse(payload);
     if (!parsed.success) return { error: "errors.validationError" };
 
     const rates = await getCostingRates();
     const quote = await createQuoteDraft(
-      { title, input: { ...parsed.data, rates } },
+      { title, customerId, input: { ...parsed.data, rates } },
       user.id,
     );
     quoteId = quote.id;

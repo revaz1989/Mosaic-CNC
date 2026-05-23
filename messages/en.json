@@ -53,7 +53,9 @@
     "users": "Users",
     "audit": "Audit log",
     "costing": "Costing",
-    "costingRates": "Costing rates"
+    "costingRates": "Costing rates",
+    "sales": "Sales",
+    "orders": "Orders"
   },
   "auth": {
     "loginTitle": "Sign in",
@@ -311,5 +313,31 @@
     "findRemnants": "Find remnants",
     "leftover": "Leftover",
     "noMatches": "No matching slabs found."
+  },
+  "orderStatus": {
+    "NEW": "New",
+    "IN_PRODUCTION": "In production",
+    "READY": "Ready",
+    "COMPLETED": "Completed",
+    "CANCELLED": "Cancelled"
+  },
+  "crm": {
+    "customer": "Customer",
+    "displayName": "Name",
+    "contactName": "Contact name",
+    "contactDetails": "Contact details",
+    "newCustomer": "New customer",
+    "noCustomers": "No customers yet.",
+    "noOrders": "No orders yet.",
+    "orderNumber": "Order",
+    "orderStatus": "Order status",
+    "productionJobs": "Production jobs",
+    "createJob": "Create production job",
+    "acceptCreateOrder": "Accept → create order",
+    "quoteActions": "Quote actions",
+    "printDocument": "Print document",
+    "description": "Description",
+    "total": "Total",
+    "quoteFooter": "This is a price estimate and not a tax invoice."
   }
 }

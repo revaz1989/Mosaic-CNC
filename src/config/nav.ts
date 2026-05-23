@@ -45,6 +45,13 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
+    titleKey: "nav.sales",
+    items: [
+      { href: "/customers", labelKey: "nav.customers", icon: "Contact", permission: "CUSTOMERS_VIEW" },
+      { href: "/orders", labelKey: "nav.orders", icon: "ClipboardList", permission: "QUOTES_VIEW" },
+    ],
+  },
+  {
     titleKey: "nav.production",
     items: [
       { href: "/production/jobs", labelKey: "nav.jobs", icon: "Factory", permission: "JOBS_VIEW" },

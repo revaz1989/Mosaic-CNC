@@ -1,10 +1,14 @@
 import { notFound, redirect } from "next/navigation";
 import { setRequestLocale, getTranslations } from "next-intl/server";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Printer } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
 import { getQuote } from "@/server/services/quote.service";
+import {
+  QuoteStatusControls,
+  AcceptQuoteButton,
+} from "@/components/crm/crm-forms";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,6 +30,7 @@ export default async function QuoteDetailPage({
   const [t, quote] = await Promise.all([getTranslations(), getQuote(id)]);
   if (!quote) notFound();
 
+  const canManage = hasPermission(user.role, "QUOTES_ACCEPT");
   const money = (v: unknown) =>
     formatCurrency(String(v ?? "0"), quote.currency, locale);
 
@@ -49,9 +54,37 @@ export default async function QuoteDetailPage({
         </Button>
         <h1 className="font-mono text-2xl font-bold">{quote.quoteNumber}</h1>
         <Badge variant="secondary">{t(`quoteStatus.${quote.status}`)}</Badge>
+        {quote.customer ? (
+          <Link
+            href={`/customers/${quote.customer.id}`}
+            className="text-sm text-[var(--color-primary)] hover:underline"
+          >
+            {quote.customer.displayName}
+          </Link>
+        ) : null}
+        <Button asChild variant="outline" size="sm" className="ml-auto">
+          <a href={`/${locale}/quotes/${quote.id}/print`} target="_blank" rel="noreferrer">
+            <Printer className="size-4" />
+            {t("crm.printDocument")}
+          </a>
+        </Button>
       </div>
 
       {quote.title ? <p className="text-lg">{quote.title}</p> : null}
+
+      {canManage ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("crm.quoteActions")}</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-wrap items-center gap-4">
+            <QuoteStatusControls id={quote.id} locale={locale} />
+            {quote.status !== "ACCEPTED" ? (
+              <AcceptQuoteButton id={quote.id} locale={locale} />
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card>
         <CardHeader>

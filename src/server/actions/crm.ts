@@ -1,0 +1,139 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { requirePermission } from "@/lib/auth/current-user";
+import { isAppError } from "@/lib/errors";
+import { createCustomer } from "@/server/services/customer.service";
+import { updateQuoteStatus } from "@/server/services/quote.service";
+import {
+  acceptQuoteCreateOrder,
+  updateOrderStatus,
+  createJobForOrder,
+} from "@/server/services/order.service";
+import {
+  createCustomerSchema,
+  updateQuoteStatusSchema,
+  updateOrderStatusSchema,
+} from "@/lib/validation/crm";
+import { routing, type AppLocale } from "@/i18n/routing";
+
+function getLocale(formData: FormData): AppLocale {
+  const value = String(formData.get("locale") ?? "");
+  return (routing.locales as readonly string[]).includes(value)
+    ? (value as AppLocale)
+    : routing.defaultLocale;
+}
+
+function optText(formData: FormData, key: string): string | undefined {
+  const v = String(formData.get(key) ?? "").trim();
+  return v === "" ? undefined : v;
+}
+
+export interface CrmFormState {
+  error?: string;
+  success?: boolean;
+}
+
+export async function createCustomerAction(
+  _prev: CrmFormState,
+  formData: FormData,
+): Promise<CrmFormState> {
+  const locale = getLocale(formData);
+  let customerId: string;
+  try {
+    await requirePermission("CUSTOMERS_MANAGE");
+    const parsed = createCustomerSchema.safeParse({
+      displayName: optText(formData, "displayName"),
+      contactName: optText(formData, "contactName"),
+      phone: optText(formData, "phone"),
+      email: optText(formData, "email"),
+      address: optText(formData, "address"),
+      notes: optText(formData, "notes"),
+    });
+    if (!parsed.success) return { error: "errors.validationError" };
+    const customer = await createCustomer(parsed.data);
+    customerId = customer.id;
+  } catch (error) {
+    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+  }
+  revalidatePath(`/${locale}/customers`);
+  redirect(`/${locale}/customers/${customerId}`);
+}
+
+export async function updateQuoteStatusAction(
+  _prev: CrmFormState,
+  formData: FormData,
+): Promise<CrmFormState> {
+  const locale = getLocale(formData);
+  const id = String(formData.get("id") ?? "");
+  try {
+    await requirePermission("QUOTES_ACCEPT");
+    const parsed = updateQuoteStatusSchema.safeParse({ status: formData.get("status") });
+    if (!parsed.success || !id) return { error: "errors.validationError" };
+    await updateQuoteStatus(id, parsed.data.status);
+  } catch (error) {
+    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+  }
+  revalidatePath(`/${locale}/quotes/${id}`);
+  revalidatePath(`/${locale}/quotes`);
+  return { success: true };
+}
+
+export async function acceptQuoteAction(
+  _prev: CrmFormState,
+  formData: FormData,
+): Promise<CrmFormState> {
+  const locale = getLocale(formData);
+  const id = String(formData.get("id") ?? "");
+  let orderId: string;
+  try {
+    await requirePermission("QUOTES_ACCEPT");
+    if (!id) return { error: "errors.validationError" };
+    const order = await acceptQuoteCreateOrder(id);
+    orderId = order.id;
+  } catch (error) {
+    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+  }
+  revalidatePath(`/${locale}/quotes/${id}`);
+  revalidatePath(`/${locale}/orders`);
+  redirect(`/${locale}/orders/${orderId}`);
+}
+
+export async function updateOrderStatusAction(
+  _prev: CrmFormState,
+  formData: FormData,
+): Promise<CrmFormState> {
+  const locale = getLocale(formData);
+  const id = String(formData.get("id") ?? "");
+  try {
+    await requirePermission("QUOTES_ACCEPT");
+    const parsed = updateOrderStatusSchema.safeParse({ status: formData.get("status") });
+    if (!parsed.success || !id) return { error: "errors.validationError" };
+    await updateOrderStatus(id, parsed.data.status);
+  } catch (error) {
+    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+  }
+  revalidatePath(`/${locale}/orders/${id}`);
+  revalidatePath(`/${locale}/orders`);
+  return { success: true };
+}
+
+export async function createJobFromOrderAction(
+  _prev: CrmFormState,
+  formData: FormData,
+): Promise<CrmFormState> {
+  const locale = getLocale(formData);
+  const orderId = String(formData.get("orderId") ?? "");
+  let jobId: string;
+  try {
+    await requirePermission("JOBS_MANAGE");
+    if (!orderId) return { error: "errors.validationError" };
+    const job = await createJobForOrder(orderId);
+    jobId = job.id;
+  } catch (error) {
+    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+  }
+  revalidatePath(`/${locale}/orders/${orderId}`);
+  redirect(`/${locale}/production/jobs/${jobId}`);
+}

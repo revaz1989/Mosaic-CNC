@@ -51,12 +51,14 @@ export function CalculatorClient({
   rates,
   materialOptions,
   patternOptions,
+  customers,
   canSavePattern,
 }: {
   locale: string;
   rates: CostingRates;
   materialOptions: MaterialOption[];
   patternOptions: PatternOption[];
+  customers: { id: string; displayName: string }[];
   canSavePattern: boolean;
 }) {
   const t = useTranslations();
@@ -324,12 +326,23 @@ export function CalculatorClient({
           ) : null}
 
           <div className="mt-6 flex flex-wrap items-end gap-4 border-t border-[var(--color-border)] pt-4">
-            <form action={saveQuote} className="flex items-end gap-2">
+            <form action={saveQuote} className="flex flex-wrap items-end gap-2">
               <input type="hidden" name="locale" value={locale} />
               <input type="hidden" name="payload" value={payload} />
               <div className="flex flex-col gap-1">
                 <Label htmlFor="title">{t("costing.quoteTitle")}</Label>
                 <Input id="title" name="title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t("costing.quoteTitlePlaceholder")} className="w-64" />
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="customerId">{t("crm.customer")}</Label>
+                <select id="customerId" name="customerId" defaultValue="" className={selectClass + " w-52"}>
+                  <option value="">—</option>
+                  {customers.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.displayName}
+                    </option>
+                  ))}
+                </select>
               </div>
               <Button type="submit" disabled={savingQuote}>{t("costing.saveQuote")}</Button>
             </form>

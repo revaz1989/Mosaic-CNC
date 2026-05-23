@@ -53,7 +53,9 @@
     "users": "მომხმარებლები",
     "audit": "აუდიტის ჟურნალი",
     "costing": "კალკულაცია",
-    "costingRates": "ტარიფები"
+    "costingRates": "ტარიფები",
+    "sales": "გაყიდვები",
+    "orders": "შეკვეთები"
   },
   "auth": {
     "loginTitle": "შესვლა",
@@ -311,5 +313,31 @@
     "findRemnants": "ნარჩენების ძებნა",
     "leftover": "ნარჩენი",
     "noMatches": "შესაბამისი ფილები ვერ მოიძებნა."
+  },
+  "orderStatus": {
+    "NEW": "ახალი",
+    "IN_PRODUCTION": "წარმოებაში",
+    "READY": "მზად",
+    "COMPLETED": "დასრულებული",
+    "CANCELLED": "გაუქმებული"
+  },
+  "crm": {
+    "customer": "კლიენტი",
+    "displayName": "სახელი",
+    "contactName": "საკონტაქტო პირი",
+    "contactDetails": "საკონტაქტო ინფორმაცია",
+    "newCustomer": "ახალი კლიენტი",
+    "noCustomers": "კლიენტები ჯერ არ არის.",
+    "noOrders": "შეკვეთები ჯერ არ არის.",
+    "orderNumber": "შეკვეთა",
+    "orderStatus": "შეკვეთის სტატუსი",
+    "productionJobs": "წარმოების დავალებები",
+    "createJob": "წარმოების დავალების შექმნა",
+    "acceptCreateOrder": "მიღება → შეკვეთის შექმნა",
+    "quoteActions": "შეთავაზების მოქმედებები",
+    "printDocument": "დოკუმენტის ბეჭდვა",
+    "description": "აღწერა",
+    "total": "ჯამი",
+    "quoteFooter": "ეს არის ფასის შეფასება და არ წარმოადგენს საგადასახადო ინვოისს."
   }
 }

@@ -5,6 +5,7 @@ import { hasPermission } from "@/lib/permissions";
 import { getCostingRates } from "@/server/services/settings.service";
 import { materialOptionsWithCost } from "@/server/services/catalog.service";
 import { patternOptions } from "@/server/services/pattern.service";
+import { customerOptions } from "@/server/services/customer.service";
 import { CalculatorClient } from "@/components/costing/calculator-client";
 
 export default async function CalculatorPage({
@@ -20,11 +21,12 @@ export default async function CalculatorPage({
     redirect(`/${locale}/dashboard`);
   }
 
-  const [t, rates, materials, patterns] = await Promise.all([
+  const [t, rates, materials, patterns, customers] = await Promise.all([
     getTranslations(),
     getCostingRates(),
     materialOptionsWithCost(),
     patternOptions(),
+    customerOptions(),
   ]);
 
   return (
@@ -35,6 +37,7 @@ export default async function CalculatorPage({
         rates={rates}
         materialOptions={materials}
         patternOptions={patterns}
+        customers={customers}
         canSavePattern={hasPermission(user.role, "PATTERNS_MANAGE")}
       />
     </div>

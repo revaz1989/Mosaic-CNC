@@ -2,10 +2,10 @@ import { prisma } from "@/lib/db";
 import { nextQuoteNumber } from "@/lib/codes";
 import { computeCosting } from "@/lib/costing/costing-engine";
 import type { CostingInput } from "@/lib/costing/costing-input.schema";
-import type { Prisma } from "@/generated/prisma";
+import type { Prisma, QuoteStatus } from "@/generated/prisma";
 
 export async function createQuoteDraft(
-  args: { title?: string | null; input: CostingInput },
+  args: { title?: string | null; customerId?: string | null; input: CostingInput },
   actorId: string,
 ) {
   const output = computeCosting(args.input);
@@ -17,6 +17,7 @@ export async function createQuoteDraft(
         status: "DRAFT",
         currency: args.input.rates.currency,
         title: args.title ?? null,
+        customerId: args.customerId ?? null,
         materialCost: output.materialCost,
         machineCost: output.cuttingCost,
         labourCost: output.labourCost,
@@ -44,10 +45,22 @@ export async function listQuotes() {
       quotedPrice: true,
       currency: true,
       createdAt: true,
+      customer: { select: { displayName: true } },
     },
   });
 }
 
 export async function getQuote(id: string) {
-  return prisma.quote.findUnique({ where: { id } });
+  return prisma.quote.findUnique({
+    where: { id },
+    include: { customer: { select: { id: true, displayName: true } } },
+  });
+}
+
+export async function updateQuoteStatus(id: string, status: QuoteStatus) {
+  return prisma.quote.update({
+    where: { id },
+    data: { status },
+    select: { id: true, status: true },
+  });
 }

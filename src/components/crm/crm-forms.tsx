@@ -1,0 +1,182 @@
+"use client";
+
+import { useActionState, useEffect } from "react";
+import { useTranslations } from "next-intl";
+import { toast } from "sonner";
+import {
+  createCustomerAction,
+  updateQuoteStatusAction,
+  acceptQuoteAction,
+  updateOrderStatusAction,
+  createJobFromOrderAction,
+  type CrmFormState,
+} from "@/server/actions/crm";
+import { ORDER_STATUSES } from "@/lib/validation/crm";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+const QUOTE_STATUS_ACTIONS = ["SENT", "REJECTED", "EXPIRED", "CANCELLED"] as const;
+
+export function NewCustomerForm({ locale }: { locale: string }) {
+  const t = useTranslations();
+  const [state, formAction, pending] = useActionState<CrmFormState, FormData>(
+    createCustomerAction,
+    {},
+  );
+  return (
+    <form action={formAction} className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <input type="hidden" name="locale" value={locale} />
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="displayName">{t("crm.displayName")}</Label>
+        <Input id="displayName" name="displayName" required />
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="contactName">{t("crm.contactName")}</Label>
+        <Input id="contactName" name="contactName" />
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="phone">{t("inventory.phone")}</Label>
+        <Input id="phone" name="phone" />
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="email">{t("inventory.email")}</Label>
+        <Input id="email" name="email" type="email" />
+      </div>
+      <div className="flex flex-col gap-2 md:col-span-2">
+        <Label htmlFor="address">{t("inventory.address")}</Label>
+        <Input id="address" name="address" />
+      </div>
+      <div className="flex flex-col gap-2 md:col-span-2">
+        <Label htmlFor="notes">{t("common.notes")}</Label>
+        <Input id="notes" name="notes" />
+      </div>
+      {state.error ? (
+        <p className="text-sm text-[var(--color-destructive)] md:col-span-2" role="alert">
+          {t(state.error)}
+        </p>
+      ) : null}
+      <div className="md:col-span-2">
+        <Button type="submit" disabled={pending}>
+          {t("common.create")}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function QuoteStatusControls({
+  id,
+  locale,
+}: {
+  id: string;
+  locale: string;
+}) {
+  const t = useTranslations();
+  const [state, formAction, pending] = useActionState<CrmFormState, FormData>(
+    updateQuoteStatusAction,
+    {},
+  );
+  useEffect(() => {
+    if (state.success) toast.success(t("settings.saved"));
+  }, [state, t]);
+  return (
+    <form action={formAction} className="flex flex-wrap items-center gap-2">
+      <input type="hidden" name="locale" value={locale} />
+      <input type="hidden" name="id" value={id} />
+      {QUOTE_STATUS_ACTIONS.map((s) => (
+        <Button key={s} type="submit" name="status" value={s} size="sm" variant="outline" disabled={pending}>
+          {t(`quoteStatus.${s}`)}
+        </Button>
+      ))}
+      {state.error ? (
+        <span className="text-sm text-[var(--color-destructive)]">{t(state.error)}</span>
+      ) : null}
+    </form>
+  );
+}
+
+export function AcceptQuoteButton({ id, locale }: { id: string; locale: string }) {
+  const t = useTranslations();
+  const [state, formAction, pending] = useActionState<CrmFormState, FormData>(
+    acceptQuoteAction,
+    {},
+  );
+  return (
+    <form action={formAction}>
+      <input type="hidden" name="locale" value={locale} />
+      <input type="hidden" name="id" value={id} />
+      <Button type="submit" disabled={pending}>
+        {t("crm.acceptCreateOrder")}
+      </Button>
+      {state.error ? (
+        <span className="ml-2 text-sm text-[var(--color-destructive)]">{t(state.error)}</span>
+      ) : null}
+    </form>
+  );
+}
+
+export function OrderStatusControls({
+  id,
+  locale,
+}: {
+  id: string;
+  locale: string;
+}) {
+  const t = useTranslations();
+  const [state, formAction, pending] = useActionState<CrmFormState, FormData>(
+    updateOrderStatusAction,
+    {},
+  );
+  useEffect(() => {
+    if (state.success) toast.success(t("settings.saved"));
+  }, [state, t]);
+  return (
+    <form action={formAction} className="flex flex-wrap items-center gap-2">
+      <input type="hidden" name="locale" value={locale} />
+      <input type="hidden" name="id" value={id} />
+      {ORDER_STATUSES.map((s) => (
+        <Button
+          key={s}
+          type="submit"
+          name="status"
+          value={s}
+          size="sm"
+          variant={s === "CANCELLED" ? "destructive" : "outline"}
+          disabled={pending}
+        >
+          {t(`orderStatus.${s}`)}
+        </Button>
+      ))}
+      {state.error ? (
+        <span className="text-sm text-[var(--color-destructive)]">{t(state.error)}</span>
+      ) : null}
+    </form>
+  );
+}
+
+export function CreateJobFromOrderButton({
+  orderId,
+  locale,
+}: {
+  orderId: string;
+  locale: string;
+}) {
+  const t = useTranslations();
+  const [state, formAction, pending] = useActionState<CrmFormState, FormData>(
+    createJobFromOrderAction,
+    {},
+  );
+  return (
+    <form action={formAction}>
+      <input type="hidden" name="locale" value={locale} />
+      <input type="hidden" name="orderId" value={orderId} />
+      <Button type="submit" variant="secondary" disabled={pending}>
+        {t("crm.createJob")}
+      </Button>
+      {state.error ? (
+        <span className="ml-2 text-sm text-[var(--color-destructive)]">{t(state.error)}</span>
+      ) : null}
+    </form>
+  );
+}
