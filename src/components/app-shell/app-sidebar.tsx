@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   Layers,
   ScanLine,
+  ScrollText,
   Shapes,
   SlidersHorizontal,
   Tags,
@@ -39,6 +40,7 @@ const ICONS: Record<string, LucideIcon> = {
   Factory,
   Contact,
   ClipboardList,
+  ScrollText,
 };
 
 export function AppSidebar({ sections }: { sections: NavSection[] }) {

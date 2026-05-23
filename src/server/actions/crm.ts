@@ -11,6 +11,7 @@ import {
   updateOrderStatus,
   createJobForOrder,
 } from "@/server/services/order.service";
+import { recordAudit } from "@/server/services/audit.service";
 import {
   createCustomerSchema,
   updateQuoteStatusSchema,
@@ -42,7 +43,7 @@ export async function createCustomerAction(
   const locale = getLocale(formData);
   let customerId: string;
   try {
-    await requirePermission("CUSTOMERS_MANAGE");
+    const actor = await requirePermission("CUSTOMERS_MANAGE");
     const parsed = createCustomerSchema.safeParse({
       displayName: optText(formData, "displayName"),
       contactName: optText(formData, "contactName"),
@@ -54,6 +55,13 @@ export async function createCustomerAction(
     if (!parsed.success) return { error: "errors.validationError" };
     const customer = await createCustomer(parsed.data);
     customerId = customer.id;
+    await recordAudit({
+      actorId: actor.id,
+      action: "customer.create",
+      entityType: "Customer",
+      entityId: customer.id,
+      metadata: { displayName: parsed.data.displayName },
+    });
   } catch (error) {
     return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
   }
@@ -68,10 +76,17 @@ export async function updateQuoteStatusAction(
   const locale = getLocale(formData);
   const id = String(formData.get("id") ?? "");
   try {
-    await requirePermission("QUOTES_ACCEPT");
+    const actor = await requirePermission("QUOTES_ACCEPT");
     const parsed = updateQuoteStatusSchema.safeParse({ status: formData.get("status") });
     if (!parsed.success || !id) return { error: "errors.validationError" };
     await updateQuoteStatus(id, parsed.data.status);
+    await recordAudit({
+      actorId: actor.id,
+      action: "quote.status",
+      entityType: "Quote",
+      entityId: id,
+      metadata: { status: parsed.data.status },
+    });
   } catch (error) {
     return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
   }
@@ -88,10 +103,17 @@ export async function acceptQuoteAction(
   const id = String(formData.get("id") ?? "");
   let orderId: string;
   try {
-    await requirePermission("QUOTES_ACCEPT");
+    const actor = await requirePermission("QUOTES_ACCEPT");
     if (!id) return { error: "errors.validationError" };
     const order = await acceptQuoteCreateOrder(id);
     orderId = order.id;
+    await recordAudit({
+      actorId: actor.id,
+      action: "quote.accept",
+      entityType: "Quote",
+      entityId: id,
+      metadata: { orderId: order.id, orderNumber: order.orderNumber },
+    });
   } catch (error) {
     return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
   }
@@ -107,10 +129,17 @@ export async function updateOrderStatusAction(
   const locale = getLocale(formData);
   const id = String(formData.get("id") ?? "");
   try {
-    await requirePermission("QUOTES_ACCEPT");
+    const actor = await requirePermission("QUOTES_ACCEPT");
     const parsed = updateOrderStatusSchema.safeParse({ status: formData.get("status") });
     if (!parsed.success || !id) return { error: "errors.validationError" };
     await updateOrderStatus(id, parsed.data.status);
+    await recordAudit({
+      actorId: actor.id,
+      action: "order.status",
+      entityType: "Order",
+      entityId: id,
+      metadata: { status: parsed.data.status },
+    });
   } catch (error) {
     return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
   }

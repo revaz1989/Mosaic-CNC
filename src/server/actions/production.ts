@@ -10,6 +10,7 @@ import {
   updateJobStatus,
   consumeForJob,
 } from "@/server/services/production.service";
+import { recordAudit } from "@/server/services/audit.service";
 import {
   createJobSchema,
   jobConsumeSchema,
@@ -70,6 +71,13 @@ export async function updateJobStatusAction(
     });
     if (!parsed.success || !id) return { error: "errors.validationError" };
     await updateJobStatus(id, parsed.data, user.id);
+    await recordAudit({
+      actorId: user.id,
+      action: "job.status",
+      entityType: "ProductionJob",
+      entityId: id,
+      metadata: { status: parsed.data.status },
+    });
   } catch (error) {
     return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
   }

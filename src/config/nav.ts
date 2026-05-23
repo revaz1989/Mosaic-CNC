@@ -72,6 +72,12 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: "SlidersHorizontal",
         permission: "SETTINGS_MANAGE",
       },
+      {
+        href: "/settings/audit",
+        labelKey: "nav.audit",
+        icon: "ScrollText",
+        permission: "AUDIT_VIEW",
+      },
     ],
   },
 ];

@@ -339,5 +339,15 @@
     "description": "Description",
     "total": "Total",
     "quoteFooter": "This is a price estimate and not a tax invoice."
+  },
+  "audit": {
+    "title": "Audit log",
+    "empty": "No audit entries yet.",
+    "when": "When",
+    "actor": "Actor",
+    "action": "Action",
+    "entity": "Entity",
+    "details": "Details",
+    "system": "System"
   }
 }

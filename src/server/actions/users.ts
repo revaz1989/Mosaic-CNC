@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requirePermission } from "@/lib/auth/current-user";
 import { createUser, setUserActive } from "@/server/services/users.service";
+import { recordAudit } from "@/server/services/audit.service";
 import { isAppError } from "@/lib/errors";
 import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password";
 
@@ -25,7 +26,7 @@ export async function createUserAction(
 ): Promise<CreateUserState> {
   const locale = String(formData.get("locale") ?? "ka");
   try {
-    await requirePermission("USERS_MANAGE");
+    const actor = await requirePermission("USERS_MANAGE");
 
     const parsed = createUserSchema.safeParse({
       name: formData.get("name"),
@@ -38,7 +39,14 @@ export async function createUserAction(
       return { error: "errors.validationError" };
     }
 
-    await createUser(parsed.data);
+    const created = await createUser(parsed.data);
+    await recordAudit({
+      actorId: actor.id,
+      action: "user.create",
+      entityType: "User",
+      entityId: created.id,
+      metadata: { email: parsed.data.email, role: parsed.data.role },
+    });
     revalidatePath(`/${locale}/settings/users`);
     return { success: true };
   } catch (error) {
@@ -50,11 +58,17 @@ export async function createUserAction(
 }
 
 export async function toggleUserActiveAction(formData: FormData): Promise<void> {
-  await requirePermission("USERS_MANAGE");
+  const actor = await requirePermission("USERS_MANAGE");
   const locale = String(formData.get("locale") ?? "ka");
   const id = String(formData.get("id") ?? "");
   const isActive = String(formData.get("isActive") ?? "") === "true";
   if (!id) return;
   await setUserActive(id, isActive);
+  await recordAudit({
+    actorId: actor.id,
+    action: isActive ? "user.activate" : "user.deactivate",
+    entityType: "User",
+    entityId: id,
+  });
   revalidatePath(`/${locale}/settings/users`);
 }
