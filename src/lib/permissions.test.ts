@@ -1,0 +1,34 @@
+import { describe, it, expect } from "vitest";
+import { hasPermission, permissionsForRole } from "@/lib/permissions";
+
+describe("hasPermission", () => {
+  it("grants ADMIN every permission", () => {
+    expect(hasPermission("ADMIN", "USERS_MANAGE")).toBe(true);
+    expect(hasPermission("ADMIN", "SLABS_ADJUST")).toBe(true);
+    expect(hasPermission("ADMIN", "AUDIT_VIEW")).toBe(true);
+  });
+
+  it("restricts user management to ADMIN", () => {
+    expect(hasPermission("WAREHOUSE", "USERS_MANAGE")).toBe(false);
+    expect(hasPermission("OPERATOR", "USERS_MANAGE")).toBe(false);
+    expect(hasPermission("SHOP_SALES", "USERS_MANAGE")).toBe(false);
+  });
+
+  it("lets WAREHOUSE create slabs but not OPERATOR", () => {
+    expect(hasPermission("WAREHOUSE", "SLABS_CREATE")).toBe(true);
+    expect(hasPermission("OPERATOR", "SLABS_CREATE")).toBe(false);
+  });
+
+  it("lets OPERATOR consume but not adjust", () => {
+    expect(hasPermission("OPERATOR", "SLABS_CONSUME")).toBe(true);
+    expect(hasPermission("OPERATOR", "SLABS_ADJUST")).toBe(false);
+  });
+});
+
+describe("permissionsForRole", () => {
+  it("returns a non-empty list for each role", () => {
+    for (const role of ["ADMIN", "SHOP_SALES", "WAREHOUSE", "OPERATOR"] as const) {
+      expect(permissionsForRole(role).length).toBeGreaterThan(0);
+    }
+  });
+});

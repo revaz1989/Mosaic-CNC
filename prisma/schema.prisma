@@ -1,0 +1,413 @@
+// Waterjet Stone Mosaic Workshop CRM/ERP — Prisma schema
+// All money, area, and dimensions are stored as Decimal (never JS float).
+// Stock changes are append-only in StockMovement. Editable inventory records
+// carry an integer `version` for optimistic concurrency.
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ----------------------------------------------------------------------------
+// Enums
+// ----------------------------------------------------------------------------
+
+enum UserRole {
+  ADMIN
+  SHOP_SALES
+  WAREHOUSE
+  OPERATOR
+}
+
+enum SlabStatus {
+  IN_STOCK
+  PARTLY_USED
+  CONSUMED
+  RESERVED
+  ARCHIVED
+}
+
+enum StockMovementType {
+  RECEIVED
+  EDITED
+  GROUP_ASSIGNED
+  GROUP_REMOVED
+  RESERVED
+  UNRESERVED
+  CONSUMED_BY_JOB
+  MANUAL_CONSUMPTION
+  OFFCUT_CREATED
+  ADJUSTMENT
+  ARCHIVED
+}
+
+enum QuoteStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+  EXPIRED
+  CANCELLED
+}
+
+enum ProductionJobStatus {
+  PLANNED
+  STOCK_CONFIRMED
+  CUTTING
+  CUTTING_STOPPED
+  ASSEMBLY
+  COMPLETED
+  CANCELLED
+}
+
+// ----------------------------------------------------------------------------
+// Foundation
+// ----------------------------------------------------------------------------
+
+model User {
+  id               String    @id @default(cuid())
+  email            String    @unique
+  name             String
+  passwordHash     String
+  passwordAlgo     String    @default("argon2id")
+  role             UserRole
+  isActive         Boolean   @default(true)
+  mustChangePassword Boolean @default(false)
+  locale           String    @default("ka")
+  lastLoginAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  sessions         Session[]
+}
+
+model Session {
+  id         String   @id @default(cuid())
+  userId     String
+  tokenHash  String   @unique
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  ipAddress  String?
+  userAgent  String?
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model LoginAttempt {
+  id         String   @id @default(cuid())
+  email      String
+  ipAddress  String?
+  successful Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([email, createdAt])
+  @@index([ipAddress, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String?
+  before     Json?
+  after      Json?
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model AppSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+// Atomic sequence source for human-readable codes (e.g. "slab:2026" -> 42).
+// Incremented inside the same transaction that creates the record.
+model Counter {
+  key   String @id
+  value Int    @default(0)
+}
+
+// ----------------------------------------------------------------------------
+// Inventory (Phase 1)
+// ----------------------------------------------------------------------------
+
+model Supplier {
+  id        String   @id @default(cuid())
+  name      String
+  nameI18n  Json?
+  phone     String?
+  email     String?
+  address   String?
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  slabs     Slab[]
+}
+
+model Material {
+  id         String   @id @default(cuid())
+  type       String // marble, granite, travertine, onyx, limestone, metal, etc.
+  name       String
+  nameI18n   Json?
+  color      String?
+  colorI18n  Json?
+  finish     String?
+  finishI18n Json?
+  isMetal    Boolean  @default(false)
+  notes      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  slabs      Slab[]
+
+  @@index([type])
+  @@index([name])
+}
+
+model SlabGroup {
+  id         String   @id @default(cuid())
+  groupCode  String   @unique
+  name       String?
+  materialId String?
+  supplierId String?
+  batchCode  String?
+  notes      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  version    Int      @default(1)
+  slabs      Slab[]
+}
+
+model Slab {
+  id           String  @id @default(cuid())
+  slabCode     String  @unique
+  barcodeValue String  @unique
+  materialId   String
+  supplierId   String?
+  groupId      String?
+  parentSlabId String?
+  rootSlabId   String?
+
+  widthMm               Decimal  @db.Decimal(12, 2)
+  heightMm              Decimal  @db.Decimal(12, 2)
+  thicknessMm           Decimal? @db.Decimal(12, 2)
+  originalAreaM2        Decimal  @db.Decimal(12, 4)
+  remainingUsableAreaM2 Decimal  @db.Decimal(12, 4)
+
+  costAmount Decimal @db.Decimal(12, 2)
+  currency   String  @default("GEL")
+  costPerM2  Decimal @db.Decimal(12, 2)
+
+  status       SlabStatus @default(IN_STOCK)
+  location     String?
+  batchCode    String?
+  veiningNotes String?
+  notes        String?
+
+  createdAt   DateTime @default(now())
+  createdById String?
+  updatedAt   DateTime @updatedAt
+  version     Int      @default(1)
+
+  material   Material        @relation(fields: [materialId], references: [id])
+  supplier   Supplier?       @relation(fields: [supplierId], references: [id])
+  group      SlabGroup?      @relation(fields: [groupId], references: [id])
+  parentSlab Slab?           @relation("SlabOffcuts", fields: [parentSlabId], references: [id])
+  offcuts    Slab[]          @relation("SlabOffcuts")
+  movements  StockMovement[]
+
+  @@index([materialId])
+  @@index([supplierId])
+  @@index([groupId])
+  @@index([status])
+  @@index([barcodeValue])
+  @@index([parentSlabId])
+}
+
+model StockMovement {
+  id           String            @id @default(cuid())
+  movementType StockMovementType
+  slabId       String
+  jobId        String?
+  actorId      String?
+
+  areaBeforeM2 Decimal? @db.Decimal(12, 4)
+  areaChangeM2 Decimal? @db.Decimal(12, 4)
+  areaAfterM2  Decimal? @db.Decimal(12, 4)
+  costImpact   Decimal? @db.Decimal(12, 2)
+  reason       String?
+  metadata     Json?
+
+  createdAt DateTime @default(now())
+  slab      Slab     @relation(fields: [slabId], references: [id])
+
+  @@index([slabId, createdAt])
+  @@index([movementType])
+  @@index([createdAt])
+}
+
+// ----------------------------------------------------------------------------
+// Patterns & costing (Phase 2 — tables created early, logic later)
+// ----------------------------------------------------------------------------
+
+model Pattern {
+  id          String           @id @default(cuid())
+  code        String           @unique
+  name        String
+  nameI18n    Json?
+  description String?
+  isActive    Boolean          @default(true)
+
+  // Measured design aggregates used by the costing calculator.
+  figureAreaM2       Decimal? @db.Decimal(12, 4)
+  cutLengthMm        Decimal? @db.Decimal(12, 2)
+  pieceCount         Int      @default(0)
+  defaultYieldPercent Decimal? @db.Decimal(6, 3)
+  // Source geometry for re-visualization: { kind: "draw"|"dxf", shapes?, dxf?, svg? }.
+  geometry    Json?
+
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  version     Int              @default(1)
+  parts       PatternPart[]
+  variants    PatternVariant[]
+}
+
+model PatternPart {
+  id           String   @id @default(cuid())
+  patternId    String
+  name         String
+  nameI18n     Json?
+  figureAreaM2 Decimal  @db.Decimal(12, 4)
+  sortOrder    Int      @default(0)
+  notes        String?
+  pattern      Pattern  @relation(fields: [patternId], references: [id], onDelete: Cascade)
+
+  @@index([patternId])
+}
+
+model PatternVariant {
+  id          String                   @id @default(cuid())
+  patternId   String
+  name        String
+  nameI18n    Json?
+  wasteFactor Decimal                  @db.Decimal(6, 3) // percent, e.g. 12.5
+  isActive    Boolean                  @default(true)
+  pattern     Pattern                  @relation(fields: [patternId], references: [id], onDelete: Cascade)
+  materials   PatternVariantMaterial[]
+
+  @@index([patternId])
+}
+
+model PatternVariantMaterial {
+  id               String         @id @default(cuid())
+  variantId        String
+  patternPartId    String
+  materialId       String?
+  colorRequirement String?
+  variant          PatternVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@index([variantId])
+}
+
+// ----------------------------------------------------------------------------
+// CRM / quotes / orders / production (Phases 3–4 — tables created early)
+// ----------------------------------------------------------------------------
+
+model Customer {
+  id          String   @id @default(cuid())
+  displayName String
+  contactName String?
+  phone       String?
+  email       String?
+  address     String?
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  quotes      Quote[]
+  orders      Order[]
+}
+
+model Quote {
+  id          String      @id @default(cuid())
+  quoteNumber String      @unique
+  customerId  String?
+  status      QuoteStatus @default(DRAFT)
+  locale      String      @default("ka")
+  currency    String      @default("GEL")
+
+  materialCost   Decimal @db.Decimal(12, 2)
+  machineCost    Decimal @db.Decimal(12, 2)
+  labourCost     Decimal @db.Decimal(12, 2)
+  overheadCost   Decimal @db.Decimal(12, 2) @default(0)
+  productionCost Decimal @db.Decimal(12, 2)
+  markupPercent  Decimal @db.Decimal(6, 3)
+  quotedPrice    Decimal @db.Decimal(12, 2)
+  title          String?
+
+  calculationInput  Json
+  calculationOutput Json
+  createdById       String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  customer          Customer? @relation(fields: [customerId], references: [id])
+
+  @@index([customerId])
+  @@index([status])
+}
+
+model Order {
+  id          String          @id @default(cuid())
+  orderNumber String          @unique
+  customerId  String?
+  quoteId     String?
+  status      String
+  notes       String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  customer    Customer?       @relation(fields: [customerId], references: [id])
+  jobs        ProductionJob[]
+
+  @@index([customerId])
+}
+
+model ProductionJob {
+  id           String              @id @default(cuid())
+  jobNumber    String              @unique
+  orderId      String?
+  quoteId      String?
+  status       ProductionJobStatus @default(PLANNED)
+  notes        String?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  version      Int                 @default(1)
+  order        Order?              @relation(fields: [orderId], references: [id])
+  consumptions JobConsumption[]
+
+  @@index([orderId])
+  @@index([status])
+}
+
+model JobConsumption {
+  id         String        @id @default(cuid())
+  jobId      String
+  slabId     String
+  areaUsedM2 Decimal       @db.Decimal(12, 4)
+  notes      String?
+  createdAt  DateTime      @default(now())
+  job        ProductionJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
+  @@index([slabId])
+}

@@ -1,0 +1,188 @@
+import { setRequestLocale, getTranslations } from "next-intl/server";
+import { Plus } from "lucide-react";
+import { Link } from "@/i18n/navigation";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { hasPermission } from "@/lib/permissions";
+import { listSlabs } from "@/server/services/inventory.service";
+import { materialOptions, supplierOptions } from "@/server/services/catalog.service";
+import { slabFilterSchema } from "@/lib/validation/slab";
+import { SlabFilters } from "@/components/inventory/slab-filters";
+import { SlabStatusBadge } from "@/components/inventory/slab-status-badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { formatCurrency, formatNumber } from "@/lib/format";
+
+export default async function SlabsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { locale } = await params;
+  setRequestLocale(locale);
+  const sp = await searchParams;
+
+  const filter = slabFilterSchema.parse({
+    q: typeof sp.q === "string" ? sp.q : undefined,
+    status: typeof sp.status === "string" ? sp.status : undefined,
+    materialId: typeof sp.materialId === "string" ? sp.materialId : undefined,
+    supplierId: typeof sp.supplierId === "string" ? sp.supplierId : undefined,
+    groupId: typeof sp.groupId === "string" ? sp.groupId : undefined,
+    batch: typeof sp.batch === "string" ? sp.batch : undefined,
+    page: typeof sp.page === "string" ? sp.page : undefined,
+  });
+
+  const [t, user, { rows, total, page, pageSize }, materials, suppliers] =
+    await Promise.all([
+      getTranslations(),
+      getCurrentUser(),
+      listSlabs(filter),
+      materialOptions(),
+      supplierOptions(),
+    ]);
+
+  const canCreate = user ? hasPermission(user.role, "SLABS_CREATE") : false;
+  const canExport = user ? hasPermission(user.role, "SLABS_EXPORT") : false;
+  const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const to = Math.min(page * pageSize, total);
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+  function pageHref(targetPage: number) {
+    const p = new URLSearchParams();
+    if (filter.q) p.set("q", filter.q);
+    if (filter.status) p.set("status", filter.status);
+    if (filter.materialId) p.set("materialId", filter.materialId);
+    if (filter.supplierId) p.set("supplierId", filter.supplierId);
+    if (filter.groupId) p.set("groupId", filter.groupId);
+    p.set("page", String(targetPage));
+    return `/inventory/slabs?${p.toString()}`;
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold">{t("inventory.slabsTitle")}</h1>
+        {canCreate ? (
+          <Button asChild>
+            <Link href="/inventory/slabs/new">
+              <Plus className="size-4" />
+              {t("inventory.newSlab")}
+            </Link>
+          </Button>
+        ) : null}
+      </div>
+
+      <SlabFilters
+        materials={materials.map((m) => ({ id: m.id, name: m.name }))}
+        suppliers={suppliers}
+        current={{
+          q: filter.q,
+          status: filter.status,
+          materialId: filter.materialId,
+          supplierId: filter.supplierId,
+        }}
+        canExport={canExport}
+      />
+
+      <Card>
+        <CardContent className="pt-6">
+          {rows.length === 0 ? (
+            <p className="text-sm text-[var(--color-muted-foreground)]">
+              {t("inventory.noSlabs")}
+            </p>
+          ) : (
+            <>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t("inventory.slabCode")}</TableHead>
+                    <TableHead>{t("inventory.material")}</TableHead>
+                    <TableHead>{t("common.status")}</TableHead>
+                    <TableHead className="text-right">
+                      {t("inventory.remainingArea")}
+                    </TableHead>
+                    <TableHead className="text-right">
+                      {t("inventory.costPerM2")}
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((s) => (
+                    <TableRow key={s.id}>
+                      <TableCell className="font-mono">
+                        <Link
+                          href={`/inventory/slabs/${s.id}`}
+                          className="text-[var(--color-primary)] hover:underline"
+                        >
+                          {s.slabCode}
+                        </Link>
+                      </TableCell>
+                      <TableCell>
+                        {s.material.name}
+                        {s.material.color ? (
+                          <span className="text-[var(--color-muted-foreground)]">
+                            {" "}
+                            · {s.material.color}
+                          </span>
+                        ) : null}
+                      </TableCell>
+                      <TableCell>
+                        <SlabStatusBadge
+                          status={s.status}
+                          label={t(`slabStatus.${s.status}`)}
+                        />
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {formatNumber(s.remainingUsableAreaM2.toString(), locale)} m²
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {formatCurrency(s.costPerM2.toString(), s.currency, locale)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+
+              <div className="mt-4 flex items-center justify-between text-sm">
+                <span className="text-[var(--color-muted-foreground)]">
+                  {t("inventory.showing", { from, to, total })}
+                </span>
+                <div className="flex gap-2">
+                  <Button
+                    asChild
+                    variant="outline"
+                    size="sm"
+                    disabled={page <= 1}
+                  >
+                    <Link href={pageHref(Math.max(1, page - 1))}>
+                      {t("common.previous")}
+                    </Link>
+                  </Button>
+                  <Button
+                    asChild
+                    variant="outline"
+                    size="sm"
+                    disabled={page >= totalPages}
+                  >
+                    <Link href={pageHref(Math.min(totalPages, page + 1))}>
+                      {t("common.next")}
+                    </Link>
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

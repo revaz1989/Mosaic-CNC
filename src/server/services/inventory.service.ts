@@ -1,0 +1,387 @@
+import { prisma } from "@/lib/db";
+import { Decimal, areaM2, costPerM2, money, area } from "@/lib/decimal";
+import { nextSlabCode } from "@/lib/codes";
+import { ConflictError, NotFoundError, AppError } from "@/lib/errors";
+import type {
+  CreateSlabInput,
+  UpdateSlabInput,
+  ConsumeSlabInput,
+  SplitOffcutInput,
+  SlabFilterInput,
+} from "@/lib/validation/slab";
+import type { Prisma, SlabStatus } from "@/generated/prisma";
+import type { SlabCsvRow } from "@/lib/csv/slabs";
+
+function statusForRemaining(remaining: Decimal): SlabStatus {
+  return remaining.lessThanOrEqualTo(0) ? "CONSUMED" : "PARTLY_USED";
+}
+
+// ---------------------------------------------------------------------------
+// Create (receive) a slab
+// ---------------------------------------------------------------------------
+
+export async function createSlab(input: CreateSlabInput, actorId: string) {
+  const originalArea = areaM2(input.widthMm, input.heightMm);
+  const cost = money(input.costAmount);
+  const perM2 = costPerM2(cost, originalArea);
+
+  return prisma.$transaction(async (tx) => {
+    const slabCode = await nextSlabCode(tx);
+
+    const slab = await tx.slab.create({
+      data: {
+        slabCode,
+        barcodeValue: slabCode,
+        materialId: input.materialId,
+        supplierId: input.supplierId ?? null,
+        groupId: input.groupId ?? null,
+        widthMm: input.widthMm.toString(),
+        heightMm: input.heightMm.toString(),
+        thicknessMm: input.thicknessMm != null ? input.thicknessMm.toString() : null,
+        originalAreaM2: originalArea.toString(),
+        remainingUsableAreaM2: originalArea.toString(),
+        costAmount: cost.toString(),
+        currency: input.currency,
+        costPerM2: perM2.toString(),
+        status: "IN_STOCK",
+        location: input.location ?? null,
+        batchCode: input.batchCode ?? null,
+        veiningNotes: input.veiningNotes ?? null,
+        notes: input.notes ?? null,
+        createdById: actorId,
+      },
+    });
+
+    await tx.stockMovement.create({
+      data: {
+        movementType: "RECEIVED",
+        slabId: slab.id,
+        actorId,
+        areaBeforeM2: "0",
+        areaChangeM2: originalArea.toString(),
+        areaAfterM2: originalArea.toString(),
+        costImpact: cost.toString(),
+        reason: "Slab received",
+      },
+    });
+
+    return slab;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Edit slab metadata (optimistic concurrency). Dimensions/cost are immutable.
+// ---------------------------------------------------------------------------
+
+export async function updateSlab(
+  id: string,
+  input: UpdateSlabInput,
+  actorId: string,
+) {
+  return prisma.$transaction(async (tx) => {
+    const current = await tx.slab.findUnique({ where: { id } });
+    if (!current) throw new NotFoundError();
+
+    const result = await tx.slab.updateMany({
+      where: { id, version: input.version },
+      data: {
+        materialId: input.materialId,
+        supplierId: input.supplierId ?? null,
+        groupId: input.groupId ?? null,
+        location: input.location ?? null,
+        batchCode: input.batchCode ?? null,
+        veiningNotes: input.veiningNotes ?? null,
+        notes: input.notes ?? null,
+        version: { increment: 1 },
+      },
+    });
+    if (result.count === 0) throw new ConflictError();
+
+    const remaining = current.remainingUsableAreaM2.toString();
+    await tx.stockMovement.create({
+      data: {
+        movementType: "EDITED",
+        slabId: id,
+        actorId,
+        areaBeforeM2: remaining,
+        areaChangeM2: "0",
+        areaAfterM2: remaining,
+        reason: "Slab details edited",
+      },
+    });
+
+    // Record group assignment changes explicitly in the movement log.
+    const oldGroup = current.groupId ?? null;
+    const newGroup = input.groupId ?? null;
+    if (oldGroup !== newGroup) {
+      await tx.stockMovement.create({
+        data: {
+          movementType: newGroup ? "GROUP_ASSIGNED" : "GROUP_REMOVED",
+          slabId: id,
+          actorId,
+          areaBeforeM2: remaining,
+          areaChangeM2: "0",
+          areaAfterM2: remaining,
+          reason: newGroup ? "Assigned to group" : "Removed from group",
+          metadata: { from: oldGroup, to: newGroup },
+        },
+      });
+    }
+
+    return tx.slab.findUniqueOrThrow({ where: { id } });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Consume area (manual). Strict: cannot exceed remaining usable area.
+// ---------------------------------------------------------------------------
+
+export async function consumeArea(
+  id: string,
+  input: ConsumeSlabInput,
+  actorId: string,
+) {
+  return prisma.$transaction(async (tx) => {
+    const slab = await tx.slab.findUnique({ where: { id } });
+    if (!slab) throw new NotFoundError();
+
+    const remaining = new Decimal(slab.remainingUsableAreaM2.toString());
+    const requested = area(input.areaUsedM2);
+
+    if (requested.greaterThan(remaining)) {
+      throw new AppError("VALIDATION_ERROR", "errors.notEnoughArea", 422);
+    }
+
+    const newRemaining = remaining.minus(requested);
+    const newStatus = statusForRemaining(newRemaining);
+
+    const result = await tx.slab.updateMany({
+      where: { id, version: input.version },
+      data: {
+        remainingUsableAreaM2: newRemaining.toString(),
+        status: newStatus,
+        version: { increment: 1 },
+      },
+    });
+    if (result.count === 0) throw new ConflictError();
+
+    const costImpact = new Decimal(slab.costPerM2.toString()).mul(requested);
+    await tx.stockMovement.create({
+      data: {
+        movementType: "MANUAL_CONSUMPTION",
+        slabId: id,
+        actorId,
+        areaBeforeM2: remaining.toString(),
+        areaChangeM2: requested.negated().toString(),
+        areaAfterM2: newRemaining.toString(),
+        costImpact: money(costImpact).negated().toString(),
+        reason: input.reason ?? null,
+      },
+    });
+
+    return tx.slab.findUniqueOrThrow({ where: { id } });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Split an offcut into its own slab record.
+// ---------------------------------------------------------------------------
+
+export async function splitOffcut(
+  id: string,
+  input: SplitOffcutInput,
+  actorId: string,
+) {
+  const offcutArea = areaM2(input.widthMm, input.heightMm);
+
+  return prisma.$transaction(async (tx) => {
+    const parent = await tx.slab.findUnique({ where: { id } });
+    if (!parent) throw new NotFoundError();
+
+    const remaining = new Decimal(parent.remainingUsableAreaM2.toString());
+    if (offcutArea.greaterThan(remaining)) {
+      throw new AppError("VALIDATION_ERROR", "errors.notEnoughArea", 422);
+    }
+
+    const newParentRemaining = remaining.minus(offcutArea);
+    const result = await tx.slab.updateMany({
+      where: { id, version: input.version },
+      data: {
+        remainingUsableAreaM2: newParentRemaining.toString(),
+        status: statusForRemaining(newParentRemaining),
+        version: { increment: 1 },
+      },
+    });
+    if (result.count === 0) throw new ConflictError();
+
+    const perM2 = new Decimal(parent.costPerM2.toString());
+    const childCost = money(perM2.mul(offcutArea));
+    const childCode = await nextSlabCode(tx);
+
+    const child = await tx.slab.create({
+      data: {
+        slabCode: childCode,
+        barcodeValue: childCode,
+        materialId: parent.materialId,
+        supplierId: parent.supplierId,
+        groupId: null,
+        parentSlabId: parent.id,
+        rootSlabId: parent.rootSlabId ?? parent.id,
+        widthMm: input.widthMm.toString(),
+        heightMm: input.heightMm.toString(),
+        thicknessMm: parent.thicknessMm ? parent.thicknessMm.toString() : null,
+        originalAreaM2: offcutArea.toString(),
+        remainingUsableAreaM2: offcutArea.toString(),
+        costAmount: childCost.toString(),
+        currency: parent.currency,
+        costPerM2: perM2.toString(),
+        status: "IN_STOCK",
+        batchCode: parent.batchCode,
+        notes: input.notes ?? null,
+        createdById: actorId,
+      },
+    });
+
+    await tx.stockMovement.create({
+      data: {
+        movementType: "OFFCUT_CREATED",
+        slabId: parent.id,
+        actorId,
+        areaBeforeM2: remaining.toString(),
+        areaChangeM2: offcutArea.negated().toString(),
+        areaAfterM2: newParentRemaining.toString(),
+        reason: `Offcut ${childCode} created`,
+        metadata: { childSlabId: child.id, childSlabCode: childCode },
+      },
+    });
+
+    await tx.stockMovement.create({
+      data: {
+        movementType: "RECEIVED",
+        slabId: child.id,
+        actorId,
+        areaBeforeM2: "0",
+        areaChangeM2: offcutArea.toString(),
+        areaAfterM2: offcutArea.toString(),
+        costImpact: childCost.toString(),
+        reason: `Offcut from ${parent.slabCode}`,
+        metadata: { parentSlabId: parent.id, parentSlabCode: parent.slabCode },
+      },
+    });
+
+    return { child, parentRemaining: newParentRemaining.toString() };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Queries
+// ---------------------------------------------------------------------------
+
+function buildWhere(filter: SlabFilterInput): Prisma.SlabWhereInput {
+  const where: Prisma.SlabWhereInput = {};
+  if (filter.status) where.status = filter.status;
+  if (filter.materialId) where.materialId = filter.materialId;
+  if (filter.supplierId) where.supplierId = filter.supplierId;
+  if (filter.groupId) where.groupId = filter.groupId;
+  if (filter.batch)
+    where.batchCode = { contains: filter.batch, mode: "insensitive" };
+  if (filter.q) {
+    where.OR = [
+      { slabCode: { contains: filter.q, mode: "insensitive" } },
+      { barcodeValue: { contains: filter.q, mode: "insensitive" } },
+      { notes: { contains: filter.q, mode: "insensitive" } },
+      { batchCode: { contains: filter.q, mode: "insensitive" } },
+      { material: { name: { contains: filter.q, mode: "insensitive" } } },
+      { supplier: { name: { contains: filter.q, mode: "insensitive" } } },
+    ];
+  }
+  return where;
+}
+
+const slabListInclude = {
+  material: { select: { name: true, color: true, finish: true } },
+  supplier: { select: { name: true } },
+  group: { select: { groupCode: true } },
+} satisfies Prisma.SlabInclude;
+
+export async function listSlabs(filter: SlabFilterInput) {
+  const where = buildWhere(filter);
+  const [rows, total] = await Promise.all([
+    prisma.slab.findMany({
+      where,
+      include: slabListInclude,
+      orderBy: { createdAt: "desc" },
+      skip: (filter.page - 1) * filter.pageSize,
+      take: filter.pageSize,
+    }),
+    prisma.slab.count({ where }),
+  ]);
+  return { rows, total, page: filter.page, pageSize: filter.pageSize };
+}
+
+export async function getSlab(id: string) {
+  return prisma.slab.findUnique({
+    where: { id },
+    include: {
+      material: true,
+      supplier: true,
+      group: true,
+      parentSlab: { select: { id: true, slabCode: true } },
+      offcuts: { select: { id: true, slabCode: true, status: true } },
+      movements: { orderBy: { createdAt: "desc" }, take: 100 },
+    },
+  });
+}
+
+export async function getSlabIdByBarcode(barcode: string): Promise<string | null> {
+  const slab = await prisma.slab.findFirst({
+    where: {
+      OR: [{ barcodeValue: barcode }, { slabCode: barcode }],
+    },
+    select: { id: true },
+  });
+  return slab?.id ?? null;
+}
+
+export async function getSlabsForLabels(ids: string[] | null) {
+  return prisma.slab.findMany({
+    where: ids && ids.length > 0 ? { id: { in: ids } } : undefined,
+    include: { material: { select: { name: true, color: true, finish: true } } },
+    orderBy: { createdAt: "desc" },
+    take: ids && ids.length > 0 ? ids.length : 30,
+  });
+}
+
+export async function getSlabsForExport(
+  filter: SlabFilterInput,
+): Promise<SlabCsvRow[]> {
+  const slabs = await prisma.slab.findMany({
+    where: buildWhere(filter),
+    include: slabListInclude,
+    orderBy: { createdAt: "desc" },
+    take: 5000,
+  });
+
+  return slabs.map((s) => ({
+    slabCode: s.slabCode,
+    barcodeValue: s.barcodeValue,
+    material: s.material.name,
+    color: s.material.color ?? "",
+    finish: s.material.finish ?? "",
+    supplier: s.supplier?.name ?? "",
+    group: s.group?.groupCode ?? "",
+    status: s.status,
+    widthMm: s.widthMm.toString(),
+    heightMm: s.heightMm.toString(),
+    thicknessMm: s.thicknessMm?.toString() ?? "",
+    originalAreaM2: s.originalAreaM2.toString(),
+    remainingUsableAreaM2: s.remainingUsableAreaM2.toString(),
+    costAmount: s.costAmount.toString(),
+    currency: s.currency,
+    costPerM2: s.costPerM2.toString(),
+    location: s.location ?? "",
+    batchCode: s.batchCode ?? "",
+    notes: s.notes ?? "",
+    createdAt: s.createdAt.toISOString(),
+  }));
+}

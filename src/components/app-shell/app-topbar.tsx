@@ -1,0 +1,33 @@
+import { getTranslations } from "next-intl/server";
+import type { User } from "@/generated/prisma";
+import { LanguageSwitcher } from "@/components/shared/language-switcher";
+import { LogoutButton } from "@/components/app-shell/logout-button";
+import { Badge } from "@/components/ui/badge";
+
+export async function AppTopbar({
+  user,
+  locale,
+}: {
+  user: Pick<User, "name" | "email" | "role">;
+  locale: string;
+}) {
+  const t = await getTranslations();
+
+  return (
+    <header className="no-print flex h-14 items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-card)] px-4">
+      <div className="font-semibold">{t("app.name")}</div>
+
+      <div className="flex items-center gap-3">
+        <div className="hidden flex-col items-end leading-tight sm:flex">
+          <span className="text-sm font-medium">{user.name}</span>
+          <span className="text-xs text-[var(--color-muted-foreground)]">
+            {user.email}
+          </span>
+        </div>
+        <Badge variant="secondary">{t(`roles.${user.role}`)}</Badge>
+        <LanguageSwitcher />
+        <LogoutButton locale={locale} />
+      </div>
+    </header>
+  );
+}

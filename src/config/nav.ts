@@ -1,0 +1,64 @@
+import type { Permission } from "@/config/permissions";
+
+export interface NavItem {
+  /** Path without the locale prefix, e.g. "/dashboard". */
+  href: string;
+  /** i18n message key for the label. */
+  labelKey: string;
+  /** lucide-react icon name (mapped in the sidebar). */
+  icon: string;
+  /** Permission required to see this item. Undefined = any signed-in user. */
+  permission?: Permission;
+}
+
+export interface NavSection {
+  /** Optional i18n key for a section heading. */
+  titleKey?: string;
+  items: NavItem[];
+}
+
+// Routes that exist today. New sections (inventory, patterns, production, CRM)
+// are added as each phase ships so the sidebar never links to a page that 404s.
+export const NAV_SECTIONS: NavSection[] = [
+  {
+    items: [
+      { href: "/dashboard", labelKey: "nav.dashboard", icon: "LayoutDashboard" },
+    ],
+  },
+  {
+    titleKey: "nav.inventory",
+    items: [
+      { href: "/inventory/slabs", labelKey: "nav.slabs", icon: "Layers", permission: "SLABS_VIEW" },
+      { href: "/inventory/scan", labelKey: "nav.scan", icon: "ScanLine", permission: "SLABS_VIEW" },
+      { href: "/inventory/labels", labelKey: "nav.labels", icon: "Tags", permission: "SLABS_VIEW" },
+      { href: "/inventory/groups", labelKey: "nav.groups", icon: "Boxes", permission: "SLABS_VIEW" },
+      { href: "/inventory/materials", labelKey: "nav.materials", icon: "Gem", permission: "SLABS_VIEW" },
+      { href: "/inventory/suppliers", labelKey: "nav.suppliers", icon: "Truck", permission: "SLABS_VIEW" },
+    ],
+  },
+  {
+    titleKey: "nav.costing",
+    items: [
+      { href: "/calculator", labelKey: "nav.calculator", icon: "Calculator", permission: "QUOTES_CREATE" },
+      { href: "/quotes", labelKey: "nav.quotes", icon: "FileText", permission: "QUOTES_VIEW" },
+      { href: "/patterns", labelKey: "nav.patterns", icon: "Shapes", permission: "PATTERNS_VIEW" },
+    ],
+  },
+  {
+    titleKey: "nav.settings",
+    items: [
+      {
+        href: "/settings/users",
+        labelKey: "nav.users",
+        icon: "Users",
+        permission: "USERS_MANAGE",
+      },
+      {
+        href: "/settings/costing",
+        labelKey: "nav.costingRates",
+        icon: "SlidersHorizontal",
+        permission: "SETTINGS_MANAGE",
+      },
+    ],
+  },
+];

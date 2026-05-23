@@ -1,0 +1,30 @@
+name: stone-mosaic-erp-dev
+
+# Local development database only. Bound to 127.0.0.1 so it is never exposed
+# publicly. The Next.js app runs on the host via `pnpm dev`.
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-stone_mosaic_erp}
+      POSTGRES_USER: ${POSTGRES_USER:-stone_mosaic}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-stone_mosaic_dev_password}
+    ports:
+      - "127.0.0.1:${DB_HOST_PORT:-55432}:5432"
+    volumes:
+      # Postgres 18+ images store data in a major-version subdirectory; mount the
+      # volume at /var/lib/postgresql (not /data).
+      - postgres_dev_data:/var/lib/postgresql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-stone_mosaic} -d ${POSTGRES_DB:-stone_mosaic_erp}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  postgres_dev_data:

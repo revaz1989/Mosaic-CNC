@@ -1,0 +1,40 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { hasPermission } from "@/lib/permissions";
+import { slabFilterSchema } from "@/lib/validation/slab";
+import { getSlabsForExport } from "@/server/services/inventory.service";
+import { slabsToCsv } from "@/lib/csv/slabs";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(request: NextRequest) {
+  const user = await getCurrentUser();
+  if (!user) return new NextResponse("Unauthorized", { status: 401 });
+  if (!hasPermission(user.role, "SLABS_EXPORT")) {
+    return new NextResponse("Forbidden", { status: 403 });
+  }
+
+  const sp = request.nextUrl.searchParams;
+  const parsed = slabFilterSchema.safeParse({
+    q: sp.get("q") ?? undefined,
+    materialId: sp.get("materialId") ?? undefined,
+    supplierId: sp.get("supplierId") ?? undefined,
+    groupId: sp.get("groupId") ?? undefined,
+    status: sp.get("status") ?? undefined,
+    batch: sp.get("batch") ?? undefined,
+  });
+  const filter = parsed.success
+    ? parsed.data
+    : slabFilterSchema.parse({});
+
+  const rows = await getSlabsForExport(filter);
+  const csv = slabsToCsv(rows);
+  const date = new Date().toISOString().slice(0, 10);
+
+  return new NextResponse(csv, {
+    headers: {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="slabs-${date}.csv"`,
+    },
+  });
+}

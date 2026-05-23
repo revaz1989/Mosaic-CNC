@@ -1,0 +1,124 @@
+import { Decimal, money } from "@/lib/decimal";
+import type { CostingInput } from "./costing-input.schema";
+
+export interface CostingBreakdown {
+  areaM2: string;
+  cutMinutes: string;
+  materialCost: string;
+  garnetCost: string;
+  electricityCost: string;
+  waterCost: string;
+  wearCost: string;
+  cuttingCost: string;
+  labourCost: string;
+  overheadCost: string;
+  productionCost: string;
+  marginPercent: string;
+  marginAmount: string;
+  quotedPrice: string;
+  pricePerM2: string;
+  currency: string;
+  /** i18n warning keys (e.g. "costing.warnShareSum"). */
+  warnings: string[];
+}
+
+/**
+ * Cost-plus costing for a waterjet stone-mosaic tile.
+ *
+ *   material   = Σ (figureArea × share / yield) × pricePerM²        (charges slab consumed)
+ *   cutting    = (cutTime + pierceTime) × (garnet + electricity + water + wear)
+ *   labour     = pieces × assemblyMin / 60 × labourRate
+ *   production = material + cutting + labour + overhead
+ *   price      = production × (1 + margin%)
+ *
+ * All arithmetic uses decimal.js. Pure function — safe on client and server.
+ */
+export function computeCosting(input: CostingInput): CostingBreakdown {
+  const { design, materials, rates } = input;
+  const warnings: string[] = [];
+
+  const areaM2 = new Decimal(design.figureAreaM2);
+  const yieldPercent = new Decimal(design.yieldPercent);
+  const yieldFraction = yieldPercent.lessThanOrEqualTo(0)
+    ? new Decimal(1)
+    : yieldPercent.div(100);
+
+  // --- Material (charged on slab consumed = figureArea / yield) ---
+  const shareTotal = materials.reduce(
+    (sum, m) => sum.add(m.sharePercent),
+    new Decimal(0),
+  );
+  let materialCost = new Decimal(0);
+  if (materials.length > 0 && shareTotal.greaterThan(0)) {
+    for (const m of materials) {
+      const fraction = new Decimal(m.sharePercent).div(shareTotal);
+      const materialArea = areaM2.mul(fraction);
+      const consumed = materialArea.div(yieldFraction);
+      materialCost = materialCost.add(consumed.mul(m.costPerM2));
+    }
+    if (shareTotal.minus(100).abs().greaterThan(new Decimal("0.5"))) {
+      warnings.push("costing.warnShareSum");
+    }
+  } else if (areaM2.greaterThan(0)) {
+    warnings.push("costing.warnNoMaterials");
+  }
+
+  // --- Cutting consumables (time-driven: cut + pierce) ---
+  const cutSpeed = new Decimal(design.cutSpeed ?? rates.cutSpeed);
+  const cutMinutes = cutSpeed.greaterThan(0)
+    ? new Decimal(design.cutLengthMm).div(cutSpeed)
+    : new Decimal(0);
+  const pierceMinutes = new Decimal(design.pieceCount)
+    .mul(rates.pierceSeconds)
+    .div(60);
+  const consumableMinutes = cutMinutes.add(pierceMinutes);
+
+  const garnetCost = consumableMinutes.mul(rates.garnetRate).mul(rates.garnetPrice);
+  const electricityCost = consumableMinutes
+    .mul(new Decimal(rates.machinePower).div(60))
+    .mul(rates.elecPrice);
+  const waterCost = consumableMinutes.mul(rates.waterCost);
+  const wearCost = consumableMinutes.mul(rates.wearCost);
+  const cuttingCost = garnetCost.add(electricityCost).add(waterCost).add(wearCost);
+
+  // --- Labour (assembly time by piece count) ---
+  const labourCost = new Decimal(design.pieceCount)
+    .mul(rates.assemblyMinPerPiece)
+    .div(60)
+    .mul(rates.laborRate);
+
+  // --- Overhead + margin ---
+  const overheadCost = new Decimal(rates.overheadPerTile);
+  const productionCost = materialCost
+    .add(cuttingCost)
+    .add(labourCost)
+    .add(overheadCost);
+  const marginPercent = new Decimal(rates.marginPercent);
+  const marginAmount = productionCost.mul(marginPercent.div(100));
+  const quotedPrice = productionCost.add(marginAmount);
+  const pricePerM2 = areaM2.greaterThan(0)
+    ? quotedPrice.div(areaM2)
+    : new Decimal(0);
+
+  if (areaM2.lessThanOrEqualTo(0)) warnings.push("costing.warnNoArea");
+
+  return {
+    areaM2: areaM2.toDecimalPlaces(4).toString(),
+    cutMinutes: consumableMinutes.toDecimalPlaces(2).toString(),
+    materialCost: money(materialCost).toString(),
+    garnetCost: money(garnetCost).toString(),
+    electricityCost: money(electricityCost).toString(),
+    waterCost: money(waterCost).toString(),
+    wearCost: money(wearCost).toString(),
+    cuttingCost: money(cuttingCost).toString(),
+    labourCost: money(labourCost).toString(),
+    overheadCost: money(overheadCost).toString(),
+    productionCost: money(productionCost).toString(),
+    marginPercent: marginPercent.toString(),
+    marginAmount: money(marginAmount).toString(),
+    quotedPrice: money(quotedPrice).toString(),
+    pricePerM2: money(pricePerM2).toString(),
+    currency: rates.currency,
+    warnings,
+  };
+}

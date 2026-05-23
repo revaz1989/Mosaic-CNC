@@ -1,0 +1,53 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# next.js
+/.next/
+/out/
+next-env.d.ts
+
+# production build
+/build
+
+# generated prisma client
+/src/generated
+
+# testing
+/coverage
+/playwright-report
+/test-results
+/blob-report
+/playwright/.cache
+
+# env files (never commit secrets)
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production
+.env.production.local
+.env*.local
+
+# backups
+/backups
+
+# logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# os / editor
+.DS_Store
+*.pem
+Thumbs.db
+.idea
+
+# local Claude Code settings (per-developer)
+.claude/settings.local.json
+.vscode/*
+!.vscode/extensions.json
+
+# misc
+*.tsbuildinfo
