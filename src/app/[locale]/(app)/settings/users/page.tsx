@@ -5,6 +5,7 @@ import { hasPermission } from "@/lib/permissions";
 import { listUsers } from "@/server/services/users.service";
 import { CreateUserForm } from "@/components/settings/create-user-form";
 import { ToggleUserActiveButton } from "@/components/settings/toggle-user-active";
+import { ChangeUserRoleForm } from "@/components/settings/change-user-role";
 import {
   Card,
   CardContent,
@@ -72,7 +73,12 @@ export default async function UsersPage({
                   <TableCell className="font-medium">{u.name}</TableCell>
                   <TableCell>{u.email}</TableCell>
                   <TableCell>
-                    <Badge variant="secondary">{t(`roles.${u.role}`)}</Badge>
+                    <ChangeUserRoleForm
+                      id={u.id}
+                      role={u.role}
+                      locale={locale}
+                      disabled={u.id === currentUser.id}
+                    />
                   </TableCell>
                   <TableCell>
                     <Badge variant={u.isActive ? "success" : "outline"}>

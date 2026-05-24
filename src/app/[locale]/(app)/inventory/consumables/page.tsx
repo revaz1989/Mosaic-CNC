@@ -1,0 +1,91 @@
+import { redirect } from "next/navigation";
+import { setRequestLocale, getTranslations } from "next-intl/server";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { hasPermission } from "@/lib/permissions";
+import { listConsumables } from "@/server/services/catalog.service";
+import { CreateConsumableForm } from "@/components/inventory/catalog-forms";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { formatCurrency } from "@/lib/format";
+
+export default async function ConsumablesPage({
+  params,
+}: {
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale } = await params;
+  setRequestLocale(locale);
+
+  const user = await getCurrentUser();
+  if (!user || !hasPermission(user.role, "SLABS_VIEW")) {
+    redirect(`/${locale}/dashboard`);
+  }
+
+  const [t, consumables] = await Promise.all([
+    getTranslations(),
+    listConsumables(),
+  ]);
+  const canCreate = hasPermission(user.role, "SLABS_CREATE");
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <h1 className="text-2xl font-bold">{t("consumables.title")}</h1>
+        <p className="mt-1 max-w-prose text-sm text-[var(--color-muted-foreground)]">
+          {t("consumables.hint")}
+        </p>
+      </div>
+
+      {canCreate ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("consumables.add")}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <CreateConsumableForm locale={locale} />
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <Card>
+        <CardContent className="pt-6">
+          {consumables.length === 0 ? (
+            <p className="text-sm text-[var(--color-muted-foreground)]">
+              {t("consumables.empty")}
+            </p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t("inventory.name")}</TableHead>
+                  <TableHead>{t("consumables.unit")}</TableHead>
+                  <TableHead className="text-right">
+                    {t("consumables.unitCost")}
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {consumables.map((c) => (
+                  <TableRow key={c.id}>
+                    <TableCell className="font-medium">{c.name}</TableCell>
+                    <TableCell>{t(`units.${c.unit}`)}</TableCell>
+                    <TableCell className="text-right">
+                      {formatCurrency(c.unitCost.toString(), c.currency, locale)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

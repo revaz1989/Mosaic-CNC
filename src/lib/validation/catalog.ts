@@ -27,3 +27,14 @@ export const createGroupSchema = z.object({
   notes: z.string().max(2000).nullish(),
 });
 export type CreateGroupInput = z.infer<typeof createGroupSchema>;
+
+export const CONSUMABLE_UNITS = ["KG", "LITER", "METER", "M2", "PIECE"] as const;
+
+export const createConsumableSchema = z.object({
+  name: z.string().min(1).max(200),
+  unit: z.enum(CONSUMABLE_UNITS).default("PIECE"),
+  unitCost: z.coerce.number().nonnegative(),
+  currency: z.string().min(1).max(8).default("GEL"),
+  notes: z.string().max(2000).nullish(),
+});
+export type CreateConsumableInput = z.infer<typeof createConsumableSchema>;

@@ -12,6 +12,7 @@ import { createPattern } from "@/server/services/pattern.service";
 import {
   costingDesignSchema,
   costingMaterialSchema,
+  costingConsumableSchema,
 } from "@/lib/costing/costing-input.schema";
 import { routing, type AppLocale } from "@/i18n/routing";
 
@@ -47,6 +48,7 @@ export async function parseDxfAction(text: string): Promise<DxfParseResult> {
 const quotePayloadSchema = z.object({
   design: costingDesignSchema,
   materials: z.array(costingMaterialSchema).default([]),
+  consumables: z.array(costingConsumableSchema).optional(),
 });
 
 export interface QuoteFormState {

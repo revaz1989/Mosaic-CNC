@@ -93,4 +93,22 @@ describe("computeCosting", () => {
     expect(out.productionCost).toBe("5");
     expect(out.quotedPrice).toBe("6.25");
   });
+
+  it("adds consumables (unit cost × quantity) into production cost", () => {
+    const out = computeCosting({
+      design: { figureAreaM2: 1, cutLengthMm: 0, pieceCount: 0, yieldPercent: 100 },
+      materials: [
+        { materialId: null, name: "stone", costPerM2: 100, sharePercent: 100, isMetal: false },
+      ],
+      consumables: [
+        { consumableId: null, name: "Glue", unit: "KG", unitCost: 10, quantity: 2 },
+        { consumableId: null, name: "Mesh", unit: "M2", unitCost: 5, quantity: 3 },
+      ],
+      rates,
+    });
+    // material 100 + consumables (10×2 + 5×3 = 35) + overhead 5 = 140
+    expect(out.consumablesCost).toBe("35");
+    expect(out.productionCost).toBe("140");
+    expect(out.quotedPrice).toBe("175"); // 140 × 1.25
+  });
 });

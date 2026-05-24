@@ -6,9 +6,11 @@ import {
   Calculator,
   ClipboardList,
   Contact,
+  Droplets,
   Factory,
   FileText,
   Gem,
+  Landmark,
   LayoutDashboard,
   Layers,
   ScanLine,
@@ -31,6 +33,7 @@ const ICONS: Record<string, LucideIcon> = {
   ScanLine,
   Tags,
   Gem,
+  Landmark,
   Truck,
   Users,
   Calculator,
@@ -41,6 +44,7 @@ const ICONS: Record<string, LucideIcon> = {
   Contact,
   ClipboardList,
   ScrollText,
+  Droplets,
 };
 
 export function AppSidebar({ sections }: { sections: NavSection[] }) {

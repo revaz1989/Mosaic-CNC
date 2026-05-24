@@ -22,6 +22,7 @@ export async function createQuoteDraft(
         machineCost: output.cuttingCost,
         labourCost: output.labourCost,
         overheadCost: output.overheadCost,
+        consumablesCost: output.consumablesCost,
         productionCost: output.productionCost,
         markupPercent: output.marginPercent,
         quotedPrice: output.quotedPrice,

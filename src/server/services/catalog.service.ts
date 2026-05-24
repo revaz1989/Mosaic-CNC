@@ -4,6 +4,7 @@ import type {
   CreateMaterialInput,
   CreateSupplierInput,
   CreateGroupInput,
+  CreateConsumableInput,
 } from "@/lib/validation/catalog";
 
 // --- Materials -------------------------------------------------------------
@@ -136,6 +137,42 @@ export async function getGroup(id: string) {
         },
         orderBy: { createdAt: "desc" },
       },
+    },
+  });
+}
+
+// --- Consumables -----------------------------------------------------------
+
+export async function listConsumables() {
+  return prisma.consumable.findMany({
+    where: { isActive: true },
+    orderBy: { name: "asc" },
+  });
+}
+
+/** Active consumables for the calculator (unit cost as a string). */
+export async function consumableOptions() {
+  const rows = await prisma.consumable.findMany({
+    where: { isActive: true },
+    select: { id: true, name: true, unit: true, unitCost: true },
+    orderBy: { name: "asc" },
+  });
+  return rows.map((c) => ({
+    id: c.id,
+    name: c.name,
+    unit: String(c.unit),
+    unitCost: c.unitCost.toString(),
+  }));
+}
+
+export async function createConsumable(input: CreateConsumableInput) {
+  return prisma.consumable.create({
+    data: {
+      name: input.name,
+      unit: input.unit,
+      unitCost: input.unitCost,
+      currency: input.currency,
+      notes: input.notes ?? null,
     },
   });
 }

@@ -38,6 +38,7 @@ export default async function QuoteDetailPage({
     { key: "materialCost", val: quote.materialCost },
     { key: "cuttingCost", val: quote.machineCost },
     { key: "labourCost", val: quote.labourCost },
+    { key: "consumablesCost", val: quote.consumablesCost },
     { key: "overheadCost", val: quote.overheadCost },
     { key: "productionCost", val: quote.productionCost },
     { key: "marginAmount", val: Number(quote.quotedPrice) - Number(quote.productionCost) },

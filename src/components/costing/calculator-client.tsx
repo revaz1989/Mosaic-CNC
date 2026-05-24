@@ -37,13 +37,65 @@ interface MaterialRow {
   sharePercent: string;
   isMetal: boolean;
 }
+interface ConsumableOption {
+  id: string;
+  name: string;
+  unit: string;
+  unitCost: string;
+}
+interface ConsumableRow {
+  key: string;
+  consumableId: string;
+  name: string;
+  unit: string;
+  unitCost: string;
+  quantity: string;
+}
 
 const selectClass =
   "flex h-10 w-full rounded-md border border-[var(--color-input)] bg-[var(--color-background)] px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]";
 
-let rowSeq = 0;
+// Workshop rates shown read-only in the calculator (edited on the Settings page).
+const RATE_KEYS = [
+  "garnetPrice",
+  "garnetRate",
+  "elecPrice",
+  "machinePower",
+  "waterCost",
+  "wearCost",
+  "laborRate",
+  "overheadPerTile",
+  "marginPercent",
+  "cutSpeed",
+  "assemblyMinPerPiece",
+  "pierceSeconds",
+  "defaultYieldPercent",
+] as const;
+
 function newRow(): MaterialRow {
-  return { key: `r${rowSeq++}`, materialId: "", name: "", costPerM2: "0", sharePercent: "100", isMetal: false };
+  return { key: crypto.randomUUID(), materialId: "", name: "", costPerM2: "0", sharePercent: "100", isMetal: false };
+}
+
+function newConsumableRow(): ConsumableRow {
+  return { key: crypto.randomUUID(), consumableId: "", name: "", unit: "PIECE", unitCost: "0", quantity: "1" };
+}
+
+// Seed the design fields from a pattern when arriving via ?patternId=.
+function patternSeed(
+  options: PatternOption[],
+  id: string | undefined,
+  fallbackYield: number,
+): { area: string; cutLen: string; pieces: string; yieldPct: string } {
+  const p = id ? options.find((o) => o.id === id) : undefined;
+  return {
+    area: p ? p.figureAreaM2.toFixed(4) : "0",
+    cutLen: p ? p.cutLengthMm.toFixed(1) : "0",
+    pieces: p ? String(p.pieceCount) : "0",
+    yieldPct:
+      p && p.defaultYieldPercent > 0
+        ? String(p.defaultYieldPercent)
+        : String(fallbackYield),
+  };
 }
 
 export function CalculatorClient({
@@ -53,6 +105,9 @@ export function CalculatorClient({
   patternOptions,
   customers,
   canSavePattern,
+  initialPatternId,
+  consumableOptions,
+  canEditRates,
 }: {
   locale: string;
   rates: CostingRates;
@@ -60,15 +115,29 @@ export function CalculatorClient({
   patternOptions: PatternOption[];
   customers: { id: string; displayName: string }[];
   canSavePattern: boolean;
+  initialPatternId?: string;
+  consumableOptions: ConsumableOption[];
+  canEditRates?: boolean;
 }) {
   const t = useTranslations();
 
-  const [area, setArea] = useState("0");
-  const [cutLen, setCutLen] = useState("0");
-  const [pieces, setPieces] = useState("0");
-  const [yieldPct, setYieldPct] = useState(String(rates.defaultYieldPercent));
+  // Lazy initializers so the pattern lookup runs once at mount (no render-time
+  // derived const for the React Compiler to track).
+  const [area, setArea] = useState(
+    () => patternSeed(patternOptions, initialPatternId, rates.defaultYieldPercent).area,
+  );
+  const [cutLen, setCutLen] = useState(
+    () => patternSeed(patternOptions, initialPatternId, rates.defaultYieldPercent).cutLen,
+  );
+  const [pieces, setPieces] = useState(
+    () => patternSeed(patternOptions, initialPatternId, rates.defaultYieldPercent).pieces,
+  );
+  const [yieldPct, setYieldPct] = useState(
+    () => patternSeed(patternOptions, initialPatternId, rates.defaultYieldPercent).yieldPct,
+  );
   const [cutSpeed, setCutSpeed] = useState("");
   const [materials, setMaterials] = useState<MaterialRow[]>([newRow()]);
+  const [consumableRows, setConsumableRows] = useState<ConsumableRow[]>([]);
   const [title, setTitle] = useState("");
   const [dxfSvg, setDxfSvg] = useState<string | null>(null);
   const [dxfStatus, setDxfStatus] = useState("");
@@ -99,9 +168,16 @@ export function CalculatorClient({
         sharePercent: Number(m.sharePercent) || 0,
         isMetal: m.isMetal,
       })),
+      consumables: consumableRows.map((c) => ({
+        consumableId: c.consumableId || null,
+        name: c.name,
+        unit: c.unit,
+        unitCost: Number(c.unitCost) || 0,
+        quantity: Number(c.quantity) || 0,
+      })),
       rates,
     });
-  }, [area, cutLen, pieces, yieldPct, cutSpeed, materials, rates]);
+  }, [area, cutLen, pieces, yieldPct, cutSpeed, materials, consumableRows, rates]);
 
   const payload = useMemo(
     () =>
@@ -120,8 +196,15 @@ export function CalculatorClient({
           sharePercent: Number(m.sharePercent) || 0,
           isMetal: m.isMetal,
         })),
+        consumables: consumableRows.map((c) => ({
+          consumableId: c.consumableId || null,
+          name: c.name,
+          unit: c.unit,
+          unitCost: Number(c.unitCost) || 0,
+          quantity: Number(c.quantity) || 0,
+        })),
       }),
-    [area, cutLen, pieces, yieldPct, cutSpeed, materials],
+    [area, cutLen, pieces, yieldPct, cutSpeed, materials, consumableRows],
   );
 
   const patternPayload = useMemo(
@@ -131,7 +214,7 @@ export function CalculatorClient({
         cutLengthMm: Number(cutLen) || 0,
         pieceCount: Number(pieces) || 0,
         defaultYieldPercent: Number(yieldPct) || 70,
-        geometry: dxfSvg ? { kind: "dxf" } : { kind: "manual" },
+        geometry: dxfSvg ? { kind: "dxf", svg: dxfSvg } : { kind: "manual" },
       }),
     [area, cutLen, pieces, yieldPct, dxfSvg],
   );
@@ -142,6 +225,19 @@ export function CalculatorClient({
   function pickMaterial(key: string, id: string) {
     const opt = materialOptions.find((o) => o.id === id);
     updateRow(key, opt ? { materialId: id, name: opt.name, costPerM2: opt.costPerM2, isMetal: opt.isMetal } : { materialId: "" });
+  }
+
+  function updateConsumable(key: string, patch: Partial<ConsumableRow>) {
+    setConsumableRows((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  }
+  function pickConsumable(key: string, id: string) {
+    const opt = consumableOptions.find((o) => o.id === id);
+    updateConsumable(
+      key,
+      opt
+        ? { consumableId: id, name: opt.name, unit: opt.unit, unitCost: opt.unitCost }
+        : { consumableId: "" },
+    );
   }
 
   function loadPattern(id: string) {
@@ -175,6 +271,7 @@ export function CalculatorClient({
     { key: "materialCost", val: result.materialCost },
     { key: "cuttingCost", val: result.cuttingCost },
     { key: "labourCost", val: result.labourCost },
+    { key: "consumablesCost", val: result.consumablesCost },
     { key: "overheadCost", val: result.overheadCost },
     { key: "marginAmount", val: result.marginAmount },
   ];
@@ -293,6 +390,45 @@ export function CalculatorClient({
         </CardContent>
       </Card>
 
+      {/* Consumables */}
+      <Card className="lg:col-span-2">
+        <CardHeader>
+          <CardTitle>{t("consumables.title")}</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          {consumableRows.map((row) => (
+            <div key={row.key} className="grid grid-cols-[1fr_auto] gap-2 rounded-md border border-[var(--color-border)] p-3">
+              <div className="grid grid-cols-2 gap-2">
+                <div className="col-span-2">
+                  <select className={selectClass} value={row.consumableId} onChange={(e) => pickConsumable(row.key, e.target.value)}>
+                    <option value="">{t("costing.selectConsumable")}</option>
+                    {consumableOptions.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.name} ({t(`units.${o.unit}`)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <span className="text-xs text-[var(--color-muted-foreground)]">{t("consumables.unitCost")}</span>
+                  <Input type="number" step="0.01" min="0" value={row.unitCost} onChange={(e) => updateConsumable(row.key, { unitCost: e.target.value })} />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <span className="text-xs text-[var(--color-muted-foreground)]">{t("costing.quantityPerTile")}</span>
+                  <Input type="number" step="0.01" min="0" value={row.quantity} onChange={(e) => updateConsumable(row.key, { quantity: e.target.value })} />
+                </div>
+              </div>
+              <button type="button" className="self-start text-[var(--color-muted-foreground)] hover:text-[var(--color-destructive)]" onClick={() => setConsumableRows((r) => r.filter((x) => x.key !== row.key))} aria-label={t("common.delete")}>
+                <Trash2 className="size-4" />
+              </button>
+            </div>
+          ))}
+          <Button type="button" variant="outline" size="sm" onClick={() => setConsumableRows((r) => [...r, newConsumableRow()])}>
+            <Plus className="size-4" /> {t("costing.addConsumableRow")}
+          </Button>
+        </CardContent>
+      </Card>
+
       {/* Result */}
       <Card className="lg:col-span-2">
         <CardContent className="pt-6">
@@ -308,7 +444,7 @@ export function CalculatorClient({
             </div>
           </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-5">
+          <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-6">
             {breakdown.map((b) => (
               <div key={b.key} className="rounded-md border border-[var(--color-border)] p-3">
                 <p className="text-xs text-[var(--color-muted-foreground)]">{t(`costing.${b.key}`)}</p>
@@ -324,6 +460,31 @@ export function CalculatorClient({
               ))}
             </ul>
           ) : null}
+
+          <details className="mt-4 rounded-md border border-[var(--color-border)] p-3">
+            <summary className="cursor-pointer text-sm font-medium">
+              {t("costing.workshopRatesTitle")}
+            </summary>
+            <div className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2 lg:grid-cols-3">
+              {RATE_KEYS.map((k) => (
+                <div
+                  key={k}
+                  className="flex justify-between gap-2 border-b border-[var(--color-border)] py-1 text-sm"
+                >
+                  <span className="text-[var(--color-muted-foreground)]">{t(`costing.${k}`)}</span>
+                  <span className="font-medium">{String(rates[k])}</span>
+                </div>
+              ))}
+            </div>
+            {canEditRates ? (
+              <a
+                href={`/${locale}/settings/costing`}
+                className="mt-3 inline-block text-sm text-[var(--color-primary)] hover:underline"
+              >
+                {t("costing.editRates")}
+              </a>
+            ) : null}
+          </details>
 
           <div className="mt-6 flex flex-wrap items-end gap-4 border-t border-[var(--color-border)] pt-4">
             <form action={saveQuote} className="flex flex-wrap items-end gap-2">

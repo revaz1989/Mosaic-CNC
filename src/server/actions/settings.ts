@@ -3,7 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { requirePermission } from "@/lib/auth/current-user";
 import { isAppError } from "@/lib/errors";
-import { updateCostingRates } from "@/server/services/settings.service";
+import {
+  updateCostingRates,
+  updateTaxSettings,
+} from "@/server/services/settings.service";
 import { routing, type AppLocale } from "@/i18n/routing";
 
 function getLocale(formData: FormData): AppLocale {
@@ -52,5 +55,39 @@ export async function updateCostingRatesAction(
     };
   }
   revalidatePath(`/${locale}/settings/costing`);
+  return { success: true };
+}
+
+const TAX_NUMERIC_FIELDS = [
+  "vatRate",
+  "vatThreshold",
+  "citRate",
+  "citGrossUpDivisor",
+  "dividendWhtRate",
+  "pitRate",
+  "pensionEmployeeRate",
+  "pensionEmployerRate",
+  "propertyTaxRate",
+  "representationCapPercent",
+] as const;
+
+export async function updateTaxSettingsAction(
+  _prev: SettingsFormState,
+  formData: FormData,
+): Promise<SettingsFormState> {
+  const locale = getLocale(formData);
+  try {
+    await requirePermission("SETTINGS_MANAGE");
+    const input: Record<string, unknown> = {
+      currency: String(formData.get("currency") ?? "GEL").trim() || "GEL",
+    };
+    for (const f of TAX_NUMERIC_FIELDS) input[f] = formData.get(f);
+    await updateTaxSettings(input);
+  } catch (error) {
+    return {
+      error: isAppError(error) ? error.messageKey : "errors.validationError",
+    };
+  }
+  revalidatePath(`/${locale}/settings/finance`);
   return { success: true };
 }

@@ -1,10 +1,12 @@
 import { redirect } from "next/navigation";
 import { setRequestLocale, getTranslations } from "next-intl/server";
+import { Plus } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
 import { listOrders } from "@/server/services/order.service";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Table,
@@ -30,16 +32,40 @@ export default async function OrdersPage({
   }
 
   const [t, orders] = await Promise.all([getTranslations(), listOrders()]);
+  const canCreate = hasPermission(user.role, "QUOTES_CREATE");
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-bold">{t("nav.orders")}</h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold">{t("nav.orders")}</h1>
+        {canCreate ? (
+          <Button asChild>
+            <Link href="/calculator">
+              <Plus className="size-4" />
+              {t("costing.newQuote")}
+            </Link>
+          </Button>
+        ) : null}
+      </div>
       <Card>
         <CardContent className="pt-6">
           {orders.length === 0 ? (
-            <p className="text-sm text-[var(--color-muted-foreground)]">
-              {t("crm.noOrders")}
-            </p>
+            <div className="flex flex-col items-start gap-3">
+              <p className="text-sm text-[var(--color-muted-foreground)]">
+                {t("crm.noOrders")}
+              </p>
+              <p className="max-w-prose text-sm">{t("crm.ordersFlowHint")}</p>
+              {canCreate ? (
+                <div className="flex gap-2">
+                  <Button asChild size="sm">
+                    <Link href="/calculator">{t("costing.newQuote")}</Link>
+                  </Button>
+                  <Button asChild size="sm" variant="outline">
+                    <Link href="/quotes">{t("nav.quotes")}</Link>
+                  </Button>
+                </div>
+              ) : null}
+            </div>
           ) : (
             <Table>
               <TableHeader>

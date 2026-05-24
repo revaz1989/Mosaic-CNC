@@ -53,3 +53,11 @@ export async function setUserActive(id: string, isActive: boolean) {
     select: { id: true, isActive: true },
   });
 }
+
+export async function setUserRole(id: string, role: UserRole) {
+  return prisma.user.update({
+    where: { id },
+    data: { role },
+    select: { id: true, role: true },
+  });
+}

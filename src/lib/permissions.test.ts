@@ -23,11 +23,26 @@ describe("hasPermission", () => {
     expect(hasPermission("OPERATOR", "SLABS_CONSUME")).toBe(true);
     expect(hasPermission("OPERATOR", "SLABS_ADJUST")).toBe(false);
   });
+
+  it("keeps WAREHOUSE to storage, not production", () => {
+    expect(hasPermission("WAREHOUSE", "SLABS_CONSUME")).toBe(false);
+    expect(hasPermission("WAREHOUSE", "JOBS_VIEW")).toBe(false);
+    expect(hasPermission("WAREHOUSE", "SLABS_CREATE")).toBe(true);
+  });
+
+  it("gives ACCOUNTANT finance but not production or user admin", () => {
+    expect(hasPermission("ACCOUNTANT", "FINANCE_MANAGE")).toBe(true);
+    expect(hasPermission("ACCOUNTANT", "TAX_MANAGE")).toBe(true);
+    expect(hasPermission("ACCOUNTANT", "QUOTES_VIEW")).toBe(true);
+    expect(hasPermission("ACCOUNTANT", "JOBS_MANAGE")).toBe(false);
+    expect(hasPermission("ACCOUNTANT", "USERS_MANAGE")).toBe(false);
+    expect(hasPermission("ACCOUNTANT", "DIVIDENDS_MANAGE")).toBe(false);
+  });
 });
 
 describe("permissionsForRole", () => {
   it("returns a non-empty list for each role", () => {
-    for (const role of ["ADMIN", "SHOP_SALES", "WAREHOUSE", "OPERATOR"] as const) {
+    for (const role of ["ADMIN", "SHOP_SALES", "WAREHOUSE", "OPERATOR", "ACCOUNTANT"] as const) {
       expect(permissionsForRole(role).length).toBeGreaterThan(0);
     }
   });

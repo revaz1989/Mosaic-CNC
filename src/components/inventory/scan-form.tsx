@@ -7,7 +7,13 @@ import { scanLookupAction, type ScanState } from "@/server/actions/inventory";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-export function ScanForm({ locale }: { locale: string }) {
+export function ScanForm({
+  locale,
+  autoFocus = true,
+}: {
+  locale: string;
+  autoFocus?: boolean;
+}) {
   const t = useTranslations();
   const inputRef = useRef<HTMLInputElement>(null);
   const [state, formAction, pending] = useActionState<ScanState, FormData>(
@@ -31,7 +37,7 @@ export function ScanForm({ locale }: { locale: string }) {
           <Input
             ref={inputRef}
             name="barcode"
-            autoFocus
+            autoFocus={autoFocus}
             autoComplete="off"
             required
             placeholder={t("inventory.scanPrompt")}

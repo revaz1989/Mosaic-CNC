@@ -43,6 +43,7 @@
     "labels": "Labels",
     "materials": "Materials",
     "suppliers": "Suppliers",
+    "consumables": "Consumables",
     "patterns": "Patterns",
     "calculator": "Calculator",
     "quotes": "Quotes",
@@ -55,7 +56,8 @@
     "costing": "Costing",
     "costingRates": "Costing rates",
     "sales": "Sales",
-    "orders": "Orders"
+    "orders": "Orders",
+    "taxRates": "Taxes"
   },
   "auth": {
     "loginTitle": "Sign in",
@@ -94,7 +96,8 @@
     "ADMIN": "Administrator",
     "SHOP_SALES": "Sales",
     "WAREHOUSE": "Warehouse",
-    "OPERATOR": "Operator"
+    "OPERATOR": "Operator",
+    "ACCOUNTANT": "Accountant"
   },
   "slabStatus": {
     "IN_STOCK": "In stock",
@@ -146,6 +149,10 @@
     "offcutArea": "Offcut area (m²)",
     "movementLog": "Movement log",
     "printLabel": "Print label",
+    "printLabels": "Print labels",
+    "scanToFind": "Scan to find",
+    "selectType": "Select type…",
+    "customType": "Custom type",
     "scanPrompt": "Scan or type a slab barcode",
     "scanNotFound": "No slab found for that barcode.",
     "noSlabs": "No slabs yet. Create the first one.",
@@ -190,6 +197,31 @@
     "materialCreated": "Material created.",
     "supplierCreated": "Supplier created.",
     "groupCreated": "Group created."
+  },
+  "materialTypes": {
+    "marble": "Marble",
+    "granite": "Granite",
+    "travertine": "Travertine",
+    "onyx": "Onyx",
+    "limestone": "Limestone",
+    "metal": "Metal",
+    "other": "Other"
+  },
+  "consumables": {
+    "title": "Consumables",
+    "hint": "Non-stone supplies (adhesive, fiber mesh, abrasive, backing, grout…) priced per unit. Add them as cost lines in the calculator.",
+    "add": "Add consumable",
+    "unit": "Unit",
+    "unitCost": "Cost per unit",
+    "empty": "No consumables yet.",
+    "created": "Consumable created."
+  },
+  "units": {
+    "KG": "kg",
+    "LITER": "L",
+    "METER": "m",
+    "M2": "m²",
+    "PIECE": "piece"
   },
   "errors": {
     "invalidDxf": "Could not read the DXF file.",
@@ -283,7 +315,17 @@
     "gridHint": "Grid = 1 cm",
     "warnShareSum": "Material area shares do not add up to 100%.",
     "warnNoMaterials": "Add at least one material to cost the stone.",
-    "warnNoArea": "Enter or measure a figure area."
+    "warnNoArea": "Enter or measure a figure area.",
+    "patternsHint": "Saved tile designs. Reuse them in the calculator without re-drawing or re-measuring — then pick today's materials for a fresh price. (Prices are not stored on a pattern.)",
+    "sourceDxf": "DXF",
+    "sourceDrawn": "Drawn",
+    "openInCalculator": "Open in calculator",
+    "consumablesCost": "Consumables",
+    "selectConsumable": "Select a consumable…",
+    "quantityPerTile": "Qty / tile",
+    "addConsumableRow": "Add consumable",
+    "workshopRatesTitle": "Workshop rates (from Settings)",
+    "editRates": "Edit rates"
   },
   "jobStatus": {
     "PLANNED": "Planned",
@@ -338,7 +380,8 @@
     "printDocument": "Print document",
     "description": "Description",
     "total": "Total",
-    "quoteFooter": "This is a price estimate and not a tax invoice."
+    "quoteFooter": "This is a price estimate and not a tax invoice.",
+    "ordersFlowHint": "Orders are created when you accept a quote. Build a quote in the Calculator, add the customer, then open the quote and accept it — that creates the order. From an order you can start a production job."
   },
   "audit": {
     "title": "Audit log",
@@ -349,5 +392,20 @@
     "entity": "Entity",
     "details": "Details",
     "system": "System"
+  },
+  "tax": {
+    "ratesTitle": "Tax settings (Georgia)",
+    "ratesHint": "Statutory Georgian rates, editable because the law changes. Verify with your accountant before filing — this tool assists, it does not file returns.",
+    "vatRate": "VAT rate (%)",
+    "vatThreshold": "VAT registration threshold",
+    "citRate": "Profit tax rate (%)",
+    "citGrossUpDivisor": "Profit tax gross-up divisor",
+    "dividendWhtRate": "Dividend withholding (%)",
+    "pitRate": "Salary income tax (%)",
+    "pensionEmployeeRate": "Pension — employee (%)",
+    "pensionEmployerRate": "Pension — employer (%)",
+    "propertyTaxRate": "Property tax (%)",
+    "representationCapPercent": "Representation expense cap (%)",
+    "warnDividendTreaty": "Non-resident dividends may be reduced by a tax treaty — verify."
   }
 }

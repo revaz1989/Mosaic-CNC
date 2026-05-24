@@ -28,6 +28,18 @@ export function formatOrderNumber(year: number, seq: number): string {
   return `ORD-${yy(year)}-${String(seq).padStart(6, "0")}`;
 }
 
+export function formatRevenueNumber(year: number, seq: number): string {
+  return `INV-${yy(year)}-${String(seq).padStart(6, "0")}`;
+}
+
+export function formatExpenseNumber(year: number, seq: number): string {
+  return `EXP-${yy(year)}-${String(seq).padStart(6, "0")}`;
+}
+
+export function formatDividendNumber(year: number, seq: number): string {
+  return `DIV-${yy(year)}-${String(seq).padStart(6, "0")}`;
+}
+
 /** Atomically increment a named counter inside a transaction. */
 async function nextSequence(
   tx: Prisma.TransactionClient,
@@ -93,4 +105,31 @@ export async function nextOrderNumber(
   const year = now.getUTCFullYear();
   const seq = await nextSequence(tx, `order:${year}`);
   return formatOrderNumber(year, seq);
+}
+
+export async function nextRevenueNumber(
+  tx: Prisma.TransactionClient,
+  now: Date = new Date(),
+): Promise<string> {
+  const year = now.getUTCFullYear();
+  const seq = await nextSequence(tx, `revenue:${year}`);
+  return formatRevenueNumber(year, seq);
+}
+
+export async function nextExpenseNumber(
+  tx: Prisma.TransactionClient,
+  now: Date = new Date(),
+): Promise<string> {
+  const year = now.getUTCFullYear();
+  const seq = await nextSequence(tx, `expense:${year}`);
+  return formatExpenseNumber(year, seq);
+}
+
+export async function nextDividendNumber(
+  tx: Prisma.TransactionClient,
+  now: Date = new Date(),
+): Promise<string> {
+  const year = now.getUTCFullYear();
+  const seq = await nextSequence(tx, `dividend:${year}`);
+  return formatDividendNumber(year, seq);
 }

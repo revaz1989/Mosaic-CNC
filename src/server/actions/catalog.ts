@@ -7,11 +7,13 @@ import {
   createMaterial,
   createSupplier,
   createGroup,
+  createConsumable,
 } from "@/server/services/catalog.service";
 import {
   createMaterialSchema,
   createSupplierSchema,
   createGroupSchema,
+  createConsumableSchema,
 } from "@/lib/validation/catalog";
 import { routing, type AppLocale } from "@/i18n/routing";
 
@@ -39,12 +41,17 @@ export async function createMaterialAction(
   const locale = getLocale(formData);
   try {
     await requirePermission("SLABS_CREATE");
+    // Type is a select; "Other" reveals a free-text field. isMetal is derived
+    // from the resolved type (the standalone checkbox was removed).
+    const rawType = String(formData.get("type") ?? "").trim();
+    const customType = String(formData.get("typeOther") ?? "").trim();
+    const resolvedType = rawType === "Other" ? customType : rawType;
     const parsed = createMaterialSchema.safeParse({
-      type: optText(formData, "type"),
+      type: resolvedType === "" ? undefined : resolvedType,
       name: optText(formData, "name"),
       color: optText(formData, "color"),
       finish: optText(formData, "finish"),
-      isMetal: formData.get("isMetal") === "on",
+      isMetal: resolvedType.toLowerCase() === "metal",
       notes: optText(formData, "notes"),
     });
     if (!parsed.success) return { error: "errors.validationError" };
@@ -99,5 +106,28 @@ export async function createGroupAction(
     return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
   }
   revalidatePath(`/${locale}/inventory/groups`);
+  return { success: true };
+}
+
+export async function createConsumableAction(
+  _prev: CatalogFormState,
+  formData: FormData,
+): Promise<CatalogFormState> {
+  const locale = getLocale(formData);
+  try {
+    await requirePermission("SLABS_CREATE");
+    const parsed = createConsumableSchema.safeParse({
+      name: optText(formData, "name"),
+      unit: optText(formData, "unit"),
+      unitCost: formData.get("unitCost"),
+      currency: optText(formData, "currency") ?? "GEL",
+      notes: optText(formData, "notes"),
+    });
+    if (!parsed.success) return { error: "errors.validationError" };
+    await createConsumable(parsed.data);
+  } catch (error) {
+    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+  }
+  revalidatePath(`/${locale}/inventory/consumables`);
   return { success: true };
 }

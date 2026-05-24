@@ -3,7 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requirePermission } from "@/lib/auth/current-user";
-import { createUser, setUserActive } from "@/server/services/users.service";
+import {
+  createUser,
+  setUserActive,
+  setUserRole,
+} from "@/server/services/users.service";
 import { recordAudit } from "@/server/services/audit.service";
 import { isAppError } from "@/lib/errors";
 import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password";
@@ -11,7 +15,7 @@ import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password";
 const createUserSchema = z.object({
   name: z.string().trim().min(1),
   email: z.string().trim().toLowerCase().email(),
-  role: z.enum(["ADMIN", "SHOP_SALES", "WAREHOUSE", "OPERATOR"]),
+  role: z.enum(["ADMIN", "SHOP_SALES", "WAREHOUSE", "OPERATOR", "ACCOUNTANT"]),
   password: z.string().min(MIN_PASSWORD_LENGTH),
 });
 
@@ -69,6 +73,32 @@ export async function toggleUserActiveAction(formData: FormData): Promise<void> 
     action: isActive ? "user.activate" : "user.deactivate",
     entityType: "User",
     entityId: id,
+  });
+  revalidatePath(`/${locale}/settings/users`);
+}
+
+const updateRoleSchema = z.object({
+  id: z.string().min(1),
+  role: z.enum(["ADMIN", "SHOP_SALES", "WAREHOUSE", "OPERATOR", "ACCOUNTANT"]),
+});
+
+export async function updateUserRoleAction(formData: FormData): Promise<void> {
+  const actor = await requirePermission("USERS_MANAGE");
+  const locale = String(formData.get("locale") ?? "ka");
+  const parsed = updateRoleSchema.safeParse({
+    id: formData.get("id"),
+    role: formData.get("role"),
+  });
+  if (!parsed.success) return;
+  // Guard against an admin demoting themselves and losing access.
+  if (parsed.data.id === actor.id) return;
+  await setUserRole(parsed.data.id, parsed.data.role);
+  await recordAudit({
+    actorId: actor.id,
+    action: "user.role_change",
+    entityType: "User",
+    entityId: parsed.data.id,
+    metadata: { role: parsed.data.role },
   });
   revalidatePath(`/${locale}/settings/users`);
 }

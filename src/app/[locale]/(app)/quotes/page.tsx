@@ -51,9 +51,16 @@ export default async function QuotesPage({
       <Card>
         <CardContent className="pt-6">
           {quotes.length === 0 ? (
-            <p className="text-sm text-[var(--color-muted-foreground)]">
-              {t("costing.noQuotes")}
-            </p>
+            <div className="flex flex-col items-start gap-3">
+              <p className="text-sm text-[var(--color-muted-foreground)]">
+                {t("costing.noQuotes")}
+              </p>
+              {canCreate ? (
+                <Button asChild size="sm">
+                  <Link href="/calculator">{t("costing.newQuote")}</Link>
+                </Button>
+              ) : null}
+            </div>
           ) : (
             <Table>
               <TableHeader>

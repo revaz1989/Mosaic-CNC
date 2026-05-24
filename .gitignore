@@ -51,3 +51,7 @@ Thumbs.db
 
 # misc
 *.tsbuildinfo
+
+# Large reference material (raw Georgian tax code, ~2MB) — kept out of the repo.
+# The finance plan in geotax/finance-tax-module-implementation.md stays tracked.
+/geotax/taxgeo.md

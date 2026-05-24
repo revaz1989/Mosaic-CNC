@@ -11,6 +11,7 @@ export interface CostingBreakdown {
   wearCost: string;
   cuttingCost: string;
   labourCost: string;
+  consumablesCost: string;
   overheadCost: string;
   productionCost: string;
   marginPercent: string;
@@ -87,11 +88,19 @@ export function computeCosting(input: CostingInput): CostingBreakdown {
     .div(60)
     .mul(rates.laborRate);
 
+  // --- Consumables (glue, mesh, abrasive, etc.: unit cost × quantity per tile) ---
+  const consumables = input.consumables ?? [];
+  let consumablesCost = new Decimal(0);
+  for (const c of consumables) {
+    consumablesCost = consumablesCost.add(new Decimal(c.unitCost).mul(c.quantity));
+  }
+
   // --- Overhead + margin ---
   const overheadCost = new Decimal(rates.overheadPerTile);
   const productionCost = materialCost
     .add(cuttingCost)
     .add(labourCost)
+    .add(consumablesCost)
     .add(overheadCost);
   const marginPercent = new Decimal(rates.marginPercent);
   const marginAmount = productionCost.mul(marginPercent.div(100));
@@ -112,6 +121,7 @@ export function computeCosting(input: CostingInput): CostingBreakdown {
     wearCost: money(wearCost).toString(),
     cuttingCost: money(cuttingCost).toString(),
     labourCost: money(labourCost).toString(),
+    consumablesCost: money(consumablesCost).toString(),
     overheadCost: money(overheadCost).toString(),
     productionCost: money(productionCost).toString(),
     marginPercent: marginPercent.toString(),

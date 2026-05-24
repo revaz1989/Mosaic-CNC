@@ -1,5 +1,5 @@
 import { setRequestLocale, getTranslations } from "next-intl/server";
-import { Plus } from "lucide-react";
+import { Plus, Tags } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
@@ -7,6 +7,7 @@ import { listSlabs } from "@/server/services/inventory.service";
 import { materialOptions, supplierOptions } from "@/server/services/catalog.service";
 import { slabFilterSchema } from "@/lib/validation/slab";
 import { SlabFilters } from "@/components/inventory/slab-filters";
+import { ScanForm } from "@/components/inventory/scan-form";
 import { SlabStatusBadge } from "@/components/inventory/slab-status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -71,14 +72,35 @@ export default async function SlabsPage({
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">{t("inventory.slabsTitle")}</h1>
-        {canCreate ? (
-          <Button asChild>
-            <Link href="/inventory/slabs/new">
-              <Plus className="size-4" />
-              {t("inventory.newSlab")}
-            </Link>
-          </Button>
-        ) : null}
+        <div className="flex items-center gap-2">
+          {rows.length > 0 ? (
+            <Button asChild variant="outline">
+              <Link
+                href={`/inventory/labels?slabIds=${rows.map((s) => s.id).join(",")}`}
+              >
+                <Tags className="size-4" />
+                {t("inventory.printLabels")}
+              </Link>
+            </Button>
+          ) : null}
+          {canCreate ? (
+            <Button asChild>
+              <Link href="/inventory/slabs/new">
+                <Plus className="size-4" />
+                {t("inventory.newSlab")}
+              </Link>
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-medium text-[var(--color-muted-foreground)]">
+          {t("inventory.scanToFind")}
+        </span>
+        <div className="w-full max-w-sm">
+          <ScanForm locale={locale} autoFocus={false} />
+        </div>
       </div>
 
       <SlabFilters

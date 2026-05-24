@@ -37,9 +37,19 @@ export const costingDesignSchema = z.object({
 });
 export type CostingDesign = z.infer<typeof costingDesignSchema>;
 
+export const costingConsumableSchema = z.object({
+  consumableId: z.string().optional().nullable(),
+  name: z.string().default(""),
+  unit: z.string().default("PIECE"),
+  unitCost: z.coerce.number().nonnegative().default(0), // currency per unit
+  quantity: z.coerce.number().nonnegative().default(0), // units used per tile
+});
+export type CostingConsumable = z.infer<typeof costingConsumableSchema>;
+
 export const costingInputSchema = z.object({
   design: costingDesignSchema,
   materials: z.array(costingMaterialSchema).default([]),
+  consumables: z.array(costingConsumableSchema).optional(),
   rates: costingRatesSchema,
 });
 export type CostingInput = z.infer<typeof costingInputSchema>;

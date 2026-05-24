@@ -34,6 +34,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/inventory/groups", labelKey: "nav.groups", icon: "Boxes", permission: "SLABS_VIEW" },
       { href: "/inventory/materials", labelKey: "nav.materials", icon: "Gem", permission: "SLABS_VIEW" },
       { href: "/inventory/suppliers", labelKey: "nav.suppliers", icon: "Truck", permission: "SLABS_VIEW" },
+      { href: "/inventory/consumables", labelKey: "nav.consumables", icon: "Droplets", permission: "SLABS_VIEW" },
     ],
   },
   {
@@ -70,6 +71,12 @@ export const NAV_SECTIONS: NavSection[] = [
         href: "/settings/costing",
         labelKey: "nav.costingRates",
         icon: "SlidersHorizontal",
+        permission: "SETTINGS_MANAGE",
+      },
+      {
+        href: "/settings/finance",
+        labelKey: "nav.taxRates",
+        icon: "Landmark",
         permission: "SETTINGS_MANAGE",
       },
       {
