@@ -9,11 +9,60 @@ import {
   type JobConsumeInput,
   type JobStatus,
   type UpdateJobStatusInput,
+  type UpdateProjectStageInput,
 } from "@/lib/validation/production";
-import type { SlabStatus } from "@/generated/prisma";
+import type { Prisma, SlabStatus } from "@/generated/prisma";
 
 function statusForRemaining(remaining: Decimal): SlabStatus {
   return remaining.lessThanOrEqualTo(0) ? "CONSUMED" : "PARTLY_USED";
+}
+
+// Default project lifecycle (1.8 / 1.11), seeded in order on every new project.
+const DEFAULT_PROJECT_STAGES = [
+  "TEMPLATES",
+  "MATERIALS",
+  "SIZE_DXF_ADJUST",
+  "CUTTING",
+  "ASSEMBLY",
+  "GLUE_CURING",
+  "PACKAGING",
+  "DELIVERY",
+  "INSTALLATION",
+] as const;
+
+/** Seed the default lifecycle stages for a project (idempotent via @@unique). */
+export async function seedProjectStages(
+  tx: Prisma.TransactionClient,
+  jobId: string,
+) {
+  await tx.projectStage.createMany({
+    data: DEFAULT_PROJECT_STAGES.map((kind, i) => ({ jobId, kind, sortOrder: i })),
+    skipDuplicates: true,
+  });
+}
+
+/** One production project per order, with seeded stages (idempotent). */
+export async function createProjectForOrder(
+  tx: Prisma.TransactionClient,
+  args: { orderId: string; quoteId?: string | null },
+): Promise<{ id: string }> {
+  const existing = await tx.productionJob.findFirst({
+    where: { orderId: args.orderId },
+    select: { id: true },
+  });
+  if (existing) return existing;
+  const jobNumber = await nextJobNumber(tx);
+  const job = await tx.productionJob.create({
+    data: {
+      jobNumber,
+      orderId: args.orderId,
+      quoteId: args.quoteId ?? null,
+      status: "PLANNED",
+    },
+    select: { id: true },
+  });
+  await seedProjectStages(tx, job.id);
+  return job;
 }
 
 export async function createJob(input: CreateJobInput, _actorId: string) {
@@ -26,7 +75,7 @@ export async function createJob(input: CreateJobInput, _actorId: string) {
   }
   return prisma.$transaction(async (tx) => {
     const jobNumber = await nextJobNumber(tx);
-    return tx.productionJob.create({
+    const job = await tx.productionJob.create({
       data: {
         jobNumber,
         quoteId: input.quoteId ?? null,
@@ -34,6 +83,8 @@ export async function createJob(input: CreateJobInput, _actorId: string) {
         notes: input.notes ?? null,
       },
     });
+    await seedProjectStages(tx, job.id);
+    return job;
   });
 }
 
@@ -41,7 +92,10 @@ export async function listJobs() {
   return prisma.productionJob.findMany({
     orderBy: { createdAt: "desc" },
     take: 100,
-    include: { _count: { select: { consumptions: true } } },
+    include: {
+      _count: { select: { consumptions: true } },
+      stages: { select: { kind: true, status: true, sortOrder: true } },
+    },
   });
 }
 
@@ -53,6 +107,18 @@ export async function getJob(id: string) {
         orderBy: { createdAt: "desc" },
         include: { slab: { select: { slabCode: true, material: { select: { name: true } } } } },
       },
+      stages: { orderBy: { sortOrder: "asc" } },
+      pattern: {
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          figureAreaM2: true,
+          cutLengthMm: true,
+          pieceCount: true,
+          geometry: true,
+        },
+      },
     },
   });
   if (!job) return null;
@@ -60,7 +126,7 @@ export async function getJob(id: string) {
   const quote = job.quoteId
     ? await prisma.quote.findUnique({
         where: { id: job.quoteId },
-        select: { quoteNumber: true, title: true },
+        select: { quoteNumber: true, title: true, quotedPrice: true, currency: true },
       })
     : null;
 
@@ -191,5 +257,47 @@ export async function findRemnantMatches(params: {
       remainingUsableAreaM2: remaining.toString(),
       leftoverM2: remaining.minus(required).toDecimalPlaces(4).toString(),
     };
+  });
+}
+
+/** Advance a project stage (sets started/completed timestamps; optimistic lock). */
+export async function advanceStage(
+  stageId: string,
+  input: UpdateProjectStageInput,
+  _actorId: string,
+) {
+  const stage = await prisma.projectStage.findUnique({ where: { id: stageId } });
+  if (!stage) throw new NotFoundError();
+
+  const now = new Date();
+  const data: Prisma.ProjectStageUpdateManyMutationInput = {
+    status: input.status,
+    version: { increment: 1 },
+  };
+  if (input.quantity !== undefined) data.quantity = input.quantity;
+  if (input.notes !== undefined) data.notes = input.notes ?? null;
+  if (input.status === "IN_PROGRESS" && !stage.startedAt) data.startedAt = now;
+  if (input.status === "DONE") {
+    data.completedAt = now;
+    if (!stage.startedAt) data.startedAt = now;
+  }
+
+  const result = await prisma.projectStage.updateMany({
+    where: { id: stageId, version: input.version },
+    data,
+  });
+  if (result.count === 0) throw new ConflictError();
+  return prisma.projectStage.findUniqueOrThrow({ where: { id: stageId } });
+}
+
+/** Set a project's tile quantity and/or linked design pattern. */
+export async function updateProject(
+  id: string,
+  data: { tileQuantity?: number | null; patternId?: string | null },
+) {
+  return prisma.productionJob.update({
+    where: { id },
+    data,
+    select: { id: true },
   });
 }

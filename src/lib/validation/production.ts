@@ -49,3 +49,34 @@ export function canTransition(from: JobStatus, to: JobStatus): boolean {
 export function isTerminalJobStatus(status: JobStatus): boolean {
   return status === "COMPLETED" || status === "CANCELLED";
 }
+
+// --- Project stages (1.8 / 1.11) ------------------------------------------
+
+export const PROJECT_STAGE_KINDS = [
+  "TEMPLATES",
+  "MATERIALS",
+  "SIZE_DXF_ADJUST",
+  "CUTTING",
+  "ASSEMBLY",
+  "GLUE_CURING",
+  "PACKAGING",
+  "DELIVERY",
+  "INSTALLATION",
+] as const;
+export type ProjectStageKindValue = (typeof PROJECT_STAGE_KINDS)[number];
+
+export const PROJECT_STAGE_STATUSES = [
+  "PENDING",
+  "IN_PROGRESS",
+  "DONE",
+  "SKIPPED",
+] as const;
+export type ProjectStageStatusValue = (typeof PROJECT_STAGE_STATUSES)[number];
+
+export const updateProjectStageSchema = z.object({
+  version: z.coerce.number().int().nonnegative(),
+  status: z.enum(PROJECT_STAGE_STATUSES),
+  quantity: z.coerce.number().int().nonnegative().optional(),
+  notes: z.string().max(500).nullish(),
+});
+export type UpdateProjectStageInput = z.infer<typeof updateProjectStageSchema>;

@@ -1,0 +1,110 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { requirePermission } from "@/lib/auth/current-user";
+import { isAppError } from "@/lib/errors";
+import { createRevenue, createExpense } from "@/server/services/finance.service";
+import { recordAudit } from "@/server/services/audit.service";
+import {
+  createRevenueSchema,
+  createExpenseSchema,
+} from "@/lib/validation/finance";
+import { routing, type AppLocale } from "@/i18n/routing";
+
+function getLocale(formData: FormData): AppLocale {
+  const value = String(formData.get("locale") ?? "");
+  return (routing.locales as readonly string[]).includes(value)
+    ? (value as AppLocale)
+    : routing.defaultLocale;
+}
+
+function optText(formData: FormData, key: string): string | undefined {
+  const v = String(formData.get(key) ?? "").trim();
+  return v === "" ? undefined : v;
+}
+
+function checkbox(formData: FormData, key: string): boolean {
+  const v = formData.get(key);
+  return v === "on" || v === "true";
+}
+
+export interface FinanceFormState {
+  error?: string;
+  success?: boolean;
+}
+
+export async function createRevenueAction(
+  _prev: FinanceFormState,
+  formData: FormData,
+): Promise<FinanceFormState> {
+  const locale = getLocale(formData);
+  try {
+    const actor = await requirePermission("FINANCE_MANAGE");
+    const parsed = createRevenueSchema.safeParse({
+      date: optText(formData, "date"),
+      customerId: optText(formData, "customerId"),
+      orderId: optText(formData, "orderId"),
+      description: optText(formData, "description"),
+      netAmount: formData.get("netAmount"),
+      vatRate: formData.get("vatRate"),
+      isVatExempt: checkbox(formData, "isVatExempt"),
+      isExport: checkbox(formData, "isExport"),
+    });
+    if (!parsed.success) return { error: "errors.validationError" };
+    const entry = await createRevenue(parsed.data, actor.id);
+    await recordAudit({
+      actorId: actor.id,
+      action: "revenue.create",
+      entityType: "RevenueEntry",
+      entityId: entry.id,
+      metadata: { docNumber: entry.docNumber, netAmount: entry.netAmount.toString() },
+    });
+  } catch (error) {
+    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+  }
+  revalidatePath(`/${locale}/finance`);
+  revalidatePath(`/${locale}/finance/revenue`);
+  redirect(`/${locale}/finance/revenue`);
+}
+
+export async function createExpenseAction(
+  _prev: FinanceFormState,
+  formData: FormData,
+): Promise<FinanceFormState> {
+  const locale = getLocale(formData);
+  try {
+    const actor = await requirePermission("FINANCE_MANAGE");
+    const parsed = createExpenseSchema.safeParse({
+      date: optText(formData, "date"),
+      supplierId: optText(formData, "supplierId"),
+      slabId: optText(formData, "slabId"),
+      category: optText(formData, "category"),
+      description: optText(formData, "description"),
+      netAmount: formData.get("netAmount"),
+      vatRate: formData.get("vatRate"),
+      vatDeductible: checkbox(formData, "vatDeductible"),
+      isBusinessRelated: checkbox(formData, "isBusinessRelated"),
+      reverseCharge: checkbox(formData, "reverseCharge"),
+      documentRef: optText(formData, "documentRef"),
+    });
+    if (!parsed.success) return { error: "errors.validationError" };
+    const entry = await createExpense(parsed.data, actor.id);
+    await recordAudit({
+      actorId: actor.id,
+      action: "expense.create",
+      entityType: "ExpenseEntry",
+      entityId: entry.id,
+      metadata: {
+        docNumber: entry.docNumber,
+        category: entry.category,
+        netAmount: entry.netAmount.toString(),
+      },
+    });
+  } catch (error) {
+    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+  }
+  revalidatePath(`/${locale}/finance`);
+  revalidatePath(`/${locale}/finance/expenses`);
+  redirect(`/${locale}/finance/expenses`);
+}

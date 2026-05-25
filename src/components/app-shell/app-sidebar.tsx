@@ -3,8 +3,10 @@
 import { useTranslations } from "next-intl";
 import {
   Boxes,
+  Building2,
   Calculator,
   ClipboardList,
+  Coins,
   Contact,
   Droplets,
   Factory,
@@ -13,13 +15,17 @@ import {
   Landmark,
   LayoutDashboard,
   Layers,
+  PieChart,
+  Receipt,
   ScanLine,
   ScrollText,
   Shapes,
   SlidersHorizontal,
   Tags,
+  TrendingUp,
   Truck,
   Users,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { Link, usePathname } from "@/i18n/navigation";
@@ -45,6 +51,12 @@ const ICONS: Record<string, LucideIcon> = {
   ClipboardList,
   ScrollText,
   Droplets,
+  Wallet,
+  TrendingUp,
+  Receipt,
+  Coins,
+  Building2,
+  PieChart,
 };
 
 export function AppSidebar({ sections }: { sections: NavSection[] }) {

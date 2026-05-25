@@ -53,6 +53,19 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
+    titleKey: "nav.finance",
+    items: [
+      { href: "/finance", labelKey: "nav.financeOverview", icon: "Wallet", permission: "FINANCE_VIEW" },
+      { href: "/finance/revenue", labelKey: "nav.revenue", icon: "TrendingUp", permission: "FINANCE_VIEW" },
+      { href: "/finance/expenses", labelKey: "nav.expenses", icon: "Receipt", permission: "FINANCE_VIEW" },
+      { href: "/finance/payroll", labelKey: "nav.payroll", icon: "Users", permission: "FINANCE_VIEW" },
+      { href: "/finance/dividends", labelKey: "nav.dividends", icon: "Coins", permission: "TAX_VIEW" },
+      { href: "/finance/assets", labelKey: "nav.assets", icon: "Building2", permission: "FINANCE_VIEW" },
+      { href: "/finance/taxes", labelKey: "nav.taxReturns", icon: "Landmark", permission: "TAX_VIEW" },
+      { href: "/finance/summary", labelKey: "nav.summary", icon: "PieChart", permission: "TAX_VIEW" },
+    ],
+  },
+  {
     titleKey: "nav.production",
     items: [
       { href: "/production/jobs", labelKey: "nav.jobs", icon: "Factory", permission: "JOBS_VIEW" },

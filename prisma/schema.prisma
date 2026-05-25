@@ -312,6 +312,7 @@ model Pattern {
   version     Int              @default(1)
   parts       PatternPart[]
   variants    PatternVariant[]
+  projects    ProductionJob[]
 }
 
 model PatternPart {
@@ -421,15 +422,60 @@ model ProductionJob {
   orderId      String?
   quoteId      String?
   status       ProductionJobStatus @default(PLANNED)
+  tileQuantity Int?
+  patternId    String?
   notes        String?
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @updatedAt
   version      Int                 @default(1)
   order        Order?              @relation(fields: [orderId], references: [id])
+  pattern      Pattern?            @relation(fields: [patternId], references: [id])
   consumptions JobConsumption[]
+  stages       ProjectStage[]
 
   @@index([orderId])
   @@index([status])
+  @@index([patternId])
+}
+
+// Flexible lifecycle checklist for a production project (request 1.8 + 1.11).
+// Each project is auto-seeded with the default stages, in order.
+enum ProjectStageKind {
+  TEMPLATES
+  MATERIALS
+  SIZE_DXF_ADJUST
+  CUTTING
+  ASSEMBLY
+  GLUE_CURING
+  PACKAGING
+  DELIVERY
+  INSTALLATION
+}
+
+enum ProjectStageStatus {
+  PENDING
+  IN_PROGRESS
+  DONE
+  SKIPPED
+}
+
+model ProjectStage {
+  id          String             @id @default(cuid())
+  jobId       String
+  kind        ProjectStageKind
+  sortOrder   Int
+  status      ProjectStageStatus @default(PENDING)
+  startedAt   DateTime?
+  completedAt DateTime?
+  quantity    Int? // e.g. number of templates (drives scheduling, 1.11)
+  notes       String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  version     Int                @default(1)
+  job         ProductionJob      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, kind])
+  @@index([jobId])
 }
 
 model JobConsumption {

@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { setRequestLocale, getTranslations } from "next-intl/server";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Shapes } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
@@ -9,6 +9,7 @@ import {
   findRemnantMatches,
 } from "@/server/services/production.service";
 import { materialOptions } from "@/server/services/catalog.service";
+import { patternOptions } from "@/server/services/pattern.service";
 import {
   JOB_TRANSITIONS,
   isTerminalJobStatus,
@@ -20,6 +21,11 @@ import {
   JobConsumeForm,
   RemnantFinder,
 } from "@/components/production/production-forms";
+import { ProjectStages } from "@/components/production/project-stages";
+import {
+  ProjectQuantityForm,
+  ProjectDesignForm,
+} from "@/components/production/project-controls";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -30,7 +36,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatDateTime, formatNumber } from "@/lib/format";
+import { formatCurrency, formatDateTime, formatNumber } from "@/lib/format";
+import { Decimal } from "@/lib/decimal";
+import {
+  estimateSchedule,
+  workingDays,
+  currentStageKind,
+} from "@/lib/production/schedule";
 
 export default async function JobDetailPage({
   params,
@@ -48,10 +60,11 @@ export default async function JobDetailPage({
     redirect(`/${locale}/dashboard`);
   }
 
-  const [t, job, materials] = await Promise.all([
+  const [t, job, materials, patterns] = await Promise.all([
     getTranslations(),
     getJob(id),
     materialOptions(),
+    patternOptions(),
   ]);
   if (!job) notFound();
 
@@ -66,6 +79,27 @@ export default async function JobDetailPage({
           requiredAreaM2: Number(reqArea),
         })
       : [];
+
+  const tileQty = job.tileQuantity ?? 0;
+  const perTilePrice = job.quote?.quotedPrice
+    ? job.quote.quotedPrice.toString()
+    : null;
+  const currency = job.quote?.currency ?? "GEL";
+  const totalPrice =
+    perTilePrice && tileQty > 0
+      ? new Decimal(perTilePrice).mul(tileQty).toString()
+      : null;
+  const patternGeo = (job.pattern?.geometry ?? {}) as unknown as { svg?: string };
+
+  const templateCount =
+    job.stages.find((s) => s.kind === "TEMPLATES")?.quantity ?? null;
+  const schedule = estimateSchedule({
+    stages: job.stages.map((s) => ({ kind: s.kind, status: s.status })),
+    templateCount,
+    tileQuantity: job.tileQuantity,
+  });
+  const remainingDays = workingDays(schedule.remainingMinutes);
+  const currentStage = currentStageKind(job.stages);
 
   return (
     <div className="flex flex-col gap-6">
@@ -86,6 +120,176 @@ export default async function JobDetailPage({
       </div>
 
       {job.notes ? <p className="text-sm">{job.notes}</p> : null}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("project.design")}</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <div className="flex items-start gap-4">
+              <div className="flex size-28 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[var(--color-border)] bg-white p-2">
+                {patternGeo.svg ? (
+                  <div
+                    className="max-h-24 w-full [&_svg]:mx-auto [&_svg]:h-24 [&_svg]:w-auto"
+                    dangerouslySetInnerHTML={{ __html: patternGeo.svg }}
+                  />
+                ) : (
+                  <Shapes className="size-8 text-[var(--color-muted-foreground)]/40" />
+                )}
+              </div>
+              {job.pattern ? (
+                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+                  <dt className="text-[var(--color-muted-foreground)]">
+                    {t("costing.patternCode")}
+                  </dt>
+                  <dd className="font-mono">{job.pattern.code}</dd>
+                  <dt className="text-[var(--color-muted-foreground)]">
+                    {t("costing.patternName")}
+                  </dt>
+                  <dd>{job.pattern.name}</dd>
+                  <dt className="text-[var(--color-muted-foreground)]">
+                    {t("costing.figureArea")}
+                  </dt>
+                  <dd>
+                    {formatNumber(job.pattern.figureAreaM2?.toString() ?? "0", locale)} m²
+                  </dd>
+                  <dt className="text-[var(--color-muted-foreground)]">
+                    {t("costing.pieces")}
+                  </dt>
+                  <dd>{job.pattern.pieceCount}</dd>
+                </dl>
+              ) : (
+                <p className="text-sm text-[var(--color-muted-foreground)]">
+                  {t("project.noDesign")}
+                </p>
+              )}
+            </div>
+            {canManage ? (
+              <ProjectDesignForm
+                jobId={job.id}
+                locale={locale}
+                patternId={job.patternId}
+                patterns={patterns.map((p) => ({
+                  id: p.id,
+                  code: p.code,
+                  name: p.name,
+                }))}
+              />
+            ) : null}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("project.pricing")}</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            {canManage ? (
+              <ProjectQuantityForm
+                jobId={job.id}
+                locale={locale}
+                quantity={job.tileQuantity}
+              />
+            ) : null}
+            {perTilePrice ? (
+              <dl className="grid grid-cols-2 gap-y-1 text-sm">
+                <dt className="text-[var(--color-muted-foreground)]">
+                  {t("project.perTile")}
+                </dt>
+                <dd className="text-right">
+                  {formatCurrency(perTilePrice, currency, locale)}
+                </dd>
+                <dt className="text-[var(--color-muted-foreground)]">
+                  {t("project.tileQuantity")}
+                </dt>
+                <dd className="text-right">{formatNumber(tileQty, locale, 0)}</dd>
+                <dt className="mt-1 border-t border-[var(--color-border)] pt-1 font-medium">
+                  {t("project.total")}
+                </dt>
+                <dd className="mt-1 border-t border-[var(--color-border)] pt-1 text-right font-medium">
+                  {totalPrice ? formatCurrency(totalPrice, currency, locale) : "—"}
+                </dd>
+              </dl>
+            ) : (
+              <p className="text-sm text-[var(--color-muted-foreground)]">
+                {t("project.noQuote")}
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("project.stages")}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ProjectStages
+            jobId={job.id}
+            locale={locale}
+            canManage={canManage}
+            stages={job.stages.map((s) => ({
+              id: s.id,
+              kind: s.kind,
+              status: s.status,
+              startedAt: s.startedAt ? s.startedAt.toISOString() : null,
+              completedAt: s.completedAt ? s.completedAt.toISOString() : null,
+              quantity: s.quantity,
+              version: s.version,
+            }))}
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("project.schedule")}</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
+            <div className="flex flex-col">
+              <dt className="text-[var(--color-muted-foreground)]">
+                {t("project.estimatedEffort")}
+              </dt>
+              <dd className="text-lg font-semibold">
+                {formatNumber(schedule.totalMinutes / 60, locale, 1)}{" "}
+                {t("project.hoursUnit")}
+              </dd>
+              <dd className="text-xs text-[var(--color-muted-foreground)]">
+                ≈ {workingDays(schedule.totalMinutes)} {t("project.workingDays")}
+              </dd>
+            </div>
+            <div className="flex flex-col">
+              <dt className="text-[var(--color-muted-foreground)]">
+                {t("project.remaining")}
+              </dt>
+              <dd className="text-lg font-semibold">
+                {formatNumber(schedule.remainingMinutes / 60, locale, 1)}{" "}
+                {t("project.hoursUnit")}
+              </dd>
+              <dd className="text-xs text-[var(--color-muted-foreground)]">
+                ≈ {remainingDays} {t("project.workingDays")}
+              </dd>
+            </div>
+            <div className="flex flex-col">
+              <dt className="text-[var(--color-muted-foreground)]">
+                {t("project.currentStage")}
+              </dt>
+              <dd className="text-lg font-semibold">
+                {job.stages.length === 0
+                  ? "—"
+                  : currentStage
+                    ? t(`projectStage.${currentStage}`)
+                    : t("project.completed")}
+              </dd>
+            </div>
+          </dl>
+          <p className="text-xs text-[var(--color-muted-foreground)]">
+            {t("project.scheduleNote")}
+          </p>
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>

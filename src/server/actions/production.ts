@@ -9,12 +9,15 @@ import {
   createJob,
   updateJobStatus,
   consumeForJob,
+  advanceStage,
+  updateProject,
 } from "@/server/services/production.service";
 import { recordAudit } from "@/server/services/audit.service";
 import {
   createJobSchema,
   jobConsumeSchema,
   updateJobStatusSchema,
+  updateProjectStageSchema,
 } from "@/lib/validation/production";
 import { routing, type AppLocale } from "@/i18n/routing";
 
@@ -125,4 +128,68 @@ export async function jobConsumeAction(
   }
   revalidatePath(`/${locale}/production/jobs/${jobId}`);
   return { success: true };
+}
+
+export async function updateProjectStageAction(formData: FormData): Promise<void> {
+  const user = await requirePermission("JOBS_MANAGE");
+  const locale = getLocale(formData);
+  const jobId = String(formData.get("jobId") ?? "");
+  const stageId = String(formData.get("stageId") ?? "");
+  const parsed = updateProjectStageSchema.safeParse({
+    version: formData.get("version"),
+    status: formData.get("status"),
+    quantity: optText(formData, "quantity"),
+    notes: optText(formData, "notes"),
+  });
+  if (!parsed.success || !stageId) return;
+  try {
+    await advanceStage(stageId, parsed.data, user.id);
+    await recordAudit({
+      actorId: user.id,
+      action: "project.stage",
+      entityType: "ProjectStage",
+      entityId: stageId,
+      metadata: { status: parsed.data.status },
+    });
+  } catch {
+    // e.g. optimistic-lock conflict — the revalidation below re-syncs the UI
+  }
+  if (jobId) revalidatePath(`/${locale}/production/jobs/${jobId}`);
+}
+
+export async function updateProjectAction(formData: FormData): Promise<void> {
+  const user = await requirePermission("JOBS_MANAGE");
+  const locale = getLocale(formData);
+  const id = String(formData.get("id") ?? "");
+  if (!id) return;
+
+  const data: { tileQuantity?: number | null; patternId?: string | null } = {};
+  if (formData.has("tileQuantity")) {
+    const raw = String(formData.get("tileQuantity") ?? "").trim();
+    if (raw === "") {
+      data.tileQuantity = null;
+    } else {
+      const n = Math.trunc(Number(raw));
+      data.tileQuantity = Number.isFinite(n) && n >= 0 ? n : 0;
+    }
+  }
+  if (formData.has("patternId")) {
+    const p = String(formData.get("patternId") ?? "").trim();
+    data.patternId = p === "" ? null : p;
+  }
+  if (Object.keys(data).length === 0) return;
+
+  try {
+    await updateProject(id, data);
+    await recordAudit({
+      actorId: user.id,
+      action: "project.update",
+      entityType: "ProductionJob",
+      entityId: id,
+      metadata: data,
+    });
+  } catch {
+    // invalid patternId / etc. — revalidation re-syncs the UI
+  }
+  revalidatePath(`/${locale}/production/jobs/${id}`);
 }

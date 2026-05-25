@@ -28,6 +28,7 @@ export function ChangeUserRoleForm({
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="locale" value={locale} />
       <select
+        key={role}
         name="role"
         defaultValue={role}
         aria-label={t("settings.role")}

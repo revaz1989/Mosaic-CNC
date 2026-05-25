@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
-import { nextOrderNumber, nextJobNumber } from "@/lib/codes";
+import { nextOrderNumber } from "@/lib/codes";
 import { NotFoundError } from "@/lib/errors";
+import { createProjectForOrder } from "@/server/services/production.service";
 import type { OrderStatusValue } from "@/lib/validation/crm";
 
 export async function listOrders() {
@@ -55,18 +56,22 @@ export async function acceptQuoteCreateOrder(quoteId: string) {
 
     await tx.quote.update({ where: { id: quoteId }, data: { status: "ACCEPTED" } });
 
-    const existing = await tx.order.findFirst({ where: { quoteId } });
-    if (existing) return existing;
+    let order = await tx.order.findFirst({ where: { quoteId } });
+    if (!order) {
+      const orderNumber = await nextOrderNumber(tx);
+      order = await tx.order.create({
+        data: {
+          orderNumber,
+          customerId: quote.customerId,
+          quoteId,
+          status: "NEW",
+        },
+      });
+    }
 
-    const orderNumber = await nextOrderNumber(tx);
-    return tx.order.create({
-      data: {
-        orderNumber,
-        customerId: quote.customerId,
-        quoteId,
-        status: "NEW",
-      },
-    });
+    // Placing an order auto-creates its production project (idempotent + seeds stages).
+    await createProjectForOrder(tx, { orderId: order.id, quoteId });
+    return order;
   });
 }
 
@@ -78,15 +83,7 @@ export async function createJobForOrder(orderId: string) {
   });
   if (!order) throw new NotFoundError();
 
-  return prisma.$transaction(async (tx) => {
-    const jobNumber = await nextJobNumber(tx);
-    return tx.productionJob.create({
-      data: {
-        jobNumber,
-        orderId: order.id,
-        quoteId: order.quoteId,
-        status: "PLANNED",
-      },
-    });
-  });
+  return prisma.$transaction((tx) =>
+    createProjectForOrder(tx, { orderId: order.id, quoteId: order.quoteId }),
+  );
 }
