@@ -30,6 +30,7 @@ export function DesignCanvas({
 }) {
   const t = useTranslations();
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const hasReportedMeasure = useRef(false);
   const [shapes, setShapes] = useState<Shape[]>([]);
   const [tool, setTool] = useState<"rect" | "circle">("rect");
   const draft = useRef({ drawing: false, sx: 0, sy: 0, cx: 0, cy: 0 });
@@ -93,6 +94,11 @@ export function DesignCanvas({
   }, [redraw]);
 
   useEffect(() => {
+    if (!hasReportedMeasure.current && shapes.length === 0) {
+      hasReportedMeasure.current = true;
+      return;
+    }
+    hasReportedMeasure.current = true;
     let area = 0;
     let cut = 0;
     shapes.forEach((s) => {
