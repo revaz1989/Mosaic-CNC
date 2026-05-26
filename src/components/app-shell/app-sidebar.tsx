@@ -63,8 +63,19 @@ export function AppSidebar({ sections }: { sections: NavSection[] }) {
   const t = useTranslations();
   const pathname = usePathname();
 
+  const allHrefs = sections.flatMap((s) => s.items.map((i) => i.href));
+  const matchesPath = (href: string) =>
+    pathname === href || pathname.startsWith(`${href}/`);
+
+  // Active only when `href` is the most specific matching nav entry, so a
+  // section index (e.g. /finance "Overview") doesn't stay highlighted on its
+  // sub-pages like /finance/revenue.
   function isActive(href: string) {
-    return pathname === href || pathname.startsWith(`${href}/`);
+    if (!matchesPath(href)) return false;
+    return !allHrefs.some(
+      (other) =>
+        other !== href && other.length > href.length && matchesPath(other),
+    );
   }
 
   return (
