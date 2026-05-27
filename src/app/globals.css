@@ -82,6 +82,13 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* Brand wordmark — elegant display serif (Pietra Dura). Latin only; the
+   --font-display variable is provided by next/font in the locale layout. */
+.font-brand {
+  font-family: var(--font-display), Georgia, "Times New Roman", serif;
+  letter-spacing: 0.02em;
+}
+
 /* Print: hide app chrome, show only the printable region. */
 @media print {
   .no-print {

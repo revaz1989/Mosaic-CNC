@@ -15,7 +15,7 @@ export async function AppTopbar({
 
   return (
     <header className="no-print flex h-14 items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-card)] px-4">
-      <div className="font-semibold">{t("app.name")}</div>
+      <div className="font-brand text-xl font-bold">{t("app.name")}</div>
 
       <div className="flex items-center gap-3">
         <div className="hidden flex-col items-end leading-tight sm:flex">

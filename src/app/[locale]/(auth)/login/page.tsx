@@ -31,7 +31,7 @@ export default async function LoginPage({
       <div className="w-full max-w-sm">
         <div className="mb-6 flex items-center justify-between">
           <div>
-            <h1 className="text-lg font-bold">{t("app.name")}</h1>
+            <h1 className="font-brand text-3xl font-bold">{t("app.name")}</h1>
             <p className="text-sm text-[var(--color-muted-foreground)]">
               {t("app.tagline")}
             </p>

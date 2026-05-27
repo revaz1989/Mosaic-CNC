@@ -32,7 +32,7 @@ export default async function QuotePrintPage({
       <div className="rounded-lg border border-[var(--color-border)] bg-white p-8 text-black">
         <div className="flex items-start justify-between border-b border-neutral-300 pb-4">
           <div>
-            <h1 className="text-xl font-bold">{t("app.name")}</h1>
+            <h1 className="font-brand text-2xl font-bold">{t("app.name")}</h1>
             <p className="text-sm text-neutral-600">{t("app.tagline")}</p>
           </div>
           <div className="text-right text-sm">
