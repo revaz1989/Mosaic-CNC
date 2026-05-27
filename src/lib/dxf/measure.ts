@@ -1,11 +1,25 @@
-import { parseString, toPolylines, toSVG, type DxfParsed } from "dxf";
+import { parseString, denormalise, toPolylines, toSVG, type DxfParsed } from "dxf";
 import { Decimal } from "@/lib/decimal";
+
+/** Closed-shape area attributable to one DXF layer. */
+export interface DxfLayerArea {
+  name: string;
+  areaM2: string;
+  /** Share of the total closed (figure) area, percent (1 dp). */
+  areaPercent: string;
+}
 
 export interface DxfMeasurement {
   areaM2: string;
   cutLengthMm: string;
   pieceCount: number;
   svg: string;
+  /**
+   * Closed area grouped by DXF layer, sorted by area desc — lets the calculator
+   * auto-fill material rows by layer (e.g. MARBLE_WHITE / BRASS on separate
+   * layers). Empty when the file has no closed shapes.
+   */
+  layers: DxfLayerArea[];
 }
 
 // $INSUNITS -> millimeters scale factor.
@@ -30,36 +44,45 @@ function distance(a: [number, number], b: [number, number]): number {
 
 /**
  * Parse a DXF and estimate total cut length (mm), enclosed figure area (m²),
- * and figure count. `dxf`'s toPolylines flattens arcs/circles/splines into
- * polylines, so curved cuts are measured too. Coordinates are scaled to mm
- * using the file's $INSUNITS (defaults to mm). Returns an SVG preview.
+ * figure count, and closed area per layer. `dxf`'s toPolylines flattens
+ * arcs/circles/splines into polylines, so curved cuts are measured too;
+ * `denormalise` gives the source entity (and its layer) for each polyline by
+ * index. Coordinates are scaled to mm using $INSUNITS (defaults to mm).
  */
 export function measureDxf(text: string): DxfMeasurement {
   const parsed = parseString(text);
   const scale = unitScale(parsed);
+  const entities = denormalise(parsed);
   const { polylines } = toPolylines(parsed);
 
   let cutLenMm = new Decimal(0);
-  let areaMm2 = new Decimal(0);
+  let areaMm2 = new Decimal(0); // total closed area
   let count = 0;
+  const layerAreaMm2 = new Map<string, Decimal>();
 
-  for (const pl of polylines) {
-    const v = pl.vertices;
+  for (let i = 0; i < polylines.length; i++) {
+    const v = polylines[i].vertices;
     if (!v || v.length < 2) continue;
     count++;
 
     let len = 0;
-    for (let i = 0; i < v.length - 1; i++) len += distance(v[i], v[i + 1]);
+    for (let j = 0; j < v.length - 1; j++) len += distance(v[j], v[j + 1]);
 
     const closed = distance(v[0], v[v.length - 1]) < 0.01;
     if (closed) {
       let shoelace = 0;
-      for (let i = 0; i < v.length; i++) {
-        const p = v[i];
-        const q = v[(i + 1) % v.length];
+      for (let j = 0; j < v.length; j++) {
+        const p = v[j];
+        const q = v[(j + 1) % v.length];
         shoelace += p[0] * q[1] - q[0] * p[1];
       }
-      areaMm2 = areaMm2.add(new Decimal(Math.abs(shoelace) / 2));
+      const shapeArea = new Decimal(Math.abs(shoelace) / 2);
+      areaMm2 = areaMm2.add(shapeArea);
+      const layerName = entities[i]?.layer ?? "0";
+      layerAreaMm2.set(
+        layerName,
+        (layerAreaMm2.get(layerName) ?? new Decimal(0)).add(shapeArea),
+      );
     }
     cutLenMm = cutLenMm.add(len);
   }
@@ -71,10 +94,22 @@ export function measureDxf(text: string): DxfMeasurement {
   cutLenMm = cutLenMm.mul(scale);
   areaMm2 = areaMm2.mul(scale * scale);
 
+  const layers: DxfLayerArea[] = [...layerAreaMm2.entries()]
+    .map(([name, aMm2]) => ({ name, aScaled: aMm2.mul(scale * scale) }))
+    .sort((a, b) => b.aScaled.comparedTo(a.aScaled))
+    .map(({ name, aScaled }) => ({
+      name,
+      areaM2: aScaled.div(1_000_000).toDecimalPlaces(4).toString(),
+      areaPercent: areaMm2.greaterThan(0)
+        ? aScaled.div(areaMm2).mul(100).toDecimalPlaces(1).toString()
+        : "0",
+    }));
+
   return {
     areaM2: areaMm2.div(1_000_000).toDecimalPlaces(4).toString(),
     cutLengthMm: cutLenMm.toDecimalPlaces(2).toString(),
     pieceCount: count,
     svg: toSVG(parsed),
+    layers,
   };
 }

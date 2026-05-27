@@ -36,6 +36,7 @@ interface SavedPatternMaterial {
   costPerM2?: number | string | null;
   sharePercent?: number | string | null;
   isMetal?: boolean;
+  dxfLayer?: string | null;
 }
 interface SavedPatternConsumable {
   consumableId?: string | null;
@@ -62,6 +63,8 @@ interface MaterialRow {
   costPerM2: string;
   sharePercent: string;
   isMetal: boolean;
+  /** DXF layer this row was auto-filled from (when importing a layered DXF). */
+  dxfLayer?: string;
 }
 interface ConsumableOption {
   id: string;
@@ -152,6 +155,7 @@ function materialRowsFromPattern(pattern: PatternOption | undefined, materialOpt
       costPerM2: numberInput(m.costPerM2, option?.costPerM2 ?? "0"),
       sharePercent: numberInput(m.sharePercent, "0"),
       isMetal: typeof m.isMetal === "boolean" ? m.isMetal : (option?.isMetal ?? false),
+      dxfLayer: textInput(m.dxfLayer) || undefined,
     };
   });
   return rows.length > 0 ? rows : [newRow()];
@@ -335,6 +339,7 @@ export function CalculatorClient({
               costPerM2: Number(m.costPerM2) || 0,
               sharePercent: Number(m.sharePercent) || 0,
               isMetal: m.isMetal,
+              ...(m.dxfLayer ? { dxfLayer: m.dxfLayer } : {}),
             })),
             consumables: consumableRows.map((c) => ({
               consumableId: c.consumableId || null,
@@ -397,7 +402,26 @@ export function CalculatorClient({
     setCutLen(res.cutLengthMm);
     setPieces(String(res.pieceCount));
     setDxfSvg(res.svg);
-    setDxfStatus(`✓ ${res.pieceCount} ${t("costing.figures")}`);
+    if (res.layers.length >= 2) {
+      // Multiple material layers — pre-fill one material row per layer, with the
+      // layer's area share as the percentage. The user just picks a material.
+      setMaterials(
+        res.layers.map((ly) => ({
+          key: crypto.randomUUID(),
+          materialId: "",
+          name: ly.name,
+          costPerM2: "0",
+          sharePercent: ly.areaPercent,
+          isMetal: false,
+          dxfLayer: ly.name,
+        })),
+      );
+      setDxfStatus(
+        `✓ ${res.pieceCount} ${t("costing.figures")} · ${res.layers.length} ${t("costing.layersDetected")}`,
+      );
+    } else {
+      setDxfStatus(`✓ ${res.pieceCount} ${t("costing.figures")}`);
+    }
   }
 
   const money = (v: string) => formatCurrency(v, result.currency, locale);
@@ -469,7 +493,18 @@ export function CalculatorClient({
             <Label htmlFor="dxf" className="flex items-center gap-2">
               <UploadCloud className="size-4" /> {t("costing.uploadDxf")}
             </Label>
-            <input id="dxf" type="file" accept=".dxf" className="text-sm" onChange={(e) => handleDxf(e.target.files?.[0])} />
+            <input
+              id="dxf"
+              type="file"
+              accept=".dxf"
+              className="text-sm"
+              onChange={async (e) => {
+                const input = e.currentTarget;
+                const file = input.files?.[0];
+                input.value = "";
+                await handleDxf(file);
+              }}
+            />
             {dxfStatus ? <span className="text-xs text-[var(--color-muted-foreground)]">{dxfStatus}</span> : null}
             {dxfSvg ? (
               <div
@@ -487,10 +522,23 @@ export function CalculatorClient({
           <CardTitle>{t("costing.materials")}</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
+          {materials.some((m) => m.dxfLayer) ? (
+            <p className="text-xs text-[var(--color-muted-foreground)]">
+              {t("costing.layerMapHint")}
+            </p>
+          ) : null}
           {materials.map((row) => (
             <div key={row.key} className="grid grid-cols-[1fr_auto] gap-2 rounded-md border border-[var(--color-border)] p-3">
               <div className="grid grid-cols-3 gap-2">
-                <div className="col-span-3">
+                <div className="col-span-3 flex flex-col gap-1">
+                  {row.dxfLayer ? (
+                    <span className="text-xs text-[var(--color-muted-foreground)]">
+                      {t("costing.dxfLayer")}:{" "}
+                      <b className="font-medium text-[var(--color-foreground)]">
+                        {row.dxfLayer}
+                      </b>
+                    </span>
+                  ) : null}
                   <select className={selectClass} value={row.materialId} onChange={(e) => pickMaterial(row.key, e.target.value)}>
                     <option value="">{t("costing.selectMaterial")}</option>
                     {materialOptions.map((o) => (

@@ -12,16 +12,13 @@ export function formatCurrency(
   currency: string,
   locale: string,
 ): string {
+  void locale;
   const amount = typeof value === "string" ? Number(value) : value;
-  try {
-    return new Intl.NumberFormat(intlLocale(locale), {
-      style: "currency",
-      currency,
-      maximumFractionDigits: 2,
-    }).format(amount);
-  } catch {
-    return `${amount.toFixed(2)} ${currency}`;
-  }
+  const formatted = new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(amount);
+  return `${currency} ${formatted}`;
 }
 
 export function formatNumber(
