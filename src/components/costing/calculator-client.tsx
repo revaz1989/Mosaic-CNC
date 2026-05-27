@@ -28,6 +28,32 @@ interface PatternOption {
   cutLengthMm: number;
   pieceCount: number;
   defaultYieldPercent: number;
+  geometry: unknown;
+}
+interface SavedPatternMaterial {
+  materialId?: string | null;
+  name?: string;
+  costPerM2?: number | string | null;
+  sharePercent?: number | string | null;
+  isMetal?: boolean;
+}
+interface SavedPatternConsumable {
+  consumableId?: string | null;
+  name?: string;
+  unit?: string;
+  unitCost?: number | string | null;
+  quantity?: number | string | null;
+}
+interface SavedPatternGeometry {
+  svg?: string;
+  calculator?: {
+    design?: {
+      yieldPercent?: number | string | null;
+      cutSpeed?: number | string | null;
+    };
+    materials?: SavedPatternMaterial[];
+    consumables?: SavedPatternConsumable[];
+  };
 }
 interface MaterialRow {
   key: string;
@@ -80,21 +106,95 @@ function newConsumableRow(): ConsumableRow {
   return { key: crypto.randomUUID(), consumableId: "", name: "", unit: "PIECE", unitCost: "0", quantity: "1" };
 }
 
+function patternById(options: PatternOption[], id: string | undefined) {
+  return id ? options.find((o) => o.id === id) : undefined;
+}
+
+function patternGeometry(pattern: PatternOption | undefined): SavedPatternGeometry | null {
+  if (!pattern?.geometry || typeof pattern.geometry !== "object" || Array.isArray(pattern.geometry)) return null;
+  return pattern.geometry as SavedPatternGeometry;
+}
+
+function finiteNumber(value: unknown): number | null {
+  const parsed =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && value.trim() !== ""
+        ? Number(value)
+        : NaN;
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function numberInput(value: unknown, fallback: string) {
+  const parsed = finiteNumber(value);
+  return parsed == null ? fallback : String(parsed);
+}
+
+function textInput(value: unknown, fallback = "") {
+  return typeof value === "string" ? value : fallback;
+}
+
+function objectRows<T>(value: unknown): T[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((row) => row && typeof row === "object" && !Array.isArray(row)) as T[];
+}
+
+function materialRowsFromPattern(pattern: PatternOption | undefined, materialOptions: MaterialOption[]) {
+  const savedRows = objectRows<SavedPatternMaterial>(patternGeometry(pattern)?.calculator?.materials);
+  if (savedRows.length === 0) return [newRow()];
+  const rows = savedRows.map((m) => {
+    const savedId = textInput(m.materialId);
+    const option = savedId ? materialOptions.find((o) => o.id === savedId) : undefined;
+    return {
+      key: crypto.randomUUID(),
+      materialId: option ? savedId : "",
+      name: textInput(m.name, option?.name ?? ""),
+      costPerM2: numberInput(m.costPerM2, option?.costPerM2 ?? "0"),
+      sharePercent: numberInput(m.sharePercent, "0"),
+      isMetal: typeof m.isMetal === "boolean" ? m.isMetal : (option?.isMetal ?? false),
+    };
+  });
+  return rows.length > 0 ? rows : [newRow()];
+}
+
+function consumableRowsFromPattern(pattern: PatternOption | undefined, consumableOptions: ConsumableOption[]) {
+  const savedRows = objectRows<SavedPatternConsumable>(patternGeometry(pattern)?.calculator?.consumables);
+  return savedRows.map((c) => {
+    const savedId = textInput(c.consumableId);
+    const option = savedId ? consumableOptions.find((o) => o.id === savedId) : undefined;
+    return {
+      key: crypto.randomUUID(),
+      consumableId: option ? savedId : "",
+      name: textInput(c.name, option?.name ?? ""),
+      unit: textInput(c.unit, option?.unit ?? "PIECE"),
+      unitCost: numberInput(c.unitCost, option?.unitCost ?? "0"),
+      quantity: numberInput(c.quantity, "1"),
+    };
+  });
+}
+
 // Seed the design fields from a pattern when arriving via ?patternId=.
 function patternSeed(
   options: PatternOption[],
   id: string | undefined,
   fallbackYield: number,
-): { area: string; cutLen: string; pieces: string; yieldPct: string } {
-  const p = id ? options.find((o) => o.id === id) : undefined;
+): { area: string; cutLen: string; pieces: string; yieldPct: string; cutSpeed: string; dxfSvg: string | null } {
+  const p = patternById(options, id);
+  const geometry = patternGeometry(p);
+  const savedYield = finiteNumber(geometry?.calculator?.design?.yieldPercent);
+  const savedCutSpeed = finiteNumber(geometry?.calculator?.design?.cutSpeed);
   return {
     area: p ? p.figureAreaM2.toFixed(4) : "0",
     cutLen: p ? p.cutLengthMm.toFixed(1) : "0",
     pieces: p ? String(p.pieceCount) : "0",
     yieldPct:
-      p && p.defaultYieldPercent > 0
+      savedYield != null && savedYield > 0
+        ? String(savedYield)
+        : p && p.defaultYieldPercent > 0
         ? String(p.defaultYieldPercent)
         : String(fallbackYield),
+    cutSpeed: savedCutSpeed != null && savedCutSpeed > 0 ? String(savedCutSpeed) : "",
+    dxfSvg: typeof geometry?.svg === "string" ? geometry.svg : null,
   };
 }
 
@@ -135,11 +235,19 @@ export function CalculatorClient({
   const [yieldPct, setYieldPct] = useState(
     () => patternSeed(patternOptions, initialPatternId, rates.defaultYieldPercent).yieldPct,
   );
-  const [cutSpeed, setCutSpeed] = useState("");
-  const [materials, setMaterials] = useState<MaterialRow[]>([newRow()]);
-  const [consumableRows, setConsumableRows] = useState<ConsumableRow[]>([]);
+  const [cutSpeed, setCutSpeed] = useState(
+    () => patternSeed(patternOptions, initialPatternId, rates.defaultYieldPercent).cutSpeed,
+  );
+  const [materials, setMaterials] = useState<MaterialRow[]>(() =>
+    materialRowsFromPattern(patternById(patternOptions, initialPatternId), materialOptions),
+  );
+  const [consumableRows, setConsumableRows] = useState<ConsumableRow[]>(() =>
+    consumableRowsFromPattern(patternById(patternOptions, initialPatternId), consumableOptions),
+  );
   const [title, setTitle] = useState("");
-  const [dxfSvg, setDxfSvg] = useState<string | null>(null);
+  const [dxfSvg, setDxfSvg] = useState<string | null>(
+    () => patternSeed(patternOptions, initialPatternId, rates.defaultYieldPercent).dxfSvg,
+  );
   const [dxfStatus, setDxfStatus] = useState("");
 
   const [quoteState, saveQuote, savingQuote] = useActionState<QuoteFormState, FormData>(saveQuoteAction, {});
@@ -214,9 +322,31 @@ export function CalculatorClient({
         cutLengthMm: Number(cutLen) || 0,
         pieceCount: Number(pieces) || 0,
         defaultYieldPercent: Number(yieldPct) || 70,
-        geometry: dxfSvg ? { kind: "dxf", svg: dxfSvg } : { kind: "manual" },
+        geometry: {
+          ...(dxfSvg ? { kind: "dxf", svg: dxfSvg } : { kind: "manual" }),
+          calculator: {
+            design: {
+              yieldPercent: Number(yieldPct) || 70,
+              ...(cutSpeed ? { cutSpeed: Number(cutSpeed) || 0 } : {}),
+            },
+            materials: materials.map((m) => ({
+              materialId: m.materialId || null,
+              name: m.name,
+              costPerM2: Number(m.costPerM2) || 0,
+              sharePercent: Number(m.sharePercent) || 0,
+              isMetal: m.isMetal,
+            })),
+            consumables: consumableRows.map((c) => ({
+              consumableId: c.consumableId || null,
+              name: c.name,
+              unit: c.unit,
+              unitCost: Number(c.unitCost) || 0,
+              quantity: Number(c.quantity) || 0,
+            })),
+          },
+        },
       }),
-    [area, cutLen, pieces, yieldPct, dxfSvg],
+    [area, cutLen, pieces, yieldPct, cutSpeed, materials, consumableRows, dxfSvg],
   );
 
   function updateRow(key: string, patch: Partial<MaterialRow>) {
@@ -243,11 +373,15 @@ export function CalculatorClient({
   function loadPattern(id: string) {
     const p = patternOptions.find((o) => o.id === id);
     if (!p) return;
-    setArea(p.figureAreaM2.toFixed(4));
-    setCutLen(p.cutLengthMm.toFixed(1));
-    setPieces(String(p.pieceCount));
-    if (p.defaultYieldPercent > 0) setYieldPct(String(p.defaultYieldPercent));
-    setDxfSvg(null);
+    const seed = patternSeed(patternOptions, id, rates.defaultYieldPercent);
+    setArea(seed.area);
+    setCutLen(seed.cutLen);
+    setPieces(seed.pieces);
+    setYieldPct(seed.yieldPct);
+    setCutSpeed(seed.cutSpeed);
+    setMaterials(materialRowsFromPattern(p, materialOptions));
+    setConsumableRows(consumableRowsFromPattern(p, consumableOptions));
+    setDxfSvg(seed.dxfSvg);
   }
 
   async function handleDxf(file: File | undefined) {

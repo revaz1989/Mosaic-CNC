@@ -304,7 +304,7 @@ model Pattern {
   cutLengthMm        Decimal? @db.Decimal(12, 2)
   pieceCount         Int      @default(0)
   defaultYieldPercent Decimal? @db.Decimal(6, 3)
-  // Source geometry for re-visualization: { kind: "draw"|"dxf", shapes?, dxf?, svg? }.
+  // Source geometry plus calculator draft state: { kind, shapes?, dxf?, svg?, calculator? }.
   geometry    Json?
 
   createdAt   DateTime         @default(now())

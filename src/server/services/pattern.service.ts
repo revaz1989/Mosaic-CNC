@@ -53,6 +53,7 @@ export async function patternOptions() {
       cutLengthMm: true,
       pieceCount: true,
       defaultYieldPercent: true,
+      geometry: true,
     },
     orderBy: { createdAt: "desc" },
   });
@@ -64,5 +65,6 @@ export async function patternOptions() {
     cutLengthMm: Number(p.cutLengthMm?.toString() ?? "0"),
     pieceCount: p.pieceCount,
     defaultYieldPercent: Number(p.defaultYieldPercent?.toString() ?? "0"),
+    geometry: p.geometry,
   }));
 }
