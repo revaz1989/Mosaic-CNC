@@ -1,11 +1,29 @@
 import { prisma } from "@/lib/db";
 import { nextGroupCode } from "@/lib/codes";
+import { AppError, NotFoundError } from "@/lib/errors";
 import type {
   CreateMaterialInput,
   CreateSupplierInput,
   CreateGroupInput,
   CreateConsumableInput,
 } from "@/lib/validation/catalog";
+
+function isPrismaError(error: unknown, code: string): error is { code: string } {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === code
+  );
+}
+
+function translateDeleteError(error: unknown): never {
+  if (isPrismaError(error, "P2025")) throw new NotFoundError();
+  if (isPrismaError(error, "P2003")) {
+    throw new AppError("CONFLICT", "errors.deleteBlocked", 409);
+  }
+  throw error;
+}
 
 // --- Materials -------------------------------------------------------------
 
@@ -66,6 +84,29 @@ export async function createMaterial(input: CreateMaterialInput) {
   });
 }
 
+export async function deleteMaterial(id: string) {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const material = await tx.material.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          name: true,
+          _count: { select: { slabs: true } },
+        },
+      });
+      if (!material) throw new NotFoundError();
+      if (material._count.slabs > 0) {
+        throw new AppError("CONFLICT", "errors.deleteBlocked", 409);
+      }
+      await tx.material.delete({ where: { id } });
+      return material;
+    });
+  } catch (error) {
+    translateDeleteError(error);
+  }
+}
+
 // --- Suppliers -------------------------------------------------------------
 
 export async function listSuppliers() {
@@ -89,6 +130,17 @@ export async function createSupplier(input: CreateSupplierInput) {
       notes: input.notes ?? null,
     },
   });
+}
+
+export async function deleteSupplier(id: string) {
+  try {
+    return await prisma.supplier.delete({
+      where: { id },
+      select: { id: true, name: true },
+    });
+  } catch (error) {
+    translateDeleteError(error);
+  }
 }
 
 // --- Groups ----------------------------------------------------------------
@@ -121,6 +173,17 @@ export async function createGroup(input: CreateGroupInput) {
       },
     });
   });
+}
+
+export async function deleteGroup(id: string) {
+  try {
+    return await prisma.slabGroup.delete({
+      where: { id },
+      select: { id: true, groupCode: true },
+    });
+  } catch (error) {
+    translateDeleteError(error);
+  }
 }
 
 export async function getGroup(id: string) {
@@ -175,4 +238,15 @@ export async function createConsumable(input: CreateConsumableInput) {
       notes: input.notes ?? null,
     },
   });
+}
+
+export async function deleteConsumable(id: string) {
+  try {
+    return await prisma.consumable.delete({
+      where: { id },
+      select: { id: true, name: true },
+    });
+  } catch (error) {
+    translateDeleteError(error);
+  }
 }

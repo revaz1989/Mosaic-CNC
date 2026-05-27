@@ -9,6 +9,7 @@ import {
   updateSlab,
   consumeArea,
   splitOffcut,
+  deleteSlab,
   getSlabIdByBarcode,
 } from "@/server/services/inventory.service";
 import {
@@ -41,6 +42,11 @@ export interface SlabFormState {
   /** Submitted raw values, returned on error so the form can repopulate
    * (React resets uncontrolled form fields to their defaultValue after an action). */
   values?: Record<string, string>;
+}
+
+function redirectTarget(formData: FormData): string | undefined {
+  const value = text(formData, "redirectTo");
+  return value === "" ? undefined : value;
 }
 
 const CREATE_SLAB_FIELDS = [
@@ -191,6 +197,30 @@ export async function splitOffcutAction(
   revalidatePath(`/${locale}/inventory/slabs/${id}`);
   revalidatePath(`/${locale}/inventory/slabs`);
   redirect(`/${locale}/inventory/slabs/${childId}`);
+}
+
+// --- Delete ---------------------------------------------------------------
+
+export async function deleteSlabAction(
+  _prev: SlabFormState,
+  formData: FormData,
+): Promise<SlabFormState> {
+  const locale = getLocale(formData);
+  const id = text(formData, "id");
+  try {
+    await requirePermission("SLABS_EDIT");
+    if (!id) return { error: "errors.validationError" };
+    await deleteSlab(id);
+  } catch (error) {
+    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+  }
+
+  revalidatePath(`/${locale}/inventory/slabs`);
+  revalidatePath(`/${locale}/inventory/slabs/${id}`);
+  if (redirectTarget(formData) === "slabs") {
+    redirect(`/${locale}/inventory/slabs`);
+  }
+  return { success: true };
 }
 
 // --- Scan lookup ----------------------------------------------------------

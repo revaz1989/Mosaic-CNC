@@ -7,7 +7,9 @@ import {
   materialOptions,
   supplierOptions,
 } from "@/server/services/catalog.service";
+import { deleteGroupAction } from "@/server/actions/catalog";
 import { CreateGroupForm } from "@/components/inventory/catalog-forms";
+import { DeleteButton } from "@/components/shared/delete-button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -32,6 +34,7 @@ export default async function GroupsPage({
     listGroups(),
   ]);
   const canCreate = user ? hasPermission(user.role, "SLABS_CREATE") : false;
+  const canDelete = user ? hasPermission(user.role, "SLABS_EDIT") : false;
   const [materials, suppliers] = canCreate
     ? await Promise.all([materialOptions(), supplierOptions()])
     : [[], []];
@@ -71,6 +74,9 @@ export default async function GroupsPage({
                   <TableHead className="text-right">
                     {t("inventory.slabsInGroup")}
                   </TableHead>
+                  {canDelete ? (
+                    <TableHead className="text-right">{t("common.actions")}</TableHead>
+                  ) : null}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -87,6 +93,16 @@ export default async function GroupsPage({
                     <TableCell>{g.name ?? "—"}</TableCell>
                     <TableCell>{g.batchCode ?? "—"}</TableCell>
                     <TableCell className="text-right">{g._count.slabs}</TableCell>
+                    {canDelete ? (
+                      <TableCell className="text-right">
+                        <DeleteButton
+                          action={deleteGroupAction}
+                          id={g.id}
+                          locale={locale}
+                          label={g.groupCode}
+                        />
+                      </TableCell>
+                    ) : null}
                   </TableRow>
                 ))}
               </TableBody>

@@ -5,6 +5,8 @@ import { Link } from "@/i18n/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
 import { listCustomers } from "@/server/services/customer.service";
+import { deleteCustomerAction } from "@/server/actions/crm";
+import { DeleteButton } from "@/components/shared/delete-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -61,6 +63,9 @@ export default async function CustomersPage({
                   <TableHead>{t("inventory.phone")}</TableHead>
                   <TableHead className="text-right">{t("nav.quotes")}</TableHead>
                   <TableHead className="text-right">{t("nav.orders")}</TableHead>
+                  {canManage ? (
+                    <TableHead className="text-right">{t("common.actions")}</TableHead>
+                  ) : null}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -78,6 +83,16 @@ export default async function CustomersPage({
                     <TableCell>{c.phone ?? "—"}</TableCell>
                     <TableCell className="text-right">{c._count.quotes}</TableCell>
                     <TableCell className="text-right">{c._count.orders}</TableCell>
+                    {canManage ? (
+                      <TableCell className="text-right">
+                        <DeleteButton
+                          action={deleteCustomerAction}
+                          id={c.id}
+                          locale={locale}
+                          label={c.displayName}
+                        />
+                      </TableCell>
+                    ) : null}
                   </TableRow>
                 ))}
               </TableBody>

@@ -16,6 +16,23 @@ function statusForRemaining(remaining: Decimal): SlabStatus {
   return remaining.lessThanOrEqualTo(0) ? "CONSUMED" : "PARTLY_USED";
 }
 
+function isPrismaError(error: unknown, code: string): error is { code: string } {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === code
+  );
+}
+
+function translateDeleteError(error: unknown): never {
+  if (isPrismaError(error, "P2025")) throw new NotFoundError();
+  if (isPrismaError(error, "P2003")) {
+    throw new AppError("CONFLICT", "errors.deleteBlocked", 409);
+  }
+  throw error;
+}
+
 // ---------------------------------------------------------------------------
 // Create (receive) a slab
 // ---------------------------------------------------------------------------
@@ -271,6 +288,36 @@ export async function splitOffcut(
 
     return { child, parentRemaining: newParentRemaining.toString() };
   });
+}
+
+// ---------------------------------------------------------------------------
+// Delete a slab when it has not been consumed by production and has no offcuts.
+// Stock movements are owned by the slab and are removed with it.
+// ---------------------------------------------------------------------------
+
+export async function deleteSlab(id: string) {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const slab = await tx.slab.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          slabCode: true,
+          _count: { select: { consumptions: true, offcuts: true } },
+        },
+      });
+      if (!slab) throw new NotFoundError();
+      if (slab._count.consumptions > 0 || slab._count.offcuts > 0) {
+        throw new AppError("CONFLICT", "errors.deleteBlocked", 409);
+      }
+
+      await tx.stockMovement.deleteMany({ where: { slabId: id } });
+      await tx.slab.delete({ where: { id } });
+      return slab;
+    });
+  } catch (error) {
+    translateDeleteError(error);
+  }
 }
 
 // ---------------------------------------------------------------------------

@@ -4,11 +4,13 @@ import { Link } from "@/i18n/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
 import { listSlabs } from "@/server/services/inventory.service";
+import { deleteSlabAction } from "@/server/actions/inventory";
 import { materialOptions, supplierOptions } from "@/server/services/catalog.service";
 import { slabFilterSchema } from "@/lib/validation/slab";
 import { SlabFilters } from "@/components/inventory/slab-filters";
 import { ScanForm } from "@/components/inventory/scan-form";
 import { SlabStatusBadge } from "@/components/inventory/slab-status-badge";
+import { DeleteButton } from "@/components/shared/delete-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -53,6 +55,7 @@ export default async function SlabsPage({
 
   const canCreate = user ? hasPermission(user.role, "SLABS_CREATE") : false;
   const canExport = user ? hasPermission(user.role, "SLABS_EXPORT") : false;
+  const canDelete = user ? hasPermission(user.role, "SLABS_EDIT") : false;
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(page * pageSize, total);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -135,6 +138,9 @@ export default async function SlabsPage({
                     <TableHead className="text-right">
                       {t("inventory.costPerM2")}
                     </TableHead>
+                    {canDelete ? (
+                      <TableHead className="text-right">{t("common.actions")}</TableHead>
+                    ) : null}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -169,6 +175,16 @@ export default async function SlabsPage({
                       <TableCell className="text-right">
                         {formatCurrency(s.costPerM2.toString(), s.currency, locale)}
                       </TableCell>
+                      {canDelete ? (
+                        <TableCell className="text-right">
+                          <DeleteButton
+                            action={deleteSlabAction}
+                            id={s.id}
+                            locale={locale}
+                            label={s.slabCode}
+                          />
+                        </TableCell>
+                      ) : null}
                     </TableRow>
                   ))}
                 </TableBody>

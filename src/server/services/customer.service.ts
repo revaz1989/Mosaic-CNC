@@ -1,5 +1,23 @@
 import { prisma } from "@/lib/db";
+import { AppError, NotFoundError } from "@/lib/errors";
 import type { CreateCustomerInput } from "@/lib/validation/crm";
+
+function isPrismaError(error: unknown, code: string): error is { code: string } {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === code
+  );
+}
+
+function translateDeleteError(error: unknown): never {
+  if (isPrismaError(error, "P2025")) throw new NotFoundError();
+  if (isPrismaError(error, "P2003")) {
+    throw new AppError("CONFLICT", "errors.deleteBlocked", 409);
+  }
+  throw error;
+}
 
 export async function listCustomers() {
   return prisma.customer.findMany({
@@ -27,6 +45,17 @@ export async function createCustomer(input: CreateCustomerInput) {
       notes: input.notes ?? null,
     },
   });
+}
+
+export async function deleteCustomer(id: string) {
+  try {
+    return await prisma.customer.delete({
+      where: { id },
+      select: { id: true, displayName: true },
+    });
+  } catch (error) {
+    translateDeleteError(error);
+  }
 }
 
 export async function getCustomer(id: string) {

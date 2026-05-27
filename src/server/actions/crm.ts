@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requirePermission } from "@/lib/auth/current-user";
 import { isAppError } from "@/lib/errors";
-import { createCustomer } from "@/server/services/customer.service";
+import { createCustomer, deleteCustomer } from "@/server/services/customer.service";
 import { updateQuoteStatus } from "@/server/services/quote.service";
 import {
   acceptQuoteCreateOrder,
@@ -29,6 +29,15 @@ function getLocale(formData: FormData): AppLocale {
 function optText(formData: FormData, key: string): string | undefined {
   const v = String(formData.get(key) ?? "").trim();
   return v === "" ? undefined : v;
+}
+
+function text(formData: FormData, key: string): string {
+  return String(formData.get(key) ?? "").trim();
+}
+
+function redirectTarget(formData: FormData): string | undefined {
+  const value = text(formData, "redirectTo");
+  return value === "" ? undefined : value;
 }
 
 export interface CrmFormState {
@@ -67,6 +76,36 @@ export async function createCustomerAction(
   }
   revalidatePath(`/${locale}/customers`);
   redirect(`/${locale}/customers/${customerId}`);
+}
+
+export async function deleteCustomerAction(
+  _prev: CrmFormState,
+  formData: FormData,
+): Promise<CrmFormState> {
+  const locale = getLocale(formData);
+  const id = text(formData, "id");
+  try {
+    const actor = await requirePermission("CUSTOMERS_MANAGE");
+    if (!id) return { error: "errors.validationError" };
+    const customer = await deleteCustomer(id);
+    await recordAudit({
+      actorId: actor.id,
+      action: "customer.delete",
+      entityType: "Customer",
+      entityId: customer.id,
+      metadata: { displayName: customer.displayName },
+    });
+  } catch (error) {
+    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+  }
+  revalidatePath(`/${locale}/customers`);
+  revalidatePath(`/${locale}/customers/${id}`);
+  revalidatePath(`/${locale}/quotes`);
+  revalidatePath(`/${locale}/orders`);
+  if (redirectTarget(formData) === "customers") {
+    redirect(`/${locale}/customers`);
+  }
+  return { success: true };
 }
 
 export async function updateQuoteStatusAction(

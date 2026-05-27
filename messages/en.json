@@ -7,6 +7,9 @@
     "save": "Save",
     "cancel": "Cancel",
     "delete": "Delete",
+    "deleteConfirm": "Delete this record? This cannot be undone.",
+    "deleteRecord": "Delete {name}",
+    "deleted": "Deleted.",
     "edit": "Edit",
     "create": "Create",
     "search": "Search",
@@ -240,6 +243,7 @@
     "notFound": "Not found.",
     "conflict": "Conflict.",
     "recordChangedReloadRequired": "Someone else changed this record. Please reload and try again.",
+    "deleteBlocked": "This record is still used by other records and cannot be deleted.",
     "internalError": "Something went wrong. Please try again.",
     "notEnoughArea": "Requested area exceeds the remaining usable area."
   },

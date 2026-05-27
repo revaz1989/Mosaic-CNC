@@ -3,7 +3,9 @@ import { setRequestLocale, getTranslations } from "next-intl/server";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
 import { listConsumables } from "@/server/services/catalog.service";
+import { deleteConsumableAction } from "@/server/actions/catalog";
 import { CreateConsumableForm } from "@/components/inventory/catalog-forms";
+import { DeleteButton } from "@/components/shared/delete-button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -33,6 +35,7 @@ export default async function ConsumablesPage({
     listConsumables(),
   ]);
   const canCreate = hasPermission(user.role, "SLABS_CREATE");
+  const canDelete = hasPermission(user.role, "SLABS_EDIT");
 
   return (
     <div className="flex flex-col gap-6">
@@ -69,6 +72,9 @@ export default async function ConsumablesPage({
                   <TableHead className="text-right">
                     {t("consumables.unitCost")}
                   </TableHead>
+                  {canDelete ? (
+                    <TableHead className="text-right">{t("common.actions")}</TableHead>
+                  ) : null}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -79,6 +85,16 @@ export default async function ConsumablesPage({
                     <TableCell className="text-right">
                       {formatCurrency(c.unitCost.toString(), c.currency, locale)}
                     </TableCell>
+                    {canDelete ? (
+                      <TableCell className="text-right">
+                        <DeleteButton
+                          action={deleteConsumableAction}
+                          id={c.id}
+                          locale={locale}
+                          label={c.name}
+                        />
+                      </TableCell>
+                    ) : null}
                   </TableRow>
                 ))}
               </TableBody>

@@ -5,6 +5,8 @@ import { Link } from "@/i18n/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
 import { getCustomer } from "@/server/services/customer.service";
+import { deleteCustomerAction } from "@/server/actions/crm";
+import { DeleteButton } from "@/components/shared/delete-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -33,6 +35,7 @@ export default async function CustomerDetailPage({
 
   const [t, customer] = await Promise.all([getTranslations(), getCustomer(id)]);
   if (!customer) notFound();
+  const canManage = hasPermission(user.role, "CUSTOMERS_MANAGE");
 
   return (
     <div className="flex flex-col gap-6">
@@ -44,6 +47,15 @@ export default async function CustomerDetailPage({
           </Link>
         </Button>
         <h1 className="text-2xl font-bold">{customer.displayName}</h1>
+        {canManage ? (
+          <DeleteButton
+            action={deleteCustomerAction}
+            id={customer.id}
+            locale={locale}
+            label={customer.displayName}
+            redirectTo="customers"
+          />
+        ) : null}
       </div>
 
       <Card>

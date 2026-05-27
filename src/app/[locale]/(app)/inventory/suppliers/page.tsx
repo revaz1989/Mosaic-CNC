@@ -2,7 +2,9 @@ import { setRequestLocale, getTranslations } from "next-intl/server";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
 import { listSuppliers } from "@/server/services/catalog.service";
+import { deleteSupplierAction } from "@/server/actions/catalog";
 import { CreateSupplierForm } from "@/components/inventory/catalog-forms";
+import { DeleteButton } from "@/components/shared/delete-button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -27,6 +29,7 @@ export default async function SuppliersPage({
     listSuppliers(),
   ]);
   const canCreate = user ? hasPermission(user.role, "SLABS_CREATE") : false;
+  const canDelete = user ? hasPermission(user.role, "SLABS_EDIT") : false;
 
   return (
     <div className="flex flex-col gap-6">
@@ -57,6 +60,9 @@ export default async function SuppliersPage({
                   <TableHead>{t("inventory.phone")}</TableHead>
                   <TableHead>{t("inventory.email")}</TableHead>
                   <TableHead>{t("inventory.address")}</TableHead>
+                  {canDelete ? (
+                    <TableHead className="text-right">{t("common.actions")}</TableHead>
+                  ) : null}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -66,6 +72,16 @@ export default async function SuppliersPage({
                     <TableCell>{s.phone ?? "—"}</TableCell>
                     <TableCell>{s.email ?? "—"}</TableCell>
                     <TableCell>{s.address ?? "—"}</TableCell>
+                    {canDelete ? (
+                      <TableCell className="text-right">
+                        <DeleteButton
+                          action={deleteSupplierAction}
+                          id={s.id}
+                          locale={locale}
+                          label={s.name}
+                        />
+                      </TableCell>
+                    ) : null}
                   </TableRow>
                 ))}
               </TableBody>

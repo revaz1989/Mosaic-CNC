@@ -8,6 +8,10 @@ import {
   createSupplier,
   createGroup,
   createConsumable,
+  deleteMaterial,
+  deleteSupplier,
+  deleteGroup,
+  deleteConsumable,
 } from "@/server/services/catalog.service";
 import {
   createMaterialSchema,
@@ -125,6 +129,76 @@ export async function createConsumableAction(
     });
     if (!parsed.success) return { error: "errors.validationError" };
     await createConsumable(parsed.data);
+  } catch (error) {
+    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+  }
+  revalidatePath(`/${locale}/inventory/consumables`);
+  return { success: true };
+}
+
+export async function deleteMaterialAction(
+  _prev: CatalogFormState,
+  formData: FormData,
+): Promise<CatalogFormState> {
+  const locale = getLocale(formData);
+  try {
+    await requirePermission("SLABS_EDIT");
+    const id = optText(formData, "id");
+    if (!id) return { error: "errors.validationError" };
+    await deleteMaterial(id);
+  } catch (error) {
+    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+  }
+  revalidatePath(`/${locale}/inventory/materials`);
+  return { success: true };
+}
+
+export async function deleteSupplierAction(
+  _prev: CatalogFormState,
+  formData: FormData,
+): Promise<CatalogFormState> {
+  const locale = getLocale(formData);
+  try {
+    await requirePermission("SLABS_EDIT");
+    const id = optText(formData, "id");
+    if (!id) return { error: "errors.validationError" };
+    await deleteSupplier(id);
+  } catch (error) {
+    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+  }
+  revalidatePath(`/${locale}/inventory/suppliers`);
+  revalidatePath(`/${locale}/inventory/slabs`);
+  return { success: true };
+}
+
+export async function deleteGroupAction(
+  _prev: CatalogFormState,
+  formData: FormData,
+): Promise<CatalogFormState> {
+  const locale = getLocale(formData);
+  try {
+    await requirePermission("SLABS_EDIT");
+    const id = optText(formData, "id");
+    if (!id) return { error: "errors.validationError" };
+    await deleteGroup(id);
+  } catch (error) {
+    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+  }
+  revalidatePath(`/${locale}/inventory/groups`);
+  revalidatePath(`/${locale}/inventory/slabs`);
+  return { success: true };
+}
+
+export async function deleteConsumableAction(
+  _prev: CatalogFormState,
+  formData: FormData,
+): Promise<CatalogFormState> {
+  const locale = getLocale(formData);
+  try {
+    await requirePermission("SLABS_EDIT");
+    const id = optText(formData, "id");
+    if (!id) return { error: "errors.validationError" };
+    await deleteConsumable(id);
   } catch (error) {
     return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
   }

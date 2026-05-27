@@ -5,6 +5,7 @@ import { Link } from "@/i18n/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
 import { getSlab } from "@/server/services/inventory.service";
+import { deleteSlabAction } from "@/server/actions/inventory";
 import {
   materialOptions,
   supplierOptions,
@@ -16,6 +17,7 @@ import {
   OffcutForm,
   EditSlabForm,
 } from "@/components/inventory/slab-forms";
+import { DeleteButton } from "@/components/shared/delete-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -78,12 +80,23 @@ export default async function SlabDetailPage({
             label={t(`slabStatus.${slab.status}`)}
           />
         </div>
-        <Button asChild variant="outline" size="sm">
-          <Link href={`/inventory/labels?slabIds=${slab.id}`}>
-            <Printer className="size-4" />
-            {t("inventory.printLabel")}
-          </Link>
-        </Button>
+        <div className="flex items-center gap-2">
+          {canEdit ? (
+            <DeleteButton
+              action={deleteSlabAction}
+              id={slab.id}
+              locale={locale}
+              label={slab.slabCode}
+              redirectTo="slabs"
+            />
+          ) : null}
+          <Button asChild variant="outline" size="sm">
+            <Link href={`/inventory/labels?slabIds=${slab.id}`}>
+              <Printer className="size-4" />
+              {t("inventory.printLabel")}
+            </Link>
+          </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">

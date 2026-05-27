@@ -2,7 +2,9 @@ import { setRequestLocale, getTranslations } from "next-intl/server";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
 import { listMaterials } from "@/server/services/catalog.service";
+import { deleteMaterialAction } from "@/server/actions/catalog";
 import { CreateMaterialForm } from "@/components/inventory/catalog-forms";
+import { DeleteButton } from "@/components/shared/delete-button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -27,6 +29,7 @@ export default async function MaterialsPage({
     listMaterials(),
   ]);
   const canCreate = user ? hasPermission(user.role, "SLABS_CREATE") : false;
+  const canDelete = user ? hasPermission(user.role, "SLABS_EDIT") : false;
 
   return (
     <div className="flex flex-col gap-6">
@@ -58,6 +61,9 @@ export default async function MaterialsPage({
                   <TableHead>{t("inventory.color")}</TableHead>
                   <TableHead>{t("inventory.finish")}</TableHead>
                   <TableHead>{t("inventory.isMetal")}</TableHead>
+                  {canDelete ? (
+                    <TableHead className="text-right">{t("common.actions")}</TableHead>
+                  ) : null}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -68,6 +74,16 @@ export default async function MaterialsPage({
                     <TableCell>{m.color ?? "—"}</TableCell>
                     <TableCell>{m.finish ?? "—"}</TableCell>
                     <TableCell>{m.isMetal ? t("common.yes") : t("common.no")}</TableCell>
+                    {canDelete ? (
+                      <TableCell className="text-right">
+                        <DeleteButton
+                          action={deleteMaterialAction}
+                          id={m.id}
+                          locale={locale}
+                          label={m.name}
+                        />
+                      </TableCell>
+                    ) : null}
                   </TableRow>
                 ))}
               </TableBody>
