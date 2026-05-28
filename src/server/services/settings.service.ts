@@ -5,10 +5,15 @@ import {
 } from "@/lib/costing/costing-input.schema";
 import { taxSettingsSchema, type TaxSettings } from "@/lib/tax/tax-settings.schema";
 import { machineProfileSchema, type MachineProfile } from "@/lib/costing/machine";
+import {
+  companyProfileSchema,
+  type CompanyProfile,
+} from "@/lib/company/company-profile.schema";
 
 const COSTING_RATES_KEY = "costingRates";
 const TAX_SETTINGS_KEY = "taxSettings";
 const MACHINE_PROFILE_KEY = "machineProfile";
+const COMPANY_PROFILE_KEY = "companyProfile";
 
 /** Read workshop costing rates, merging any stored overrides over defaults. */
 export async function getCostingRates(): Promise<CostingRates> {
@@ -65,6 +70,26 @@ export async function updateMachineProfile(input: unknown): Promise<MachineProfi
   await prisma.appSetting.upsert({
     where: { key: MACHINE_PROFILE_KEY },
     create: { key: MACHINE_PROFILE_KEY, value: parsed as never },
+    update: { value: parsed as never },
+  });
+  return parsed;
+}
+
+/** Read the company/seller profile used on invoices, merging stored over defaults. */
+export async function getCompanyProfile(): Promise<CompanyProfile> {
+  const row = await prisma.appSetting.findUnique({
+    where: { key: COMPANY_PROFILE_KEY },
+  });
+  return companyProfileSchema.parse(
+    row?.value && typeof row.value === "object" ? row.value : {},
+  );
+}
+
+export async function updateCompanyProfile(input: unknown): Promise<CompanyProfile> {
+  const parsed = companyProfileSchema.parse(input);
+  await prisma.appSetting.upsert({
+    where: { key: COMPANY_PROFILE_KEY },
+    create: { key: COMPANY_PROFILE_KEY, value: parsed as never },
     update: { value: parsed as never },
   });
   return parsed;

@@ -3,7 +3,9 @@ import { setRequestLocale, getTranslations } from "next-intl/server";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
 import { getQuote } from "@/server/services/quote.service";
+import { getCompanyProfile } from "@/server/services/settings.service";
 import { PrintButton } from "@/components/inventory/print-button";
+import { Decimal } from "@/lib/decimal";
 import { formatCurrency, formatDate } from "@/lib/format";
 
 export default async function QuotePrintPage({
@@ -19,65 +21,165 @@ export default async function QuotePrintPage({
     redirect(`/${locale}/dashboard`);
   }
 
-  const [t, quote] = await Promise.all([getTranslations(), getQuote(id)]);
+  const [t, quote, company] = await Promise.all([
+    getTranslations(),
+    getQuote(id),
+    getCompanyProfile(),
+  ]);
   if (!quote) notFound();
 
+  const net = new Decimal(quote.quotedPrice.toString());
+  const showVat = company.vatPayer && company.vatRate > 0;
+  const vat = showVat ? net.mul(company.vatRate).div(100) : new Decimal(0);
+  const total = net.add(vat);
+  const fmt = (d: Decimal) =>
+    formatCurrency(d.toDecimalPlaces(2).toString(), quote.currency, locale);
+
+  const c = quote.customer;
+  const contactLine = c ? [c.phone, c.email].filter(Boolean).join(" · ") : "";
+  const sellerContact = [company.phone, company.email].filter(Boolean).join(" · ");
+
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="mx-auto max-w-3xl">
       <div className="no-print mb-4 flex justify-end">
         <PrintButton />
       </div>
 
-      {/* Customer-facing document: shows the quoted price, not internal costs. */}
-      <div className="rounded-lg border border-[var(--color-border)] bg-white p-8 text-black">
-        <div className="flex items-start justify-between border-b border-neutral-300 pb-4">
+      <div className="rounded-lg border border-[var(--color-border)] bg-white p-8 text-black print:border-0 print:p-0">
+        {/* Header: seller (left) + document meta (right) */}
+        <div className="flex items-start justify-between gap-6 border-b-2 border-neutral-800 pb-4">
           <div>
-            <h1 className="font-brand text-2xl font-bold">{t("app.name")}</h1>
-            <p className="text-sm text-neutral-600">{t("app.tagline")}</p>
+            <p className="font-brand text-2xl font-bold leading-none">{t("app.name")}</p>
+            {company.legalName ? (
+              <p className="mt-1 text-sm font-medium">{company.legalName}</p>
+            ) : null}
+            {company.legalNameEn ? (
+              <p className="text-xs text-neutral-600">{company.legalNameEn}</p>
+            ) : null}
+            <div className="mt-1 space-y-0.5 text-xs leading-relaxed text-neutral-600">
+              {company.address ? <p>{company.address}</p> : null}
+              {company.taxId ? (
+                <p>
+                  {t("invoice.taxId")}: {company.taxId}
+                </p>
+              ) : null}
+              {sellerContact ? <p>{sellerContact}</p> : null}
+              {company.website ? <p>{company.website}</p> : null}
+            </div>
           </div>
-          <div className="text-right text-sm">
-            <p className="font-mono text-lg font-bold">{quote.quoteNumber}</p>
-            <p className="text-neutral-600">{formatDate(quote.createdAt, locale)}</p>
+          <div className="shrink-0 text-right">
+            <p className="text-xl font-bold uppercase tracking-wide">{t("invoice.title")}</p>
+            <p className="mt-1 font-mono text-sm">{quote.quoteNumber}</p>
+            <p className="text-sm text-neutral-600">
+              {t("invoice.date")}: {formatDate(quote.createdAt, locale)}
+            </p>
           </div>
         </div>
 
-        {quote.customer ? (
-          <div className="mt-4">
-            <p className="text-xs uppercase tracking-wide text-neutral-500">
-              {t("crm.customer")}
+        {/* Bill to */}
+        {c ? (
+          <div className="mt-5">
+            <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
+              {t("invoice.billTo")}
             </p>
-            <p className="font-medium">{quote.customer.displayName}</p>
+            <p className="font-medium">{c.displayName}</p>
+            <div className="space-y-0.5 text-xs leading-relaxed text-neutral-600">
+              {c.contactName ? <p>{c.contactName}</p> : null}
+              {c.address ? <p>{c.address}</p> : null}
+              {contactLine ? <p>{contactLine}</p> : null}
+            </div>
           </div>
         ) : null}
 
+        {/* Line items */}
         <table className="mt-6 w-full text-sm">
           <thead>
             <tr className="border-b border-neutral-300 text-left">
-              <th className="py-2">{t("crm.description")}</th>
-              <th className="py-2 text-right">{t("costing.price")}</th>
+              <th className="py-2 font-medium">{t("invoice.description")}</th>
+              <th className="w-16 py-2 text-right font-medium">{t("invoice.qty")}</th>
+              <th className="py-2 text-right font-medium">{t("invoice.unitPrice")}</th>
+              <th className="py-2 text-right font-medium">{t("invoice.amount")}</th>
             </tr>
           </thead>
           <tbody>
             <tr className="border-b border-neutral-200">
-              <td className="py-3">
-                {quote.title || t("app.tagline")}
-              </td>
-              <td className="py-3 text-right">
-                {formatCurrency(quote.quotedPrice.toString(), quote.currency, locale)}
-              </td>
+              <td className="py-3">{quote.title || t("invoice.item")}</td>
+              <td className="py-3 text-right tabular-nums">1</td>
+              <td className="py-3 text-right tabular-nums">{fmt(net)}</td>
+              <td className="py-3 text-right tabular-nums">{fmt(net)}</td>
             </tr>
           </tbody>
-          <tfoot>
-            <tr className="text-lg font-bold">
-              <td className="py-3 text-right">{t("crm.total")}</td>
-              <td className="py-3 text-right">
-                {formatCurrency(quote.quotedPrice.toString(), quote.currency, locale)}
-              </td>
-            </tr>
-          </tfoot>
         </table>
 
-        <p className="mt-8 text-xs text-neutral-500">{t("crm.quoteFooter")}</p>
+        {/* Totals */}
+        <div className="mt-4 flex justify-end">
+          <table className="w-64 text-sm">
+            <tbody>
+              <tr>
+                <td className="py-1 text-neutral-600">{t("invoice.subtotal")}</td>
+                <td className="py-1 text-right tabular-nums">{fmt(net)}</td>
+              </tr>
+              {showVat ? (
+                <tr>
+                  <td className="py-1 text-neutral-600">
+                    {t("invoice.vat")} ({company.vatRate}%)
+                  </td>
+                  <td className="py-1 text-right tabular-nums">{fmt(vat)}</td>
+                </tr>
+              ) : null}
+              <tr className="border-t border-neutral-800 text-base font-bold">
+                <td className="py-1.5">{t("invoice.total")}</td>
+                <td className="py-1.5 text-right tabular-nums">{fmt(total)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        {/* Payment details */}
+        {company.iban ? (
+          <div className="mt-6 rounded-md border border-neutral-300 p-3 text-xs">
+            <p className="mb-1.5 font-semibold uppercase tracking-wide text-neutral-500">
+              {t("invoice.paymentDetails")}
+            </p>
+            <div className="grid grid-cols-1 gap-0.5 sm:grid-cols-2">
+              {company.legalNameEn || company.legalName ? (
+                <p>
+                  <span className="text-neutral-500">{t("invoice.beneficiary")}:</span>{" "}
+                  {company.legalNameEn || company.legalName}
+                </p>
+              ) : null}
+              {company.bankName ? (
+                <p>
+                  <span className="text-neutral-500">{t("invoice.bank")}:</span> {company.bankName}
+                </p>
+              ) : null}
+              <p>
+                <span className="text-neutral-500">{t("invoice.account")}:</span>{" "}
+                <span className="font-mono">{company.iban}</span>
+              </p>
+              {company.swift ? (
+                <p>
+                  <span className="text-neutral-500">{t("invoice.swift")}:</span> {company.swift}
+                </p>
+              ) : null}
+              {company.taxId ? (
+                <p>
+                  <span className="text-neutral-500">{t("invoice.taxId")}:</span> {company.taxId}
+                </p>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+
+        {/* Signatures */}
+        <div className="mt-12 flex justify-between gap-10 text-xs text-neutral-500">
+          <div className="flex-1 border-t border-neutral-400 pt-1">
+            {t("invoice.sellerSignature")}
+          </div>
+          <div className="flex-1 border-t border-neutral-400 pt-1">
+            {t("invoice.customerSignature")}
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -54,7 +54,18 @@ export async function listQuotes() {
 export async function getQuote(id: string) {
   return prisma.quote.findUnique({
     where: { id },
-    include: { customer: { select: { id: true, displayName: true } } },
+    include: {
+      customer: {
+        select: {
+          id: true,
+          displayName: true,
+          contactName: true,
+          phone: true,
+          email: true,
+          address: true,
+        },
+      },
+    },
   });
 }
 

@@ -82,6 +82,12 @@ export const NAV_SECTIONS: NavSection[] = [
         permission: "USERS_MANAGE",
       },
       {
+        href: "/settings/company",
+        labelKey: "nav.company",
+        icon: "Building2",
+        permission: "SETTINGS_MANAGE",
+      },
+      {
         href: "/settings/costing",
         labelKey: "nav.costingRates",
         icon: "SlidersHorizontal",

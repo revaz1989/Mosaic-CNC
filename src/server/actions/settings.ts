@@ -7,6 +7,7 @@ import {
   updateCostingRates,
   updateTaxSettings,
   updateMachineProfile,
+  updateCompanyProfile,
 } from "@/server/services/settings.service";
 import { routing, type AppLocale } from "@/i18n/routing";
 
@@ -143,5 +144,42 @@ export async function updateMachineProfileAction(
     };
   }
   revalidatePath(`/${locale}/settings/machine`);
+  return { success: true };
+}
+
+const COMPANY_TEXT_FIELDS = [
+  "legalName",
+  "legalNameEn",
+  "taxId",
+  "address",
+  "phone",
+  "email",
+  "website",
+  "bankName",
+  "iban",
+  "swift",
+] as const;
+
+export async function updateCompanyProfileAction(
+  _prev: SettingsFormState,
+  formData: FormData,
+): Promise<SettingsFormState> {
+  const locale = getLocale(formData);
+  try {
+    await requirePermission("SETTINGS_MANAGE");
+    const input: Record<string, unknown> = {
+      vatPayer: formData.get("vatPayer") === "on",
+      vatRate: formData.get("vatRate"),
+    };
+    for (const f of COMPANY_TEXT_FIELDS) {
+      input[f] = String(formData.get(f) ?? "").trim();
+    }
+    await updateCompanyProfile(input);
+  } catch (error) {
+    return {
+      error: isAppError(error) ? error.messageKey : "errors.validationError",
+    };
+  }
+  revalidatePath(`/${locale}/settings/company`);
   return { success: true };
 }
