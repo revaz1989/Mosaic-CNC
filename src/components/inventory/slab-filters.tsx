@@ -6,7 +6,7 @@ import { Download } from "lucide-react";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { SLAB_STATUSES } from "@/lib/validation/slab";
+import { SLAB_STATUSES, SLAB_KINDS } from "@/lib/validation/slab";
 
 interface Option {
   id: string;
@@ -18,6 +18,7 @@ export interface SlabFilterValues {
   status?: string;
   materialId?: string;
   supplierId?: string;
+  kind?: string;
 }
 
 const selectClass =
@@ -45,6 +46,7 @@ export function SlabFilters({
     if (next.status) params.set("status", next.status);
     if (next.materialId) params.set("materialId", next.materialId);
     if (next.supplierId) params.set("supplierId", next.supplierId);
+    if (next.kind && next.kind !== "all") params.set("kind", next.kind);
     return params.toString();
   }
 
@@ -87,6 +89,19 @@ export function SlabFilters({
         {SLAB_STATUSES.map((s) => (
           <option key={s} value={s}>
             {t(`slabStatus.${s}`)}
+          </option>
+        ))}
+      </select>
+
+      <select
+        className={selectClass}
+        value={current.kind ?? "all"}
+        onChange={(e) => apply({ kind: e.target.value || undefined })}
+        aria-label={t("inventory.kind")}
+      >
+        {SLAB_KINDS.map((k) => (
+          <option key={k} value={k}>
+            {t(`inventory.kind_${k}`)}
           </option>
         ))}
       </select>

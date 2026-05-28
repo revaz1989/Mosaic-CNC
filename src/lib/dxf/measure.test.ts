@@ -18,6 +18,8 @@ describe("measureDxf", () => {
     expect(result.areaM2).toBe("0.01");
     expect(result.cutLengthMm).toBe("400");
     expect(result.pieceCount).toBe(1);
+    expect(result.widthMm).toBe("100");
+    expect(result.heightMm).toBe("100");
     expect(result.svg).toContain("<svg");
   });
 

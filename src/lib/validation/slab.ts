@@ -57,12 +57,15 @@ export const splitOffcutSchema = z.object({
 });
 export type SplitOffcutInput = z.infer<typeof splitOffcutSchema>;
 
+export const SLAB_KINDS = ["all", "purchased", "remnant"] as const;
+
 export const slabFilterSchema = z.object({
   q: z.string().trim().max(200).optional(),
   materialId: z.string().optional(),
   supplierId: z.string().optional(),
   groupId: z.string().optional(),
   status: z.enum(SLAB_STATUSES).optional(),
+  kind: z.enum(SLAB_KINDS).optional(),
   batch: z.string().optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(200).default(50),

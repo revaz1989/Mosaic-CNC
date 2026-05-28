@@ -6,6 +6,7 @@ import { isAppError } from "@/lib/errors";
 import {
   updateCostingRates,
   updateTaxSettings,
+  updateMachineProfile,
 } from "@/server/services/settings.service";
 import { routing, type AppLocale } from "@/i18n/routing";
 
@@ -89,5 +90,58 @@ export async function updateTaxSettingsAction(
     };
   }
   revalidatePath(`/${locale}/settings/finance`);
+  return { success: true };
+}
+
+const MACHINE_NUMERIC_FIELDS = [
+  "bedWidthMm",
+  "bedHeightMm",
+  "maxThicknessMm",
+  "minHoleMm",
+  "minInternalRadiusMm",
+  "minPartMm",
+  "edgeMarginMm",
+  "pressureMpa",
+  "orificeMm",
+  "mixingTubeMm",
+  "abrasiveMesh",
+  "kerfWidthMm",
+  "standoffMm",
+  "rapidSpeedMmMin",
+  "setupMinutes",
+  "pierceSecondsDefault",
+  "cutSpeedDefaultMmMin",
+] as const;
+
+export async function updateMachineProfileAction(
+  _prev: SettingsFormState,
+  formData: FormData,
+): Promise<SettingsFormState> {
+  const locale = getLocale(formData);
+  try {
+    await requirePermission("SETTINGS_MANAGE");
+    const input: Record<string, unknown> = {};
+    for (const f of MACHINE_NUMERIC_FIELDS) input[f] = formData.get(f);
+
+    // The cut-rate table is submitted as a JSON array (built client-side).
+    let cutRates: unknown = [];
+    const raw = formData.get("cutRates");
+    if (typeof raw === "string" && raw.trim() !== "") {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) cutRates = parsed;
+      } catch {
+        return { error: "errors.validationError" };
+      }
+    }
+    input.cutRates = cutRates;
+
+    await updateMachineProfile(input);
+  } catch (error) {
+    return {
+      error: isAppError(error) ? error.messageKey : "errors.validationError",
+    };
+  }
+  revalidatePath(`/${locale}/settings/machine`);
   return { success: true };
 }

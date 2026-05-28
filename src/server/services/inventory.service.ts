@@ -337,6 +337,9 @@ export async function deleteSlab(id: string) {
 function buildWhere(filter: SlabFilterInput): Prisma.SlabWhereInput {
   const where: Prisma.SlabWhereInput = {};
   if (filter.status) where.status = filter.status;
+  // Remnants (offcuts) are slabs with a parent; purchased slabs have none.
+  if (filter.kind === "remnant") where.parentSlabId = { not: null };
+  else if (filter.kind === "purchased") where.parentSlabId = null;
   if (filter.materialId) where.materialId = filter.materialId;
   if (filter.supplierId) where.supplierId = filter.supplierId;
   if (filter.groupId) where.groupId = filter.groupId;
@@ -360,6 +363,7 @@ const slabListInclude = {
   supplier: { select: { name: true } },
   group: { select: { groupCode: true } },
   image: { select: { id: true } },
+  parentSlab: { select: { id: true, slabCode: true } },
 } satisfies Prisma.SlabInclude;
 
 export async function listSlabs(filter: SlabFilterInput) {

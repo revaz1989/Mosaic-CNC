@@ -34,6 +34,10 @@ export const costingDesignSchema = z.object({
   pieceCount: z.coerce.number().int().nonnegative().default(0),
   yieldPercent: z.coerce.number().min(1).max(100).default(70),
   cutSpeed: z.coerce.number().positive().optional(),
+  // Optional per-design overrides resolved from the machine profile
+  // (material × thickness cut table). Absent => fall back to workshop rates.
+  pierceSeconds: z.coerce.number().nonnegative().optional(),
+  setupMinutes: z.coerce.number().nonnegative().optional(),
 });
 export type CostingDesign = z.infer<typeof costingDesignSchema>;
 

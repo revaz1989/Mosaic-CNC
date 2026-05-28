@@ -79,6 +79,14 @@ export default async function SlabDetailPage({
             status={slab.status}
             label={t(`slabStatus.${slab.status}`)}
           />
+          {slab.parentSlab ? (
+            <Link
+              href={`/inventory/slabs/${slab.parentSlab.id}`}
+              className="inline-flex items-center gap-1 rounded-full bg-[var(--color-accent)] px-2.5 py-1 text-xs font-medium text-[var(--color-foreground)] hover:underline"
+            >
+              {t("inventory.remnantOf", { code: slab.parentSlab.slabCode })}
+            </Link>
+          ) : null}
         </div>
         <div className="flex items-center gap-2">
           {canEdit ? (

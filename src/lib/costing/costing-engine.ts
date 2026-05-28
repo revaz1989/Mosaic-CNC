@@ -70,7 +70,7 @@ export function computeCosting(input: CostingInput): CostingBreakdown {
     ? new Decimal(design.cutLengthMm).div(cutSpeed)
     : new Decimal(0);
   const pierceMinutes = new Decimal(design.pieceCount)
-    .mul(rates.pierceSeconds)
+    .mul(design.pierceSeconds ?? rates.pierceSeconds)
     .div(60);
   const consumableMinutes = cutMinutes.add(pierceMinutes);
 
@@ -82,11 +82,11 @@ export function computeCosting(input: CostingInput): CostingBreakdown {
   const wearCost = consumableMinutes.mul(rates.wearCost);
   const cuttingCost = garnetCost.add(electricityCost).add(waterCost).add(wearCost);
 
-  // --- Labour (assembly time by piece count) ---
-  const labourCost = new Decimal(design.pieceCount)
+  // --- Labour (assembly time by piece count + one-off machine setup) ---
+  const labourMinutes = new Decimal(design.pieceCount)
     .mul(rates.assemblyMinPerPiece)
-    .div(60)
-    .mul(rates.laborRate);
+    .add(design.setupMinutes ?? 0);
+  const labourCost = labourMinutes.div(60).mul(rates.laborRate);
 
   // --- Consumables (glue, mesh, abrasive, etc.: unit cost × quantity per tile) ---
   const consumables = input.consumables ?? [];

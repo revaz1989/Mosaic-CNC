@@ -40,6 +40,7 @@ export default async function SlabsPage({
     materialId: typeof sp.materialId === "string" ? sp.materialId : undefined,
     supplierId: typeof sp.supplierId === "string" ? sp.supplierId : undefined,
     groupId: typeof sp.groupId === "string" ? sp.groupId : undefined,
+    kind: typeof sp.kind === "string" ? sp.kind : undefined,
     batch: typeof sp.batch === "string" ? sp.batch : undefined,
     page: typeof sp.page === "string" ? sp.page : undefined,
   });
@@ -67,6 +68,7 @@ export default async function SlabsPage({
     if (filter.materialId) p.set("materialId", filter.materialId);
     if (filter.supplierId) p.set("supplierId", filter.supplierId);
     if (filter.groupId) p.set("groupId", filter.groupId);
+    if (filter.kind && filter.kind !== "all") p.set("kind", filter.kind);
     p.set("page", String(targetPage));
     return `/inventory/slabs?${p.toString()}`;
   }
@@ -114,6 +116,7 @@ export default async function SlabsPage({
           status: filter.status,
           materialId: filter.materialId,
           supplierId: filter.supplierId,
+          kind: filter.kind,
         }}
         canExport={canExport}
       />
@@ -170,6 +173,18 @@ export default async function SlabsPage({
                         >
                           {s.slabCode}
                         </Link>
+                        {s.parentSlabId ? (
+                          <span
+                            className="ml-2 rounded bg-[var(--color-accent)] px-1.5 py-0.5 align-middle font-sans text-[10px] font-medium uppercase tracking-wide text-[var(--color-muted-foreground)]"
+                            title={
+                              s.parentSlab
+                                ? t("inventory.remnantOf", { code: s.parentSlab.slabCode })
+                                : undefined
+                            }
+                          >
+                            {t("inventory.remnant")}
+                          </span>
+                        ) : null}
                       </TableCell>
                       <TableCell>
                         {s.material.name}

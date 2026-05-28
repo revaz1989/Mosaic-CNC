@@ -26,6 +26,7 @@ import {
   Truck,
   Users,
   Wallet,
+  Wrench,
   type LucideIcon,
 } from "lucide-react";
 import { Link, usePathname } from "@/i18n/navigation";
@@ -57,6 +58,7 @@ const ICONS: Record<string, LucideIcon> = {
   Coins,
   Building2,
   PieChart,
+  Wrench,
 };
 
 export function AppSidebar({ sections }: { sections: NavSection[] }) {

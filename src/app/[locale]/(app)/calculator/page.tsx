@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { setRequestLocale, getTranslations } from "next-intl/server";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
-import { getCostingRates } from "@/server/services/settings.service";
+import { getCostingRates, getMachineProfile } from "@/server/services/settings.service";
 import {
   materialOptionsWithCost,
   consumableOptions,
@@ -29,7 +29,7 @@ export default async function CalculatorPage({
     redirect(`/${locale}/dashboard`);
   }
 
-  const [t, rates, materials, patterns, customers, consumables] =
+  const [t, rates, materials, patterns, customers, consumables, machineProfile] =
     await Promise.all([
       getTranslations(),
       getCostingRates(),
@@ -37,6 +37,7 @@ export default async function CalculatorPage({
       patternOptions(),
       customerOptions(),
       consumableOptions(),
+      getMachineProfile(),
     ]);
 
   return (
@@ -52,6 +53,7 @@ export default async function CalculatorPage({
         initialPatternId={initialPatternId}
         consumableOptions={consumables}
         canEditRates={hasPermission(user.role, "SETTINGS_MANAGE")}
+        machineProfile={machineProfile}
       />
     </div>
   );

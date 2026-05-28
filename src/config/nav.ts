@@ -87,6 +87,12 @@ export const NAV_SECTIONS: NavSection[] = [
         permission: "SETTINGS_MANAGE",
       },
       {
+        href: "/settings/machine",
+        labelKey: "nav.machineProfile",
+        icon: "Wrench",
+        permission: "SETTINGS_MANAGE",
+      },
+      {
         href: "/settings/finance",
         labelKey: "nav.taxRates",
         icon: "Landmark",

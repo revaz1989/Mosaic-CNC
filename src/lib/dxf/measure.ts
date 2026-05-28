@@ -13,6 +13,9 @@ export interface DxfMeasurement {
   areaM2: string;
   cutLengthMm: string;
   pieceCount: number;
+  /** Overall bounding-box size in mm (for machine bed-fit feasibility). */
+  widthMm: string;
+  heightMm: string;
   svg: string;
   /**
    * Closed area grouped by DXF layer, sorted by area desc — lets the calculator
@@ -53,7 +56,7 @@ export function measureDxf(text: string): DxfMeasurement {
   const parsed = parseString(text);
   const scale = unitScale(parsed);
   const entities = denormalise(parsed);
-  const { polylines } = toPolylines(parsed);
+  const { polylines, bbox } = toPolylines(parsed);
 
   let cutLenMm = new Decimal(0);
   let areaMm2 = new Decimal(0); // total closed area
@@ -94,6 +97,12 @@ export function measureDxf(text: string): DxfMeasurement {
   cutLenMm = cutLenMm.mul(scale);
   areaMm2 = areaMm2.mul(scale * scale);
 
+  // Bounding-box size in mm (from the dxf lib's bbox), for bed-fit feasibility.
+  const rawW = bbox.max.x - bbox.min.x;
+  const rawH = bbox.max.y - bbox.min.y;
+  const widthMm = new Decimal(Number.isFinite(rawW) ? rawW : 0).mul(scale);
+  const heightMm = new Decimal(Number.isFinite(rawH) ? rawH : 0).mul(scale);
+
   const layers: DxfLayerArea[] = [...layerAreaMm2.entries()]
     .map(([name, aMm2]) => ({ name, aScaled: aMm2.mul(scale * scale) }))
     .sort((a, b) => b.aScaled.comparedTo(a.aScaled))
@@ -109,6 +118,8 @@ export function measureDxf(text: string): DxfMeasurement {
     areaM2: areaMm2.div(1_000_000).toDecimalPlaces(4).toString(),
     cutLengthMm: cutLenMm.toDecimalPlaces(2).toString(),
     pieceCount: count,
+    widthMm: widthMm.toDecimalPlaces(2).toString(),
+    heightMm: heightMm.toDecimalPlaces(2).toString(),
     svg: toSVG(parsed),
     layers,
   };

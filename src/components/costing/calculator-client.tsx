@@ -5,6 +5,12 @@ import { useTranslations } from "next-intl";
 import { Plus, Trash2, UploadCloud } from "lucide-react";
 import { computeCosting } from "@/lib/costing/costing-engine";
 import type { CostingRates } from "@/lib/costing/costing-input.schema";
+import {
+  resolveCutRate,
+  checkFeasibility,
+  MACHINE_MATERIAL_TYPES,
+  type MachineProfile,
+} from "@/lib/costing/machine";
 import { parseDxfAction, saveQuoteAction, savePatternAction, type QuoteFormState, type PatternFormState } from "@/server/actions/costing";
 import { DesignCanvas, type DesignMeasure } from "@/components/costing/design-canvas";
 import { Button } from "@/components/ui/button";
@@ -45,6 +51,15 @@ interface SavedPatternConsumable {
   unitCost?: number | string | null;
   quantity?: number | string | null;
 }
+interface SavedPatternMachine {
+  materialType?: string | null;
+  thicknessMm?: number | string | null;
+  widthMm?: number | string | null;
+  heightMm?: number | string | null;
+  smallestHoleMm?: number | string | null;
+  smallestPartMm?: number | string | null;
+  setupMinutes?: number | string | null;
+}
 interface SavedPatternGeometry {
   svg?: string;
   calculator?: {
@@ -54,6 +69,7 @@ interface SavedPatternGeometry {
     };
     materials?: SavedPatternMaterial[];
     consumables?: SavedPatternConsumable[];
+    machine?: SavedPatternMachine;
   };
 }
 interface MaterialRow {
@@ -202,6 +218,30 @@ function patternSeed(
   };
 }
 
+function numOrEmpty(value: unknown): string {
+  const n = finiteNumber(value);
+  return n == null ? "" : String(n);
+}
+
+// Seed the machine/material fields from a saved pattern (geometry.calculator.machine).
+function machineSeed(
+  options: PatternOption[],
+  id: string | undefined,
+  profile: MachineProfile,
+) {
+  const m = patternGeometry(patternById(options, id))?.calculator?.machine;
+  const savedSetup = finiteNumber(m?.setupMinutes);
+  return {
+    materialType: textInput(m?.materialType),
+    thicknessMm: numOrEmpty(m?.thicknessMm),
+    widthMm: numOrEmpty(m?.widthMm),
+    heightMm: numOrEmpty(m?.heightMm),
+    smallestHoleMm: numOrEmpty(m?.smallestHoleMm),
+    smallestPartMm: numOrEmpty(m?.smallestPartMm),
+    setupMinutes: savedSetup != null ? String(savedSetup) : String(profile.setupMinutes),
+  };
+}
+
 export function CalculatorClient({
   locale,
   rates,
@@ -212,6 +252,7 @@ export function CalculatorClient({
   initialPatternId,
   consumableOptions,
   canEditRates,
+  machineProfile,
 }: {
   locale: string;
   rates: CostingRates;
@@ -222,6 +263,7 @@ export function CalculatorClient({
   initialPatternId?: string;
   consumableOptions: ConsumableOption[];
   canEditRates?: boolean;
+  machineProfile: MachineProfile;
 }) {
   const t = useTranslations();
 
@@ -254,6 +296,29 @@ export function CalculatorClient({
   );
   const [dxfStatus, setDxfStatus] = useState("");
 
+  // Machine & material (drives feed rate from the cut table + feasibility).
+  const [materialType, setMaterialType] = useState(
+    () => machineSeed(patternOptions, initialPatternId, machineProfile).materialType,
+  );
+  const [thicknessMm, setThicknessMm] = useState(
+    () => machineSeed(patternOptions, initialPatternId, machineProfile).thicknessMm,
+  );
+  const [widthMm, setWidthMm] = useState(
+    () => machineSeed(patternOptions, initialPatternId, machineProfile).widthMm,
+  );
+  const [heightMm, setHeightMm] = useState(
+    () => machineSeed(patternOptions, initialPatternId, machineProfile).heightMm,
+  );
+  const [smallestHoleMm, setSmallestHoleMm] = useState(
+    () => machineSeed(patternOptions, initialPatternId, machineProfile).smallestHoleMm,
+  );
+  const [smallestPartMm, setSmallestPartMm] = useState(
+    () => machineSeed(patternOptions, initialPatternId, machineProfile).smallestPartMm,
+  );
+  const [setupMinutes, setSetupMinutes] = useState(
+    () => machineSeed(patternOptions, initialPatternId, machineProfile).setupMinutes,
+  );
+
   const [quoteState, saveQuote, savingQuote] = useActionState<QuoteFormState, FormData>(saveQuoteAction, {});
   const [patternState, savePattern, savingPattern] = useActionState<PatternFormState, FormData>(savePatternAction, {});
 
@@ -264,6 +329,32 @@ export function CalculatorClient({
     setDxfSvg(null);
   }, []);
 
+  // Cut-table lookup + feasibility from the machine profile.
+  const hasMachineCtx = materialType !== "" && (Number(thicknessMm) || 0) > 0;
+  const resolved = useMemo(
+    () => resolveCutRate(machineProfile, materialType || null, Number(thicknessMm) || null),
+    [machineProfile, materialType, thicknessMm],
+  );
+  const feasibility = useMemo(
+    () =>
+      checkFeasibility(machineProfile, {
+        widthMm: Number(widthMm) || null,
+        heightMm: Number(heightMm) || null,
+        thicknessMm: Number(thicknessMm) || null,
+        materialType: materialType || null,
+        smallestHoleMm: Number(smallestHoleMm) || null,
+        smallestPartMm: Number(smallestPartMm) || null,
+      }),
+    [machineProfile, widthMm, heightMm, thicknessMm, materialType, smallestHoleMm, smallestPartMm],
+  );
+  // Effective cut speed: manual override > cut-table feed > engine default.
+  const effectiveCutSpeed = cutSpeed
+    ? Number(cutSpeed)
+    : hasMachineCtx
+      ? resolved.feedRateMmMin
+      : undefined;
+  const setupMin = Number(setupMinutes) || 0;
+
   const result = useMemo(() => {
     return computeCosting({
       design: {
@@ -271,7 +362,9 @@ export function CalculatorClient({
         cutLengthMm: Number(cutLen) || 0,
         pieceCount: Number(pieces) || 0,
         yieldPercent: Number(yieldPct) || 100,
-        cutSpeed: cutSpeed ? Number(cutSpeed) : undefined,
+        ...(effectiveCutSpeed && effectiveCutSpeed > 0 ? { cutSpeed: effectiveCutSpeed } : {}),
+        ...(hasMachineCtx ? { pierceSeconds: resolved.pierceSeconds } : {}),
+        ...(setupMin > 0 ? { setupMinutes: setupMin } : {}),
       },
       materials: materials.map((m) => ({
         materialId: m.materialId || null,
@@ -289,7 +382,7 @@ export function CalculatorClient({
       })),
       rates,
     });
-  }, [area, cutLen, pieces, yieldPct, cutSpeed, materials, consumableRows, rates]);
+  }, [area, cutLen, pieces, yieldPct, effectiveCutSpeed, hasMachineCtx, resolved, setupMin, materials, consumableRows, rates]);
 
   const payload = useMemo(
     () =>
@@ -299,7 +392,9 @@ export function CalculatorClient({
           cutLengthMm: Number(cutLen) || 0,
           pieceCount: Number(pieces) || 0,
           yieldPercent: Number(yieldPct) || 100,
-          ...(cutSpeed ? { cutSpeed: Number(cutSpeed) } : {}),
+          ...(effectiveCutSpeed && effectiveCutSpeed > 0 ? { cutSpeed: effectiveCutSpeed } : {}),
+          ...(hasMachineCtx ? { pierceSeconds: resolved.pierceSeconds } : {}),
+          ...(setupMin > 0 ? { setupMinutes: setupMin } : {}),
         },
         materials: materials.map((m) => ({
           materialId: m.materialId || null,
@@ -316,7 +411,7 @@ export function CalculatorClient({
           quantity: Number(c.quantity) || 0,
         })),
       }),
-    [area, cutLen, pieces, yieldPct, cutSpeed, materials, consumableRows],
+    [area, cutLen, pieces, yieldPct, effectiveCutSpeed, hasMachineCtx, resolved, setupMin, materials, consumableRows],
   );
 
   const patternPayload = useMemo(
@@ -348,10 +443,35 @@ export function CalculatorClient({
               unitCost: Number(c.unitCost) || 0,
               quantity: Number(c.quantity) || 0,
             })),
+            machine: {
+              materialType: materialType || null,
+              thicknessMm: Number(thicknessMm) || 0,
+              widthMm: Number(widthMm) || 0,
+              heightMm: Number(heightMm) || 0,
+              smallestHoleMm: Number(smallestHoleMm) || 0,
+              smallestPartMm: Number(smallestPartMm) || 0,
+              setupMinutes: setupMin,
+            },
           },
         },
       }),
-    [area, cutLen, pieces, yieldPct, cutSpeed, materials, consumableRows, dxfSvg],
+    [
+      area,
+      cutLen,
+      pieces,
+      yieldPct,
+      cutSpeed,
+      materials,
+      consumableRows,
+      dxfSvg,
+      materialType,
+      thicknessMm,
+      widthMm,
+      heightMm,
+      smallestHoleMm,
+      smallestPartMm,
+      setupMin,
+    ],
   );
 
   function updateRow(key: string, patch: Partial<MaterialRow>) {
@@ -387,6 +507,14 @@ export function CalculatorClient({
     setMaterials(materialRowsFromPattern(p, materialOptions));
     setConsumableRows(consumableRowsFromPattern(p, consumableOptions));
     setDxfSvg(seed.dxfSvg);
+    const ms = machineSeed(patternOptions, id, machineProfile);
+    setMaterialType(ms.materialType);
+    setThicknessMm(ms.thicknessMm);
+    setWidthMm(ms.widthMm);
+    setHeightMm(ms.heightMm);
+    setSmallestHoleMm(ms.smallestHoleMm);
+    setSmallestPartMm(ms.smallestPartMm);
+    setSetupMinutes(ms.setupMinutes);
   }
 
   async function handleDxf(file: File | undefined) {
@@ -401,6 +529,8 @@ export function CalculatorClient({
     setArea(res.areaM2);
     setCutLen(res.cutLengthMm);
     setPieces(String(res.pieceCount));
+    setWidthMm(res.widthMm);
+    setHeightMm(res.heightMm);
     setDxfSvg(res.svg);
     if (res.layers.length >= 2) {
       // Multiple material layers — pre-fill one material row per layer, with the
@@ -569,6 +699,108 @@ export function CalculatorClient({
           <Button type="button" variant="outline" size="sm" onClick={() => setMaterials((r) => [...r, newRow()])}>
             <Plus className="size-4" /> {t("costing.addMaterialRow")}
           </Button>
+        </CardContent>
+      </Card>
+
+      {/* Machine & material */}
+      <Card className="lg:col-span-2">
+        <CardHeader>
+          <CardTitle>{t("costing.machineSection")}</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <p className="text-xs text-[var(--color-muted-foreground)]">
+            {t("costing.machineHint")}
+          </p>
+
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="materialType">{t("inventory.materialType")}</Label>
+              <select
+                id="materialType"
+                className={selectClass}
+                value={materialType}
+                onChange={(e) => setMaterialType(e.target.value)}
+              >
+                <option value="">—</option>
+                {MACHINE_MATERIAL_TYPES.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="thicknessMm">{t("inventory.thickness")}</Label>
+              <Input id="thicknessMm" type="number" step="1" min="0" value={thicknessMm} onChange={(e) => setThicknessMm(e.target.value)} />
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="widthMm">{t("inventory.width")}</Label>
+              <Input id="widthMm" type="number" step="1" min="0" value={widthMm} onChange={(e) => setWidthMm(e.target.value)} />
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="heightMm">{t("inventory.height")}</Label>
+              <Input id="heightMm" type="number" step="1" min="0" value={heightMm} onChange={(e) => setHeightMm(e.target.value)} />
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="smallestHoleMm">
+                {t("costing.smallestHole")}{" "}
+                <span className="text-[var(--color-muted-foreground)]">({t("common.optional")})</span>
+              </Label>
+              <Input id="smallestHoleMm" type="number" step="0.1" min="0" value={smallestHoleMm} onChange={(e) => setSmallestHoleMm(e.target.value)} />
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="smallestPartMm">
+                {t("costing.smallestPart")}{" "}
+                <span className="text-[var(--color-muted-foreground)]">({t("common.optional")})</span>
+              </Label>
+              <Input id="smallestPartMm" type="number" step="1" min="0" value={smallestPartMm} onChange={(e) => setSmallestPartMm(e.target.value)} />
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="setupMinutes">{t("costing.setupMinutes")}</Label>
+              <Input id="setupMinutes" type="number" step="1" min="0" value={setupMinutes} onChange={(e) => setSetupMinutes(e.target.value)} />
+            </div>
+          </div>
+
+          {hasMachineCtx ? (
+            <p className="text-sm">
+              {t("costing.resolvedFeed")}:{" "}
+              <b className="text-[var(--color-foreground)]">{Math.round(resolved.feedRateMmMin)} mm/min</b>{" "}
+              <span className="text-xs text-[var(--color-muted-foreground)]">
+                ·{" "}
+                {resolved.source === "table"
+                  ? t("costing.feedSourceTable")
+                  : resolved.source === "interpolated"
+                    ? t("costing.feedSourceInterpolated")
+                    : t("costing.feedSourceFallback")}
+              </span>
+            </p>
+          ) : null}
+
+          <div className="rounded-md border border-[var(--color-border)] p-3">
+            <p className="text-xs font-medium uppercase tracking-wide text-[var(--color-muted-foreground)]">
+              {t("feas.title")}
+            </p>
+            {feasibility.issues.length > 0 ? (
+              <ul className="mt-2 list-inside list-disc text-sm">
+                {feasibility.issues.map((iss, idx) => (
+                  <li
+                    key={`${iss.code}-${idx}`}
+                    className={
+                      iss.level === "error"
+                        ? "text-[var(--color-destructive)]"
+                        : "text-[var(--color-warning)]"
+                    }
+                  >
+                    {t(iss.code, iss.params)}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 text-sm text-[var(--color-muted-foreground)]">
+                {t("feas.feasible")}
+              </p>
+            )}
+          </div>
         </CardContent>
       </Card>
 
