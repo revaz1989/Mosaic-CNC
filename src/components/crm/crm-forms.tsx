@@ -119,9 +119,11 @@ export function AcceptQuoteButton({ id, locale }: { id: string; locale: string }
 export function OrderStatusControls({
   id,
   locale,
+  current,
 }: {
   id: string;
   locale: string;
+  current?: string;
 }) {
   const t = useTranslations();
   const [state, formAction, pending] = useActionState<CrmFormState, FormData>(
@@ -131,6 +133,12 @@ export function OrderStatusControls({
   useEffect(() => {
     if (state.success) toast.success(t("settings.saved"));
   }, [state, t]);
+  // Only the current status is highlighted; "Cancelled" is red only when the
+  // order is actually cancelled (so it doesn't look perpetually selected).
+  function variantFor(s: string) {
+    if (s !== current) return "outline" as const;
+    return s === "CANCELLED" ? ("destructive" as const) : ("default" as const);
+  }
   return (
     <form action={formAction} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="locale" value={locale} />
@@ -142,8 +150,9 @@ export function OrderStatusControls({
           name="status"
           value={s}
           size="sm"
-          variant={s === "CANCELLED" ? "destructive" : "outline"}
-          disabled={pending}
+          variant={variantFor(s)}
+          disabled={pending || s === current}
+          aria-current={s === current ? "true" : undefined}
         >
           {t(`orderStatus.${s}`)}
         </Button>

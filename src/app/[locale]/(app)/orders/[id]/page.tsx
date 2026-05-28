@@ -79,7 +79,7 @@ export default async function OrderDetailPage({
             <CardTitle>{t("crm.orderStatus")}</CardTitle>
           </CardHeader>
           <CardContent>
-            <OrderStatusControls id={order.id} locale={locale} />
+            <OrderStatusControls id={order.id} locale={locale} current={order.status} />
           </CardContent>
         </Card>
       ) : null}
