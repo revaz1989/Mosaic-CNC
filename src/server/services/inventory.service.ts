@@ -37,7 +37,11 @@ function translateDeleteError(error: unknown): never {
 // Create (receive) a slab
 // ---------------------------------------------------------------------------
 
-export async function createSlab(input: CreateSlabInput, actorId: string) {
+export async function createSlab(
+  input: CreateSlabInput,
+  actorId: string,
+  image?: { data: Uint8Array<ArrayBuffer>; mimeType: string },
+) {
   const originalArea = areaM2(input.widthMm, input.heightMm);
   const cost = money(input.costAmount);
   const perM2 = costPerM2(cost, originalArea);
@@ -81,6 +85,12 @@ export async function createSlab(input: CreateSlabInput, actorId: string) {
         reason: "Slab received",
       },
     });
+
+    if (image) {
+      await tx.slabImage.create({
+        data: { slabId: slab.id, data: image.data, mimeType: image.mimeType },
+      });
+    }
 
     return slab;
   });
@@ -349,6 +359,7 @@ const slabListInclude = {
   material: { select: { name: true, color: true, finish: true } },
   supplier: { select: { name: true } },
   group: { select: { groupCode: true } },
+  image: { select: { id: true } },
 } satisfies Prisma.SlabInclude;
 
 export async function listSlabs(filter: SlabFilterInput) {
@@ -377,6 +388,13 @@ export async function getSlab(id: string) {
       offcuts: { select: { id: true, slabCode: true, status: true } },
       movements: { orderBy: { createdAt: "desc" }, take: 100 },
     },
+  });
+}
+
+export async function getSlabImage(slabId: string) {
+  return prisma.slabImage.findUnique({
+    where: { slabId },
+    select: { data: true, mimeType: true },
   });
 }
 

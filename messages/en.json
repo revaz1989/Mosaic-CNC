@@ -163,6 +163,8 @@
     "printLabel": "Print label",
     "printLabels": "Print labels",
     "scanToFind": "Scan to find",
+    "photo": "Photo",
+    "photoHint": "JPG, PNG or WebP · max 5 MB",
     "selectType": "Select type…",
     "customType": "Custom type",
     "scanPrompt": "Scan or type a slab barcode",
@@ -237,6 +239,8 @@
   },
   "errors": {
     "invalidDxf": "Could not read the DXF file.",
+    "imageType": "Unsupported image type. Use JPG, PNG or WebP.",
+    "imageTooLarge": "Image is too large (max 5 MB).",
     "validationError": "Please check the highlighted fields.",
     "unauthorized": "You must sign in to continue.",
     "forbidden": "You do not have permission to do that.",

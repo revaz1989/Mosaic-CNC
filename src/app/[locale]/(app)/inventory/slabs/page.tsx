@@ -129,6 +129,7 @@ export default async function SlabsPage({
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead className="w-16">{t("inventory.photo")}</TableHead>
                     <TableHead>{t("inventory.slabCode")}</TableHead>
                     <TableHead>{t("inventory.material")}</TableHead>
                     <TableHead>{t("common.status")}</TableHead>
@@ -146,6 +147,22 @@ export default async function SlabsPage({
                 <TableBody>
                   {rows.map((s) => (
                     <TableRow key={s.id}>
+                      <TableCell>
+                        {s.image ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={`/api/v1/slabs/${s.id}/image`}
+                            alt=""
+                            className="size-12 rounded border border-[var(--color-border)] object-cover"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div
+                            className="size-12 rounded bg-[var(--color-muted)]"
+                            aria-hidden
+                          />
+                        )}
+                      </TableCell>
                       <TableCell className="font-mono">
                         <Link
                           href={`/inventory/slabs/${s.id}`}

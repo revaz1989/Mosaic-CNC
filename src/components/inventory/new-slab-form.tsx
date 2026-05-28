@@ -182,6 +182,25 @@ export function NewSlabForm({
         <Input id="notes" name="notes" defaultValue={v.notes ?? ""} />
       </div>
 
+      <div className="flex flex-col gap-2 md:col-span-2">
+        <Label htmlFor="image">
+          {t("inventory.photo")}{" "}
+          <span className="text-[var(--color-muted-foreground)]">
+            ({t("common.optional")})
+          </span>
+        </Label>
+        <input
+          id="image"
+          name="image"
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          className="text-sm"
+        />
+        <span className="text-xs text-[var(--color-muted-foreground)]">
+          {t("inventory.photoHint")}
+        </span>
+      </div>
+
       {state.error ? (
         <p className="text-sm text-[var(--color-destructive)] md:col-span-2" role="alert">
           {t(state.error)}

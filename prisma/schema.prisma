@@ -256,6 +256,7 @@ model Slab {
   movements    StockMovement[]
   consumptions JobConsumption[]
   expenses     ExpenseEntry[]
+  image        SlabImage?
 
   @@index([materialId])
   @@index([supplierId])
@@ -263,6 +264,17 @@ model Slab {
   @@index([status])
   @@index([barcodeValue])
   @@index([parentSlabId])
+}
+
+// Optional photo for a slab, uploaded at creation. Kept in its own table so
+// the (binary) image bytes never load with normal slab list/detail queries.
+model SlabImage {
+  id        String   @id @default(cuid())
+  slabId    String   @unique
+  data      Bytes
+  mimeType  String
+  createdAt DateTime @default(now())
+  slab      Slab     @relation(fields: [slabId], references: [id], onDelete: Cascade)
 }
 
 model StockMovement {

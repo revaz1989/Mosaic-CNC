@@ -17,6 +17,8 @@ import {
   updateSlabSchema,
   consumeSlabSchema,
   splitOffcutSchema,
+  SLAB_IMAGE_TYPES,
+  SLAB_IMAGE_MAX_BYTES,
 } from "@/lib/validation/slab";
 import { routing, type AppLocale } from "@/i18n/routing";
 
@@ -97,7 +99,19 @@ export async function createSlabAction(
     });
     if (!parsed.success) return { error: "errors.validationError", values };
 
-    const slab = await createSlab(parsed.data, user.id);
+    let image: { data: Uint8Array<ArrayBuffer>; mimeType: string } | undefined;
+    const file = formData.get("image");
+    if (file instanceof File && file.size > 0) {
+      if (!(SLAB_IMAGE_TYPES as readonly string[]).includes(file.type)) {
+        return { error: "errors.imageType", values };
+      }
+      if (file.size > SLAB_IMAGE_MAX_BYTES) {
+        return { error: "errors.imageTooLarge", values };
+      }
+      image = { data: new Uint8Array(await file.arrayBuffer()), mimeType: file.type };
+    }
+
+    const slab = await createSlab(parsed.data, user.id, image);
     slabId = slab.id;
   } catch (error) {
     return {
