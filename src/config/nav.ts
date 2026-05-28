@@ -23,6 +23,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     items: [
       { href: "/dashboard", labelKey: "nav.dashboard", icon: "LayoutDashboard" },
+      { href: "/messages", labelKey: "nav.messages", icon: "MessageSquare" },
     ],
   },
   {

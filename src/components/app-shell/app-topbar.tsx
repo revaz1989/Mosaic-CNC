@@ -2,6 +2,7 @@ import { getTranslations } from "next-intl/server";
 import type { User } from "@/generated/prisma";
 import { LanguageSwitcher } from "@/components/shared/language-switcher";
 import { LogoutButton } from "@/components/app-shell/logout-button";
+import { MessagesBell } from "@/components/messages/messages-bell";
 import { Badge } from "@/components/ui/badge";
 
 export async function AppTopbar({
@@ -25,6 +26,7 @@ export async function AppTopbar({
           </span>
         </div>
         <Badge variant="secondary">{t(`roles.${user.role}`)}</Badge>
+        <MessagesBell />
         <LanguageSwitcher />
         <LogoutButton locale={locale} />
       </div>

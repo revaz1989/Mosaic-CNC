@@ -15,6 +15,7 @@ import {
   Landmark,
   LayoutDashboard,
   Layers,
+  MessageSquare,
   PieChart,
   Receipt,
   ScanLine,
@@ -59,6 +60,7 @@ const ICONS: Record<string, LucideIcon> = {
   Building2,
   PieChart,
   Wrench,
+  MessageSquare,
 };
 
 export function AppSidebar({ sections }: { sections: NavSection[] }) {

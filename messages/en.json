@@ -39,6 +39,7 @@
   },
   "nav": {
     "dashboard": "Dashboard",
+    "messages": "Messages",
     "inventory": "Inventory",
     "slabs": "Slabs",
     "groups": "Groups",
@@ -92,6 +93,20 @@
     "passwordsDoNotMatch": "Passwords do not match.",
     "passwordTooShort": "Password must be at least 10 characters.",
     "loggedInAs": "Signed in as"
+  },
+  "messages": {
+    "title": "Messages",
+    "newMessage": "New message",
+    "selectUser": "Choose someone…",
+    "startChat": "Start chat",
+    "noUsers": "There are no other users to message yet.",
+    "noConversations": "No conversations yet. Start one above.",
+    "noMessages": "No messages yet — say hello.",
+    "placeholder": "Write a message…",
+    "send": "Send",
+    "emoji": "Emoji",
+    "you": "You",
+    "unknownUser": "Unknown user"
   },
   "dashboard": {
     "title": "Dashboard",
