@@ -15,20 +15,22 @@ export async function AppTopbar({
   const t = await getTranslations();
 
   return (
-    <header className="no-print flex h-14 items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-card)] px-4">
-      <div className="font-brand text-xl font-bold">{t("app.name")}</div>
+    <header className="no-print h-14 border-b border-[var(--color-border)] bg-[var(--color-card)]">
+      <div className="mx-auto flex h-full max-w-[1600px] items-center justify-between gap-3 px-4 md:px-6">
+        <div className="font-brand text-xl font-bold">{t("app.name")}</div>
 
-      <div className="flex items-center gap-3">
-        <div className="hidden flex-col items-end leading-tight sm:flex">
-          <span className="text-sm font-medium">{user.name}</span>
-          <span className="text-xs text-[var(--color-muted-foreground)]">
-            {user.email}
-          </span>
+        <div className="flex items-center gap-3">
+          <div className="hidden flex-col items-end leading-tight sm:flex">
+            <span className="text-sm font-medium">{user.name}</span>
+            <span className="text-xs text-[var(--color-muted-foreground)]">
+              {user.email}
+            </span>
+          </div>
+          <Badge variant="secondary">{t(`roles.${user.role}`)}</Badge>
+          <MessagesBell />
+          <LanguageSwitcher />
+          <LogoutButton locale={locale} />
         </div>
-        <Badge variant="secondary">{t(`roles.${user.role}`)}</Badge>
-        <MessagesBell />
-        <LanguageSwitcher />
-        <LogoutButton locale={locale} />
       </div>
     </header>
   );

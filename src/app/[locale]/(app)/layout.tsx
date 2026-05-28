@@ -38,7 +38,9 @@ export default async function AppLayout({
       </aside>
       <div className="flex min-h-screen flex-col">
         <AppTopbar user={user} locale={locale} />
-        <main className="flex-1 p-4 md:p-6">{children}</main>
+        <main className="flex-1 p-4 md:p-6">
+          <div className="mx-auto w-full max-w-[1600px]">{children}</div>
+        </main>
       </div>
     </div>
   );
