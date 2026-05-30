@@ -3,7 +3,8 @@ import { Decimal, money } from "@/lib/decimal";
 import { computeVatReturn as computeVatPosition, vatOnNet } from "@/lib/tax/vat";
 import { computeDividend } from "@/lib/tax/dividend";
 import { computeProfitTax } from "@/lib/tax/cit";
-import { computePropertyTax } from "@/lib/tax/property";
+import { computePropertyTax, realEstateMultiplier } from "@/lib/tax/property";
+import { rollToBusinessDay } from "@/lib/tax/due-date";
 import { nextDividendNumber } from "@/lib/codes";
 import { getTaxSettings } from "@/server/services/settings.service";
 import { getProfitAndLoss } from "@/server/services/finance.service";
@@ -19,7 +20,8 @@ function vatMonthRange(period: string) {
   return {
     start: new Date(Date.UTC(y, m - 1, 1, 0, 0, 0, 0)),
     end: new Date(Date.UTC(y, m, 0, 23, 59, 59, 999)),
-    due: new Date(Date.UTC(y, m, 15)), // month index m === next month (Art. 168)
+    // month index m === next month (Art. 168); rolled off weekends (Art. 4 §6).
+    due: rollToBusinessDay(new Date(Date.UTC(y, m, 15))),
   };
 }
 
@@ -128,9 +130,14 @@ function monthDateRange(period: string) {
     lte: new Date(Date.UTC(y, m, 0, 23, 59, 59, 999)),
   };
 }
-/** CIT on a distribution is declared by the 15th of the next month (Art. 153/98). */
+/**
+ * CIT on a distribution is declared by the 15th of the next month (Art. 153/98),
+ * rolled off weekends to the next working day (Art. 4 §6).
+ */
 function citDueDate(date: Date): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 15));
+  return rollToBusinessDay(
+    new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 15)),
+  );
 }
 
 /**
@@ -251,21 +258,27 @@ export async function getAnnualSummary(year: number): Promise<AnnualSummary> {
   const yearStr = String(year);
   const settings = await getTaxSettings();
 
-  const [pl, dividends, vatAgg, payrollAgg, assets] = await Promise.all([
+  const [pl, dividends, vatReturns, payrollAgg, assets] = await Promise.all([
     getProfitAndLoss({ from, to }),
     prisma.dividendDistribution.aggregate({
       where: { status: "CONFIRMED", date: { gte: from, lte: to } },
       _sum: { netDividend: true, citAmount: true, withholdingAmount: true },
     }),
-    prisma.taxReturn.aggregate({
+    // VAT: pull each return's computed position so we can net the *signed*
+    // monthly vatDue. amountDue floors refundable months to 0, so summing it
+    // would overstate annual VAT by discarding input-VAT credit months.
+    prisma.taxReturn.findMany({
       where: { type: "VAT", period: { startsWith: yearStr } },
-      _sum: { amountDue: true },
+      select: { amountDue: true, computed: true },
     }),
     prisma.taxReturn.aggregate({
       where: { type: "PAYROLL", period: { startsWith: yearStr } },
       _sum: { amountDue: true },
     }),
-    prisma.fixedAsset.findMany({ where: { isActive: true }, select: { bookValue: true } }),
+    prisma.fixedAsset.findMany({
+      where: { isActive: true },
+      select: { bookValue: true, isRealEstate: true, acquiredAt: true },
+    }),
   ]);
 
   const revenueNet = new Decimal(pl.revenueNet);
@@ -281,12 +294,24 @@ export async function getAnnualSummary(year: number): Promise<AnnualSummary> {
   const dividendsNet = new Decimal(dividends._sum.netDividend?.toString() ?? "0");
   const dividendCit = new Decimal(dividends._sum.citAmount?.toString() ?? "0");
   const dividendWht = new Decimal(dividends._sum.withholdingAmount?.toString() ?? "0");
-  const vatPaid = new Decimal(vatAgg._sum.amountDue?.toString() ?? "0");
+  const vatPaid = vatReturns.reduce((sum, r) => {
+    const c = r.computed as { vatDue?: string | number } | null;
+    const signed =
+      c && c.vatDue !== undefined && c.vatDue !== null
+        ? new Decimal(c.vatDue)
+        : new Decimal(r.amountDue);
+    return sum.add(signed);
+  }, new Decimal(0));
   const payrollPaid = new Decimal(payrollAgg._sum.amountDue?.toString() ?? "0");
-  const propertyBase = assets.reduce(
-    (sum, a) => sum.add(a.bookValue.toString()),
-    new Decimal(0),
-  );
+  // Real estate gets the Art. 202 §1 acquisition-era uplift (×3/×2/×1.5);
+  // movable assets are taxed on book value as-is.
+  const propertyBase = assets.reduce((sum, a) => {
+    const bv = new Decimal(a.bookValue.toString());
+    const weighted = a.isRealEstate
+      ? bv.mul(realEstateMultiplier(a.acquiredAt.getUTCFullYear()))
+      : bv;
+    return sum.add(weighted);
+  }, new Decimal(0));
   const propertyTax = new Decimal(
     computePropertyTax({
       averageAnnualBookValue: propertyBase,

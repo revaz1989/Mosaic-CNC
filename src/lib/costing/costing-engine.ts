@@ -82,10 +82,15 @@ export function computeCosting(input: CostingInput): CostingBreakdown {
   const wearCost = consumableMinutes.mul(rates.wearCost);
   const cuttingCost = garnetCost.add(electricityCost).add(waterCost).add(wearCost);
 
-  // --- Labour (assembly time by piece count + one-off machine setup) ---
-  const labourMinutes = new Decimal(design.pieceCount)
-    .mul(rates.assemblyMinPerPiece)
-    .add(design.setupMinutes ?? 0);
+  // --- Labour (assembly time by piece count) ---
+  // NOTE: machine setup (design.setupMinutes) is a once-per-JOB cost (load sheet
+  // + set origin), so it is deliberately NOT added here. This quotedPrice is a
+  // PER-TILE price that callers multiply by tile quantity (e.g. the project
+  // total = price × tileQuantity); folding a per-batch setup into it would bill
+  // setup once per tile. setupMinutes is reserved for a future per-order line.
+  const labourMinutes = new Decimal(design.pieceCount).mul(
+    rates.assemblyMinPerPiece,
+  );
   const labourCost = labourMinutes.div(60).mul(rates.laborRate);
 
   // --- Consumables (glue, mesh, abrasive, etc.: unit cost × quantity per tile) ---

@@ -755,10 +755,6 @@ export function CalculatorClient({
               </Label>
               <Input id="smallestPartMm" type="number" step="1" min="0" value={smallestPartMm} onChange={(e) => setSmallestPartMm(e.target.value)} />
             </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="setupMinutes">{t("costing.setupMinutes")}</Label>
-              <Input id="setupMinutes" type="number" step="1" min="0" value={setupMinutes} onChange={(e) => setSetupMinutes(e.target.value)} />
-            </div>
           </div>
 
           {hasMachineCtx ? (

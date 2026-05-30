@@ -232,8 +232,12 @@ export interface VatThresholdStatus {
 
 /** Rolling 12-month taxable turnover vs the mandatory-registration threshold. */
 export async function getVatThresholdStatus(): Promise<VatThresholdStatus> {
-  const since = new Date();
-  since.setUTCFullYear(since.getUTCFullYear() - 1);
+  // Art. 165 ties registration to taxable turnover over any continuous 12
+  // *calendar* months. Use whole-month boundaries: the first day of the month
+  // 11 months back, so the window spans the trailing 12 calendar months
+  // (current month inclusive) rather than a day-precise 365-day slice.
+  const now = new Date();
+  const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1));
   const [agg, settings] = await Promise.all([
     prisma.revenueEntry.aggregate({
       // taxable turnover excludes VAT-exempt sales; zero-rated exports still count
@@ -246,8 +250,10 @@ export async function getVatThresholdStatus(): Promise<VatThresholdStatus> {
   const threshold = settings.vatThreshold;
   const percent =
     threshold > 0 ? turnover.div(threshold).mul(100) : new Decimal(0);
+  // Registration is mandatory only once turnover *exceeds* the threshold
+  // (Art. 165 — strictly greater than, not equal to).
   const status: VatThresholdStatus["status"] =
-    threshold > 0 && turnover.greaterThanOrEqualTo(threshold)
+    threshold > 0 && turnover.greaterThan(threshold)
       ? "over"
       : percent.greaterThanOrEqualTo(80)
         ? "near"

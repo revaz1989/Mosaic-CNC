@@ -198,6 +198,9 @@ export function NewFixedAssetForm({
       <div className="flex flex-col gap-2">
         <Label htmlFor="fa-book">{t("asset.bookValue")}</Label>
         <Input id="fa-book" name="bookValue" type="number" step="0.01" min="0" required />
+        <p className="text-xs text-[var(--color-muted-foreground)]">
+          {t("asset.bookValueHint")}
+        </p>
       </div>
       <div className="flex items-end">
         <label className="flex items-center gap-2 text-sm">

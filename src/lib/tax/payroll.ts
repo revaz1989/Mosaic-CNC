@@ -8,10 +8,10 @@ import { Decimal, money, type DecimalInput } from "@/lib/decimal";
  *    (the state also contributes 2/1/0% by income band — that is the budget's
  *    money, not the company's, so it is not computed here).
  *
- * NOTE (verify in payroll phase F3 with an accountant): this computes PIT on the
- * full gross. Georgian practice may exclude the 2% employee pension contribution
- * from the PIT base. Kept simple here; the base rule is the single thing to
- * confirm before payroll goes live.
+ * PIT base excludes the employee's funded-pension contribution, which is exempt
+ * from income tax (Tax Code Art. 82 §1 — contributions to a participant's
+ * individual funded-pension account). When the employee has opted out of the
+ * funded scheme, there is no contribution and the base is the full gross.
  */
 export interface PayslipResult {
   grossSalary: string;
@@ -32,13 +32,16 @@ export function computePayslip(input: {
   const gross = new Decimal(input.grossSalary);
   const optIn = input.pensionOptIn ?? true;
 
-  const pit = gross.mul(new Decimal(input.pitRate).div(100));
   const pensionEmp = optIn
     ? gross.mul(new Decimal(input.pensionEmployeeRate).div(100))
     : new Decimal(0);
   const pensionEr = optIn
     ? gross.mul(new Decimal(input.pensionEmployerRate).div(100))
     : new Decimal(0);
+  // The funded-pension contribution is exempt from PIT, so it is removed from
+  // the taxable base before applying the rate.
+  const pitBase = gross.minus(pensionEmp);
+  const pit = pitBase.mul(new Decimal(input.pitRate).div(100));
   const net = gross.minus(pit).minus(pensionEmp);
   const employerCost = gross.add(pensionEr);
 

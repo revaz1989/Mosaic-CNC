@@ -3,7 +3,11 @@ import { vatOnNet, extractVatFromGross, computeVatReturn } from "./vat";
 import { computePayslip } from "./payroll";
 import { computeProfitTax } from "./cit";
 import { computeDividend } from "./dividend";
-import { averageAnnualBookValue, computePropertyTax } from "./property";
+import {
+  averageAnnualBookValue,
+  computePropertyTax,
+  realEstateMultiplier,
+} from "./property";
 import { computeManagementProfit } from "./profit";
 import { taxSettingsSchema } from "./tax-settings.schema";
 
@@ -38,7 +42,9 @@ describe("VAT (Art. 166–168)", () => {
 });
 
 describe("Payroll (Art. 81 + funded pension)", () => {
-  it("computes PIT 20% + pension 2%/2% and net pay", () => {
+  it("computes PIT 20% on the post-pension base + pension 2%/2% and net pay", () => {
+    // Pension 2% (20) is exempt from PIT, so the PIT base is 1000 − 20 = 980 →
+    // PIT 196; net = 1000 − 196 − 20 = 784.
     expect(
       computePayslip({
         grossSalary: 1000,
@@ -48,10 +54,10 @@ describe("Payroll (Art. 81 + funded pension)", () => {
       }),
     ).toEqual({
       grossSalary: "1000",
-      pitAmount: "200",
+      pitAmount: "196",
       pensionEmp: "20",
       pensionEr: "20",
-      netPay: "780",
+      netPay: "784",
       employerCost: "1020",
     });
   });
@@ -71,15 +77,17 @@ describe("Payroll (Art. 81 + funded pension)", () => {
   });
 
   it("rounds fractional salaries to the tetri", () => {
+    // Pension 2% = 30.01; PIT base = 1500.5 − 30.01 = 1470.49 → PIT 294.098 →
+    // 294.1; net = 1500.5 − 294.1 − 30.01 = 1176.39.
     const p = computePayslip({
       grossSalary: 1500.5,
       pitRate: 20,
       pensionEmployeeRate: 2,
       pensionEmployerRate: 2,
     });
-    expect(p.pitAmount).toBe("300.1");
+    expect(p.pitAmount).toBe("294.1");
     expect(p.pensionEmp).toBe("30.01");
-    expect(p.netPay).toBe("1170.39");
+    expect(p.netPay).toBe("1176.39");
   });
 });
 
@@ -156,6 +164,19 @@ describe("Property tax (Art. 201–202)", () => {
     expect(computePropertyTax({ averageAnnualBookValue: 50000, ratePercent: 1 })).toBe("500");
     expect(computePropertyTax({ averageAnnualBookValue: 100000, ratePercent: 0.6 })).toBe("600");
     expect(computePropertyTax({ averageAnnualBookValue: 0, ratePercent: 1 })).toBe("0");
+  });
+
+  it("applies the Art. 202 §1 real-estate acquisition-era uplift", () => {
+    expect(realEstateMultiplier(1999).toString()).toBe("3"); // ა) before 2000
+    expect(realEstateMultiplier(2000).toString()).toBe("2"); // ბ) 2000–2003
+    expect(realEstateMultiplier(2003).toString()).toBe("2");
+    expect(realEstateMultiplier(2004).toString()).toBe("1.5"); // გ) 2004
+    expect(realEstateMultiplier(2005).toString()).toBe("1"); // 2005+ no uplift
+    expect(realEstateMultiplier(null).toString()).toBe("3"); // დ) unknown
+    // e.g. a 2003 real-estate asset, avg book value 200,000 @ 1%:
+    // base = 200000 × 2 = 400000 → tax 4000.
+    const base = realEstateMultiplier(2003).mul(200000);
+    expect(computePropertyTax({ averageAnnualBookValue: base, ratePercent: 1 })).toBe("4000");
   });
 });
 

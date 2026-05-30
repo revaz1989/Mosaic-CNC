@@ -94,7 +94,7 @@ describe("computeCosting", () => {
     expect(out.quotedPrice).toBe("6.25");
   });
 
-  it("applies per-design pierceSeconds + setupMinutes overrides", () => {
+  it("applies the per-design pierceSeconds override (machine time)", () => {
     const out = computeCosting({
       design: {
         figureAreaM2: 1,
@@ -102,7 +102,6 @@ describe("computeCosting", () => {
         pieceCount: 5,
         yieldPercent: 50,
         pierceSeconds: 12, // override rates.pierceSeconds (6)
-        setupMinutes: 30, // one-off operator setup
       },
       materials: [
         { materialId: null, name: "Marble", costPerM2: 100, sharePercent: 100, isMetal: false },
@@ -112,8 +111,25 @@ describe("computeCosting", () => {
     // cut 4000/200 = 20 + pierce 5×12/60 = 1 -> 21 min machine time
     expect(out.cutMinutes).toBe("21");
     expect(out.garnetCost).toBe("21"); // 21 × 0.5 × 2
-    // labour: (5×4 + 30) / 60 × 12 = 50/60×12 = 10
-    expect(out.labourCost).toBe("10");
+  });
+
+  it("does NOT fold per-job setupMinutes into the per-tile labour (N1)", () => {
+    // setupMinutes is a once-per-job cost; the per-tile quotedPrice gets
+    // multiplied by tile quantity downstream, so setup must not ride inside it.
+    const withSetup = computeCosting({
+      design: { figureAreaM2: 1, cutLengthMm: 4000, pieceCount: 5, yieldPercent: 50, setupMinutes: 30 },
+      materials: [{ materialId: null, name: "Marble", costPerM2: 100, sharePercent: 100, isMetal: false }],
+      rates,
+    });
+    const withoutSetup = computeCosting({
+      design: { figureAreaM2: 1, cutLengthMm: 4000, pieceCount: 5, yieldPercent: 50 },
+      materials: [{ materialId: null, name: "Marble", costPerM2: 100, sharePercent: 100, isMetal: false }],
+      rates,
+    });
+    // labour = pieces only: 5×4/60×12 = 4 ; setupMinutes has no effect.
+    expect(withSetup.labourCost).toBe("4");
+    expect(withSetup.labourCost).toBe(withoutSetup.labourCost);
+    expect(withSetup.quotedPrice).toBe(withoutSetup.quotedPrice);
   });
 
   it("matches legacy behaviour when overrides are absent", () => {

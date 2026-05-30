@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { Decimal, money } from "@/lib/decimal";
 import { nextGroupCode } from "@/lib/codes";
 import { AppError, NotFoundError } from "@/lib/errors";
 import type {
@@ -55,12 +56,14 @@ export async function materialOptionsWithCost() {
   });
 
   return materials.map((m) => {
+    // Average the in-stock slabs' cost/m² with Decimal (half-up to the tetri),
+    // so the prefilled default matches the Decimal money engine downstream.
     const costs = m.slabs
-      .map((s) => Number(s.costPerM2.toString()))
-      .filter((c) => c > 0);
+      .map((s) => new Decimal(s.costPerM2.toString()))
+      .filter((c) => c.greaterThan(0));
     const avg = costs.length
-      ? costs.reduce((a, b) => a + b, 0) / costs.length
-      : 0;
+      ? money(costs.reduce((sum, c) => sum.add(c), new Decimal(0)).div(costs.length))
+      : new Decimal(0);
     return {
       id: m.id,
       name: m.name,

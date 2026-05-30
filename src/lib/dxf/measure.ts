@@ -35,14 +35,37 @@ const UNIT_TO_MM: Record<number, number> = {
 };
 
 function unitScale(parsed: DxfParsed): number {
-  const insunits = Number(
-    (parsed.header as Record<string, unknown> | undefined)?.["$INSUNITS"] ?? 4,
-  );
+  // The `dxf` library stores the header value under the camelCase key `insUnits`,
+  // not the raw DXF group code `$INSUNITS`. Read `insUnits` first (accept the raw
+  // key too for safety); default to 4 (mm) when absent.
+  const header = parsed.header as Record<string, unknown> | undefined;
+  const raw = header?.["insUnits"] ?? header?.["$INSUNITS"] ?? 4;
+  const insunits = Number(raw);
   return UNIT_TO_MM[insunits] ?? 1;
 }
 
 function distance(a: [number, number], b: [number, number]): number {
   return Math.hypot(b[0] - a[0], b[1] - a[1]);
+}
+
+/** Ray-casting point-in-polygon test (polygon given as a vertex ring). */
+function pointInPolygon(
+  pt: [number, number],
+  poly: Array<[number, number]>,
+): boolean {
+  let inside = false;
+  const x = pt[0];
+  const y = pt[1];
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0];
+    const yi = poly[i][1];
+    const xj = poly[j][0];
+    const yj = poly[j][1];
+    const intersect =
+      yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
 }
 
 /**
@@ -59,9 +82,13 @@ export function measureDxf(text: string): DxfMeasurement {
   const { polylines, bbox } = toPolylines(parsed);
 
   let cutLenMm = new Decimal(0);
-  let areaMm2 = new Decimal(0); // total closed area
   let count = 0;
-  const layerAreaMm2 = new Map<string, Decimal>();
+  // Closed loops collected for even-odd area netting (see below).
+  const loops: Array<{
+    layer: string;
+    verts: Array<[number, number]>;
+    abs: number;
+  }> = [];
 
   for (let i = 0; i < polylines.length; i++) {
     const v = polylines[i].vertices;
@@ -70,6 +97,7 @@ export function measureDxf(text: string): DxfMeasurement {
 
     let len = 0;
     for (let j = 0; j < v.length - 1; j++) len += distance(v[j], v[j + 1]);
+    cutLenMm = cutLenMm.add(len);
 
     const closed = distance(v[0], v[v.length - 1]) < 0.01;
     if (closed) {
@@ -79,19 +107,41 @@ export function measureDxf(text: string): DxfMeasurement {
         const q = v[(j + 1) % v.length];
         shoelace += p[0] * q[1] - q[0] * p[1];
       }
-      const shapeArea = new Decimal(Math.abs(shoelace) / 2);
-      areaMm2 = areaMm2.add(shapeArea);
-      const layerName = entities[i]?.layer ?? "0";
-      layerAreaMm2.set(
-        layerName,
-        (layerAreaMm2.get(layerName) ?? new Decimal(0)).add(shapeArea),
-      );
+      loops.push({
+        layer: entities[i]?.layer ?? "0",
+        verts: v as Array<[number, number]>,
+        abs: Math.abs(shoelace) / 2,
+      });
     }
-    cutLenMm = cutLenMm.add(len);
   }
 
   if (count === 0 || cutLenMm.isZero()) {
     throw new Error("DXF contains no measurable geometry.");
+  }
+
+  // Net closed area per layer via the even-odd rule: a loop nested inside an odd
+  // number of *same-layer* loops is a hole, so its area is subtracted (a part
+  // with a cut-out bills only the solid stone). Loops on different layers still
+  // sum — they are different materials (e.g. a brass inlay set into marble).
+  const layerAreaMm2 = new Map<string, Decimal>();
+  for (let b = 0; b < loops.length; b++) {
+    const loop = loops[b];
+    let depth = 0;
+    for (let a = 0; a < loops.length; a++) {
+      if (a === b || loops[a].layer !== loop.layer) continue;
+      if (pointInPolygon(loop.verts[0], loops[a].verts)) depth++;
+    }
+    const signed = depth % 2 === 0 ? loop.abs : -loop.abs;
+    layerAreaMm2.set(
+      loop.layer,
+      (layerAreaMm2.get(loop.layer) ?? new Decimal(0)).add(signed),
+    );
+  }
+
+  let areaMm2 = new Decimal(0);
+  for (const a of layerAreaMm2.values()) {
+    // Clamp a layer's net to ≥0 to guard against pathological winding.
+    if (a.greaterThan(0)) areaMm2 = areaMm2.add(a);
   }
 
   cutLenMm = cutLenMm.mul(scale);
@@ -105,6 +155,7 @@ export function measureDxf(text: string): DxfMeasurement {
 
   const layers: DxfLayerArea[] = [...layerAreaMm2.entries()]
     .map(([name, aMm2]) => ({ name, aScaled: aMm2.mul(scale * scale) }))
+    .filter((l) => l.aScaled.greaterThan(0)) // drop layers that net to ≤0 (all-hole)
     .sort((a, b) => b.aScaled.comparedTo(a.aScaled))
     .map(({ name, aScaled }) => ({
       name,

@@ -192,7 +192,13 @@ export async function consumeArea(
     });
     if (result.count === 0) throw new ConflictError();
 
-    const costImpact = new Decimal(slab.costPerM2.toString()).mul(requested);
+    // Value from the unrounded cost/area ratio (costAmount / originalArea), not
+    // the 2dp-rounded costPerM2, so consumption cost ties back to the slab's
+    // cost of record instead of drifting by the per-m² rounding error.
+    const origArea = new Decimal(slab.originalAreaM2.toString());
+    const costImpact = origArea.greaterThan(0)
+      ? new Decimal(slab.costAmount.toString()).mul(requested).div(origArea)
+      : new Decimal(0);
     await tx.stockMovement.create({
       data: {
         movementType: "MANUAL_CONSUMPTION",
@@ -241,8 +247,14 @@ export async function splitOffcut(
     });
     if (result.count === 0) throw new ConflictError();
 
-    const perM2 = new Decimal(parent.costPerM2.toString());
-    const childCost = money(perM2.mul(offcutArea));
+    // Value the offcut from the parent's unrounded cost/area ratio (costAmount /
+    // originalArea), rounded once, so children + remainder reconcile to the
+    // parent's cost of record instead of drifting by the 2dp costPerM2 rounding.
+    const perM2 = new Decimal(parent.costPerM2.toString()); // 2dp, for display only
+    const parentOrigArea = new Decimal(parent.originalAreaM2.toString());
+    const childCost = parentOrigArea.greaterThan(0)
+      ? money(new Decimal(parent.costAmount.toString()).mul(offcutArea).div(parentOrigArea))
+      : new Decimal(0);
     const childCode = await nextSlabCode(tx);
 
     const child = await tx.slab.create({

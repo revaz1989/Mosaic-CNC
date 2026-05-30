@@ -10,7 +10,7 @@ export const costingRatesSchema = z.object({
   wearCost: z.coerce.number().nonnegative().default(0.6), // currency/min
   laborRate: z.coerce.number().nonnegative().default(14), // currency/hr
   overheadPerTile: z.coerce.number().nonnegative().default(6), // currency
-  marginPercent: z.coerce.number().default(35), // %
+  marginPercent: z.coerce.number().nonnegative().default(35), // % (never below 0 → never price under cost)
   cutSpeed: z.coerce.number().positive().default(180), // mm/min (default; per-design override allowed)
   assemblyMinPerPiece: z.coerce.number().nonnegative().default(4), // min/figure
   pierceSeconds: z.coerce.number().nonnegative().default(5), // s/figure

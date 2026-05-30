@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { Decimal } from "@/lib/decimal";
 import { computePayslip } from "@/lib/tax/payroll";
+import { filingDueDate } from "@/lib/tax/due-date";
 import { getTaxSettings } from "@/server/services/settings.service";
 import type { CreateEmployeeInput } from "@/lib/validation/finance";
 import type { Prisma } from "@/generated/prisma";
@@ -32,10 +33,12 @@ export async function setEmployeeActive(id: string, isActive: boolean) {
 
 // --- Payroll run ---------------------------------------------------------
 
-/** 15th of the month after the period — PIT/pension filing deadline (Art. 81). */
+/**
+ * 15th of the month after the period — PIT/pension filing deadline (Art. 81),
+ * rolled to the next working day (Art. 4 §6).
+ */
 function payrollDueDate(period: string): Date {
-  const [y, m] = period.split("-").map(Number);
-  return new Date(Date.UTC(y, m, 15));
+  return filingDueDate(period);
 }
 
 /**
