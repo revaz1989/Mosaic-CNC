@@ -53,7 +53,10 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="overflow-hidden rounded-xl border-2 border-[var(--color-border)] bg-[var(--color-card)]">
+    <section
+      className="overflow-hidden rounded-xl border-[3px] bg-[var(--color-card)]"
+      style={{ borderColor: "#000" }}
+    >
       <div
         className={`flex items-center justify-between gap-2 border-b border-[var(--color-border)] px-4 py-2.5 ${headerClass ?? ""}`}
       >
