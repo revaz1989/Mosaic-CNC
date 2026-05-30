@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
 import { getQuote } from "@/server/services/quote.service";
 import { getCompanyProfile } from "@/server/services/settings.service";
+import { resolveBankAccounts } from "@/lib/company/company-profile.schema";
 import { PrintButton } from "@/components/inventory/print-button";
 import { Decimal } from "@/lib/decimal";
 import { formatCurrency, formatDate } from "@/lib/format";
@@ -38,6 +39,8 @@ export default async function QuotePrintPage({
   const c = quote.customer;
   const contactLine = c ? [c.phone, c.email].filter(Boolean).join(" · ") : "";
   const sellerContact = [company.phone, company.email].filter(Boolean).join(" · ");
+  const bankAccounts = resolveBankAccounts(company);
+  const beneficiary = company.legalNameEn || company.legalName;
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -136,37 +139,58 @@ export default async function QuotePrintPage({
         </div>
 
         {/* Payment details */}
-        {company.iban ? (
+        {bankAccounts.length > 0 ? (
           <div className="mt-6 rounded-md border border-neutral-300 p-3 text-xs">
             <p className="mb-1.5 font-semibold uppercase tracking-wide text-neutral-500">
               {t("invoice.paymentDetails")}
             </p>
-            <div className="grid grid-cols-1 gap-0.5 sm:grid-cols-2">
-              {company.legalNameEn || company.legalName ? (
-                <p>
-                  <span className="text-neutral-500">{t("invoice.beneficiary")}:</span>{" "}
-                  {company.legalNameEn || company.legalName}
-                </p>
-              ) : null}
-              {company.bankName ? (
-                <p>
-                  <span className="text-neutral-500">{t("invoice.bank")}:</span> {company.bankName}
-                </p>
-              ) : null}
-              <p>
-                <span className="text-neutral-500">{t("invoice.account")}:</span>{" "}
-                <span className="font-mono">{company.iban}</span>
-              </p>
-              {company.swift ? (
-                <p>
-                  <span className="text-neutral-500">{t("invoice.swift")}:</span> {company.swift}
-                </p>
-              ) : null}
-              {company.taxId ? (
-                <p>
-                  <span className="text-neutral-500">{t("invoice.taxId")}:</span> {company.taxId}
-                </p>
-              ) : null}
+            {beneficiary || company.taxId ? (
+              <div className="mb-2 grid grid-cols-1 gap-0.5 sm:grid-cols-2">
+                {beneficiary ? (
+                  <p>
+                    <span className="text-neutral-500">{t("invoice.beneficiary")}:</span>{" "}
+                    {beneficiary}
+                  </p>
+                ) : null}
+                {company.taxId ? (
+                  <p>
+                    <span className="text-neutral-500">{t("invoice.taxId")}:</span>{" "}
+                    {company.taxId}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+            <div className="space-y-2">
+              {bankAccounts.map((account, i) => (
+                <div
+                  key={i}
+                  className="border-t border-neutral-200 pt-2 first:border-t-0 first:pt-0"
+                >
+                  {account.label ? (
+                    <p className="font-medium">{account.label}</p>
+                  ) : null}
+                  <div className="grid grid-cols-1 gap-0.5 sm:grid-cols-2">
+                    {account.bankName ? (
+                      <p>
+                        <span className="text-neutral-500">{t("invoice.bank")}:</span>{" "}
+                        {account.bankName}
+                      </p>
+                    ) : null}
+                    {account.iban ? (
+                      <p>
+                        <span className="text-neutral-500">{t("invoice.account")}:</span>{" "}
+                        <span className="font-mono">{account.iban}</span>
+                      </p>
+                    ) : null}
+                    {account.swift ? (
+                      <p>
+                        <span className="text-neutral-500">{t("invoice.swift")}:</span>{" "}
+                        {account.swift}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         ) : null}

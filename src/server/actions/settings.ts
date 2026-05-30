@@ -155,9 +155,6 @@ const COMPANY_TEXT_FIELDS = [
   "phone",
   "email",
   "website",
-  "bankName",
-  "iban",
-  "swift",
 ] as const;
 
 export async function updateCompanyProfileAction(
@@ -174,6 +171,20 @@ export async function updateCompanyProfileAction(
     for (const f of COMPANY_TEXT_FIELDS) {
       input[f] = String(formData.get(f) ?? "").trim();
     }
+
+    // Bank accounts are submitted as a JSON array (built client-side).
+    let bankAccounts: unknown = [];
+    const raw = formData.get("bankAccounts");
+    if (typeof raw === "string" && raw.trim() !== "") {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) bankAccounts = parsed;
+      } catch {
+        return { error: "errors.validationError" };
+      }
+    }
+    input.bankAccounts = bankAccounts;
+
     await updateCompanyProfile(input);
   } catch (error) {
     return {
