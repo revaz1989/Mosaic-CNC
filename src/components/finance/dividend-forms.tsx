@@ -202,6 +202,21 @@ export function NewFixedAssetForm({
           {t("asset.bookValueHint")}
         </p>
       </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="fa-deprec">{t("asset.depreciationRate")}</Label>
+        <Input
+          id="fa-deprec"
+          name="depreciationRatePercent"
+          type="number"
+          step="0.1"
+          min="0"
+          max="100"
+          defaultValue="0"
+        />
+        <p className="text-xs text-[var(--color-muted-foreground)]">
+          {t("asset.depreciationRateHint")}
+        </p>
+      </div>
       <div className="flex items-end">
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" name="isRealEstate" /> {t("asset.realEstate")}

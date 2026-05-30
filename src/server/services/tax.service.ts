@@ -3,7 +3,11 @@ import { Decimal, money } from "@/lib/decimal";
 import { computeVatReturn as computeVatPosition, vatOnNet } from "@/lib/tax/vat";
 import { computeDividend } from "@/lib/tax/dividend";
 import { computeProfitTax } from "@/lib/tax/cit";
-import { computePropertyTax, realEstateMultiplier } from "@/lib/tax/property";
+import {
+  computePropertyTax,
+  realEstateMultiplier,
+  averageResidualForYear,
+} from "@/lib/tax/property";
 import { rollToBusinessDay } from "@/lib/tax/due-date";
 import { nextDividendNumber } from "@/lib/codes";
 import { getTaxSettings } from "@/server/services/settings.service";
@@ -218,6 +222,7 @@ export async function createFixedAsset(input: CreateFixedAssetInput) {
       acquiredAt: input.acquiredAt,
       cost: new Decimal(input.cost).toString(),
       bookValue: new Decimal(input.bookValue).toString(),
+      depreciationRatePercent: new Decimal(input.depreciationRatePercent).toString(),
       isRealEstate: input.isRealEstate,
       notes: input.notes ?? null,
     },
@@ -277,7 +282,13 @@ export async function getAnnualSummary(year: number): Promise<AnnualSummary> {
     }),
     prisma.fixedAsset.findMany({
       where: { isActive: true },
-      select: { bookValue: true, isRealEstate: true, acquiredAt: true },
+      select: {
+        bookValue: true,
+        cost: true,
+        depreciationRatePercent: true,
+        isRealEstate: true,
+        acquiredAt: true,
+      },
     }),
   ]);
 
@@ -303,13 +314,24 @@ export async function getAnnualSummary(year: number): Promise<AnnualSummary> {
     return sum.add(signed);
   }, new Decimal(0));
   const payrollPaid = new Decimal(payrollAgg._sum.amountDue?.toString() ?? "0");
-  // Real estate gets the Art. 202 §1 acquisition-era uplift (×3/×2/×1.5);
-  // movable assets are taxed on book value as-is.
+  // Base per asset = the year's average residual book value (Art. 202 §1).
+  // With a depreciation rate, the residual is derived from cost + acquisition
+  // year so it tapers each year; with rate 0 the manual bookValue is used.
+  // Real estate then gets the acquisition-era uplift (×3/×2/×1.5).
   const propertyBase = assets.reduce((sum, a) => {
-    const bv = new Decimal(a.bookValue.toString());
+    const acquiredYear = a.acquiredAt.getUTCFullYear();
+    const rate = new Decimal(a.depreciationRatePercent.toString());
+    const avg = rate.greaterThan(0)
+      ? averageResidualForYear({
+          cost: a.cost.toString(),
+          ratePercent: rate,
+          acquiredYear,
+          year,
+        })
+      : new Decimal(a.bookValue.toString());
     const weighted = a.isRealEstate
-      ? bv.mul(realEstateMultiplier(a.acquiredAt.getUTCFullYear()))
-      : bv;
+      ? avg.mul(realEstateMultiplier(acquiredYear))
+      : avg;
     return sum.add(weighted);
   }, new Decimal(0));
   const propertyTax = new Decimal(

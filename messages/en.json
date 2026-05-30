@@ -763,6 +763,8 @@
     "cost": "Cost",
     "bookValue": "Book value",
     "bookValueHint": "Average annual residual value (start/end-of-year average, Art. 202). Real estate is uplifted ×3/×2/×1.5 by acquisition era.",
+    "depreciationRate": "Depreciation rate (%/yr)",
+    "depreciationRateHint": "Declining-balance. 0 = no auto-depreciation; the book value above is used as-is.",
     "realEstate": "Real estate",
     "noAssets": "No fixed assets yet."
   },

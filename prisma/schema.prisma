@@ -730,6 +730,9 @@ model FixedAsset {
   acquiredAt   DateTime
   cost         Decimal  @db.Decimal(12, 2)
   bookValue    Decimal  @db.Decimal(12, 2)
+  // Annual declining-balance depreciation rate (%). 0 = no auto-depreciation;
+  // the property-tax base then uses the manually entered bookValue (legacy mode).
+  depreciationRatePercent Decimal @default(0) @db.Decimal(6, 3)
   isRealEstate Boolean  @default(false)
   isActive     Boolean  @default(true)
   notes        String?

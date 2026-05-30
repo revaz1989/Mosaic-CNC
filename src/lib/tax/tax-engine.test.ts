@@ -7,6 +7,8 @@ import {
   averageAnnualBookValue,
   computePropertyTax,
   realEstateMultiplier,
+  residualBookValue,
+  averageResidualForYear,
 } from "./property";
 import { computeManagementProfit } from "./profit";
 import { taxSettingsSchema } from "./tax-settings.schema";
@@ -177,6 +179,30 @@ describe("Property tax (Art. 201–202)", () => {
     // base = 200000 × 2 = 400000 → tax 4000.
     const base = realEstateMultiplier(2003).mul(200000);
     expect(computePropertyTax({ averageAnnualBookValue: base, ratePercent: 1 })).toBe("4000");
+  });
+
+  it("declining-balance residual value tapers each year", () => {
+    expect(residualBookValue(100000, 10, 0).toString()).toBe("100000"); // at acquisition
+    expect(residualBookValue(100000, 10, 1).toString()).toBe("90000"); // after 1 yr
+    expect(residualBookValue(100000, 10, 2).toString()).toBe("81000"); // after 2 yr
+    expect(residualBookValue(100000, 0, 5).toString()).toBe("100000"); // 0% never depreciates
+    expect(residualBookValue(100000, 10, -1).toString()).toBe("0"); // not yet owned
+  });
+
+  it("averages the year's start/end residual for a depreciating asset", () => {
+    // cost 100000 @ 10%, acquired 2020: year 2022 → elapsed 2,
+    // start 81000, end 72900 → avg 76950.
+    expect(
+      averageResidualForYear({ cost: 100000, ratePercent: 10, acquiredYear: 2020, year: 2022 }).toString(),
+    ).toBe("76950");
+    // acquisition year 2020 → start 100000, end 90000 → avg 95000.
+    expect(
+      averageResidualForYear({ cost: 100000, ratePercent: 10, acquiredYear: 2020, year: 2020 }).toString(),
+    ).toBe("95000");
+    // before acquisition → 0.
+    expect(
+      averageResidualForYear({ cost: 100000, ratePercent: 10, acquiredYear: 2020, year: 2019 }).toString(),
+    ).toBe("0");
   });
 });
 

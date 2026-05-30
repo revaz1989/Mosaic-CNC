@@ -53,6 +53,7 @@ export const createFixedAssetSchema = z.object({
   acquiredAt: z.coerce.date(),
   cost: z.coerce.number().nonnegative(),
   bookValue: z.coerce.number().nonnegative(),
+  depreciationRatePercent: z.coerce.number().min(0).max(100).default(0),
   isRealEstate: z.boolean().default(false),
   notes: z.string().max(500).nullish(),
 });

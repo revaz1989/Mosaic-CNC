@@ -7,11 +7,13 @@ import { Decimal, money, type DecimalInput } from "@/lib/decimal";
  *
  * BASE SEMANTICS (Art. 202 §1): the taxable value is the *average annual
  * residual book value* — the mean of the asset's book value at the start and
- * end of the calendar year. The data model stores a single `bookValue` per
- * asset, which is therefore interpreted as that average (the asset form labels
- * it accordingly). `averageAnnualBookValue()` is provided for callers that have
- * both endpoints. NOTE: automatic year-over-year depreciation is not modelled —
- * the user enters the current average each year; that is a known follow-up.
+ * end of the calendar year.
+ *
+ * DEPRECIATION: when an asset has a declining-balance depreciation rate, the
+ * residual value for a given year is derived from its cost and acquisition year
+ * (see residualBookValue / averageResidualForYear), so multi-year property tax
+ * tapers automatically. When the rate is 0 the asset keeps its manually entered
+ * `bookValue`, which is then interpreted as the year's average (legacy mode).
  *
  * REAL-ESTATE UPLIFT (Art. 202 §1 ა–დ): for *real estate only*, the base is
  * multiplied by an acquisition-era factor (see realEstateMultiplier). The §2
@@ -25,6 +27,44 @@ export function averageAnnualBookValue(
   endValue: DecimalInput,
 ): string {
   return money(new Decimal(startValue).add(endValue).div(2)).toString();
+}
+
+/**
+ * Declining-balance residual value after `yearsElapsed` full years:
+ *   residual = cost × (1 − rate/100) ^ yearsElapsed, clamped to ≥ 0.
+ * yearsElapsed < 0 (asset not yet acquired) → 0.
+ */
+export function residualBookValue(
+  cost: DecimalInput,
+  ratePercent: DecimalInput,
+  yearsElapsed: number,
+): Decimal {
+  if (yearsElapsed < 0) return new Decimal(0);
+  const retained = new Decimal(1).minus(new Decimal(ratePercent).div(100));
+  const factor = retained.lessThan(0)
+    ? new Decimal(0)
+    : retained.pow(yearsElapsed);
+  const residual = new Decimal(cost).mul(factor);
+  return residual.lessThan(0) ? new Decimal(0) : residual;
+}
+
+/**
+ * Average residual book value across a calendar year for a depreciating asset
+ * (Art. 202 §1 start/end-of-year average). The acquisition year is treated as
+ * fully held (start = cost, end = one year's depreciation) — conservative, and
+ * it avoids needing the exact acquisition month.
+ */
+export function averageResidualForYear(input: {
+  cost: DecimalInput;
+  ratePercent: DecimalInput;
+  acquiredYear: number;
+  year: number;
+}): Decimal {
+  const elapsed = input.year - input.acquiredYear;
+  if (elapsed < 0) return new Decimal(0); // not yet owned this year
+  const start = residualBookValue(input.cost, input.ratePercent, elapsed);
+  const end = residualBookValue(input.cost, input.ratePercent, elapsed + 1);
+  return start.add(end).div(2);
 }
 
 /**

@@ -131,6 +131,7 @@ export async function createFixedAssetAction(
       acquiredAt: optText(formData, "acquiredAt"),
       cost: formData.get("cost"),
       bookValue: formData.get("bookValue"),
+      depreciationRatePercent: formData.get("depreciationRatePercent") ?? 0,
       isRealEstate: checkbox(formData, "isRealEstate"),
       notes: optText(formData, "notes"),
     });
