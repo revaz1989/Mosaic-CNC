@@ -81,3 +81,15 @@ export async function invalidateSessionToken(token: string): Promise<void> {
 export async function invalidateAllUserSessions(userId: string): Promise<void> {
   await prisma.session.deleteMany({ where: { userId } });
 }
+
+export async function invalidateOtherUserSessions(
+  userId: string,
+  currentToken: string,
+): Promise<void> {
+  await prisma.session.deleteMany({
+    where: {
+      userId,
+      tokenHash: { not: hashToken(currentToken) },
+    },
+  });
+}

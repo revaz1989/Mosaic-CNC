@@ -2,11 +2,16 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requirePermission } from "@/lib/auth/current-user";
+import { requirePermission, requireUser } from "@/lib/auth/current-user";
+import { readSessionCookie } from "@/lib/auth/cookies";
+import { invalidateOtherUserSessions } from "@/lib/auth/session";
 import {
   createUser,
+  deleteUser,
   setUserActive,
   setUserRole,
+  updateOwnEmail,
+  updateOwnPassword,
 } from "@/server/services/users.service";
 import { recordAudit } from "@/server/services/audit.service";
 import { isAppError } from "@/lib/errors";
@@ -23,6 +28,8 @@ export interface CreateUserState {
   error?: string;
   success?: boolean;
 }
+
+export type UserActionState = CreateUserState;
 
 export async function createUserAction(
   _prev: CreateUserState,
@@ -61,6 +68,115 @@ export async function createUserAction(
   }
 }
 
+const updateOwnEmailSchema = z.object({
+  email: z.string().trim().toLowerCase().email(),
+  currentPassword: z.string().min(1),
+});
+
+export async function updateOwnEmailAction(
+  _prev: UserActionState,
+  formData: FormData,
+): Promise<UserActionState> {
+  const locale = String(formData.get("locale") ?? "ka");
+  try {
+    const actor = await requireUser();
+    const parsed = updateOwnEmailSchema.safeParse({
+      email: formData.get("email"),
+      currentPassword: formData.get("currentPassword"),
+    });
+    if (!parsed.success) {
+      return { error: "errors.validationError" };
+    }
+
+    const updated = await updateOwnEmail(
+      actor.id,
+      parsed.data.email,
+      parsed.data.currentPassword,
+    );
+    await recordAudit({
+      actorId: actor.id,
+      action: "user.email_change",
+      entityType: "User",
+      entityId: actor.id,
+      metadata: { email: updated.email },
+    });
+    revalidatePath(`/${locale}/settings/users`);
+    revalidatePath(`/${locale}`, "layout");
+    return { success: true };
+  } catch (error) {
+    if (isAppError(error)) {
+      return { error: error.messageKey };
+    }
+    return { error: "errors.internalError" };
+  }
+}
+
+const updateOwnPasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1),
+    newPassword: z.string().min(MIN_PASSWORD_LENGTH),
+    confirmPassword: z.string().min(1),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    path: ["confirmPassword"],
+    message: "auth.passwordsDoNotMatch",
+  });
+
+export async function updateOwnPasswordAction(
+  _prev: UserActionState,
+  formData: FormData,
+): Promise<UserActionState> {
+  const locale = String(formData.get("locale") ?? "ka");
+  try {
+    const actor = await requireUser();
+    const raw = {
+      currentPassword: String(formData.get("currentPassword") ?? ""),
+      newPassword: String(formData.get("newPassword") ?? ""),
+      confirmPassword: String(formData.get("confirmPassword") ?? ""),
+    };
+
+    if (raw.newPassword.length < MIN_PASSWORD_LENGTH) {
+      return { error: "auth.passwordTooShort" };
+    }
+
+    const parsed = updateOwnPasswordSchema.safeParse(raw);
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0]?.message;
+      return {
+        error:
+          issue === "auth.passwordsDoNotMatch"
+            ? issue
+            : "errors.validationError",
+      };
+    }
+
+    await updateOwnPassword(
+      actor.id,
+      parsed.data.currentPassword,
+      parsed.data.newPassword,
+    );
+    await recordAudit({
+      actorId: actor.id,
+      action: "user.password_change",
+      entityType: "User",
+      entityId: actor.id,
+    });
+
+    const currentToken = await readSessionCookie();
+    if (currentToken) {
+      await invalidateOtherUserSessions(actor.id, currentToken);
+    }
+
+    revalidatePath(`/${locale}/settings/users`);
+    return { success: true };
+  } catch (error) {
+    if (isAppError(error)) {
+      return { error: error.messageKey };
+    }
+    return { error: "errors.internalError" };
+  }
+}
+
 export async function toggleUserActiveAction(formData: FormData): Promise<void> {
   const actor = await requirePermission("USERS_MANAGE");
   const locale = String(formData.get("locale") ?? "ka");
@@ -75,6 +191,38 @@ export async function toggleUserActiveAction(formData: FormData): Promise<void> 
     entityId: id,
   });
   revalidatePath(`/${locale}/settings/users`);
+}
+
+export async function deleteUserAction(
+  _prev: UserActionState,
+  formData: FormData,
+): Promise<UserActionState> {
+  const actor = await requirePermission("USERS_MANAGE");
+  const locale = String(formData.get("locale") ?? "ka");
+  const id = String(formData.get("id") ?? "");
+  if (!id) return { error: "errors.validationError" };
+  if (id === actor.id) {
+    return { error: "settings.cannotDeleteSelf" };
+  }
+
+  try {
+    const deleted = await deleteUser(id);
+    await recordAudit({
+      actorId: actor.id,
+      action: "user.delete",
+      entityType: "User",
+      entityId: deleted.id,
+      metadata: { email: deleted.email, name: deleted.name },
+    });
+  } catch (error) {
+    if (isAppError(error)) {
+      return { error: error.messageKey };
+    }
+    return { error: "errors.internalError" };
+  }
+
+  revalidatePath(`/${locale}/settings/users`);
+  return { success: true };
 }
 
 const updateRoleSchema = z.object({

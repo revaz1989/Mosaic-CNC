@@ -1,10 +1,11 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect } from "react";
 import { Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 export interface DeleteFormState {
   error?: string;
@@ -32,7 +33,6 @@ export function DeleteButton({
   redirectTo,
 }: DeleteButtonProps) {
   const t = useTranslations();
-  const [confirming, setConfirming] = useState(false);
   const [state, formAction, pending] = useActionState<DeleteFormState, FormData>(
     action,
     {},
@@ -49,8 +49,18 @@ export function DeleteButton({
       {redirectTo ? (
         <input type="hidden" name="redirectTo" value={redirectTo} />
       ) : null}
-      {confirming ? (
-        <div className="flex items-center gap-2">
+      <details className="group">
+        <summary
+          aria-label={t("common.deleteRecord", { name: label })}
+          className={cn(
+            buttonVariants({ variant: "destructive", size: "sm" }),
+            "cursor-pointer list-none select-none [&::-webkit-details-marker]:hidden",
+          )}
+        >
+          <Trash2 className="size-4" />
+          {t("common.delete")}
+        </summary>
+        <div className="mt-1 flex items-center gap-2">
           <Button
             type="submit"
             variant="destructive"
@@ -66,24 +76,14 @@ export function DeleteButton({
             variant="ghost"
             size="sm"
             disabled={pending}
-            onClick={() => setConfirming(false)}
+            onClick={(event) => {
+              event.currentTarget.closest("details")?.removeAttribute("open");
+            }}
           >
             {t("common.cancel")}
           </Button>
         </div>
-      ) : (
-        <Button
-          type="button"
-          variant="destructive"
-          size="sm"
-          disabled={pending}
-          aria-label={t("common.deleteRecord", { name: label })}
-          onClick={() => setConfirming(true)}
-        >
-          <Trash2 className="size-4" />
-          {t("common.delete")}
-        </Button>
-      )}
+      </details>
       {state.error ? (
         <span
           className="max-w-56 text-right text-xs text-[var(--color-destructive)]"

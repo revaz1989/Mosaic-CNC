@@ -79,7 +79,6 @@ export const NAV_SECTIONS: NavSection[] = [
         href: "/settings/users",
         labelKey: "nav.users",
         icon: "Users",
-        permission: "USERS_MANAGE",
       },
       {
         href: "/settings/company",
