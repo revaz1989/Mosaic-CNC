@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { setRequestLocale, getTranslations } from "next-intl/server";
+import { Download } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
@@ -53,6 +54,7 @@ export default async function FinanceOverviewPage({
   const cur = settings.currency;
   const canManage = hasPermission(user.role, "FINANCE_MANAGE");
   const canViewTax = hasPermission(user.role, "TAX_VIEW");
+  const exportHref = `/api/v1/export/finance?from=${encodeURIComponent(fromStr)}&to=${encodeURIComponent(toStr)}`;
 
   return (
     <div className="flex flex-col gap-6">
@@ -70,9 +72,17 @@ export default async function FinanceOverviewPage({
             </>
           ) : null}
           {canViewTax ? (
-            <Button asChild variant="outline" size="sm">
-              <Link href="/finance/taxes">{t("tax.vatReturns")}</Link>
-            </Button>
+            <>
+              <Button asChild variant="outline" size="sm">
+                <a href={exportHref} aria-label={`${t("common.export")} Excel`}>
+                  <Download className="size-4" />
+                  {t("common.export")}
+                </a>
+              </Button>
+              <Button asChild variant="outline" size="sm">
+                <Link href="/finance/taxes">{t("tax.vatReturns")}</Link>
+              </Button>
+            </>
           ) : null}
         </div>
       </div>
