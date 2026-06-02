@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { formatSlabCode, formatGroupCode } from "@/lib/codes";
+import {
+  formatGroupCode,
+  formatJournalNumber,
+  formatRevenueNumber,
+  formatSlabCode,
+} from "@/lib/codes";
 
 describe("formatSlabCode", () => {
   it("formats year + zero-padded sequence", () => {
@@ -13,5 +18,19 @@ describe("formatGroupCode", () => {
   it("formats year + zero-padded sequence", () => {
     expect(formatGroupCode(2026, 1)).toBe("GRP-26-000001");
     expect(formatGroupCode(2027, 7)).toBe("GRP-27-000007");
+  });
+});
+
+describe("formatJournalNumber", () => {
+  it("formats year + zero-padded sequence", () => {
+    expect(formatJournalNumber(2026, 1)).toBe("JE-26-000001");
+    expect(formatJournalNumber(2026, 99)).toBe("JE-26-000099");
+  });
+});
+
+describe("formatRevenueNumber", () => {
+  it("formats official invoice numbers", () => {
+    expect(formatRevenueNumber(2026, 1)).toBe("INV-26-000001");
+    expect(formatRevenueNumber(2026, 77)).toBe("INV-26-000077");
   });
 });

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { setRequestLocale, getTranslations } from "next-intl/server";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Printer } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
@@ -108,6 +108,7 @@ export default async function RevenuePage({
                   <TableHead className="text-right">{t("finance.netAmount")}</TableHead>
                   <TableHead className="text-right">{t("finance.vat")}</TableHead>
                   <TableHead className="text-right">{t("finance.gross")}</TableHead>
+                  <TableHead />
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -116,7 +117,14 @@ export default async function RevenuePage({
                     <TableCell className="whitespace-nowrap text-[var(--color-muted-foreground)]">
                       {formatDate(e.date, locale)}
                     </TableCell>
-                    <TableCell className="font-mono">{e.docNumber}</TableCell>
+                    <TableCell className="font-mono">
+                      <Link
+                        href={`/finance/revenue/${e.id}`}
+                        className="text-[var(--color-primary)] hover:underline"
+                      >
+                        {e.docNumber}
+                      </Link>
+                    </TableCell>
                     <TableCell>
                       {e.customer?.displayName ??
                         e.order?.orderNumber ??
@@ -131,6 +139,18 @@ export default async function RevenuePage({
                     </TableCell>
                     <TableCell className="text-right font-medium">
                       {formatCurrency(e.grossAmount.toString(), cur, locale)}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button asChild variant="ghost" size="sm">
+                        <a
+                          href={`/${locale}/finance/revenue/${e.id}/print`}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={`${t("invoice.print")} ${e.docNumber}`}
+                        >
+                          <Printer className="size-4" />
+                        </a>
+                      </Button>
                     </TableCell>
                   </TableRow>
                 ))}

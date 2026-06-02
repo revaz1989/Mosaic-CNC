@@ -1,10 +1,24 @@
 import { prisma } from "@/lib/db";
 import { Decimal } from "@/lib/decimal";
+import { accountingPeriodRange } from "@/lib/accounting/accounting-core";
+import {
+  buildPayrollPostingLines,
+  buildSalaryPaymentPostingLines,
+} from "@/lib/accounting/postings";
 import { computePayslip } from "@/lib/tax/payroll";
 import { filingDueDate } from "@/lib/tax/due-date";
+import { NotFoundError, ValidationError } from "@/lib/errors";
 import { getTaxSettings } from "@/server/services/settings.service";
+import {
+  assertAccountingPeriodOpenForDate,
+  createSystemJournalEntry,
+  deleteSystemJournalEntryForSource,
+} from "@/server/services/accounting.service";
 import type { CreateEmployeeInput } from "@/lib/validation/finance";
 import type { Prisma } from "@/generated/prisma";
+
+const PAYROLL_ACCRUAL_SOURCE_TYPE = "PAYROLL_RUN";
+const PAYROLL_SALARY_PAYMENT_SOURCE_TYPE = "PAYROLL_SALARY_PAYMENT";
 
 // --- Employees -----------------------------------------------------------
 
@@ -47,9 +61,13 @@ function payrollDueDate(period: string): Date {
  * pension legs, due the 15th of next month). Idempotent per period — re-running
  * recomputes from the current active roster.
  */
-export async function runPayroll(period: string) {
+export async function runPayroll(period: string, actorId?: string) {
   const settings = await getTaxSettings();
   const employees = await prisma.employee.findMany({ where: { isActive: true } });
+  if (employees.length === 0) {
+    throw new ValidationError(undefined, "payroll.noActiveEmployees");
+  }
+  const payrollDate = accountingPeriodRange(period).endDate;
 
   const slips = employees.map((e) => {
     const r = computePayslip({
@@ -89,6 +107,25 @@ export async function runPayroll(period: string) {
   };
 
   return prisma.$transaction(async (tx) => {
+    await assertAccountingPeriodOpenForDate(tx, payrollDate);
+    const existingRun = await tx.payrollRun.findUnique({
+      where: { period },
+      select: { id: true },
+    });
+    if (existingRun) {
+      const existingPayment = await tx.journalEntry.findFirst({
+        where: {
+          sourceType: PAYROLL_SALARY_PAYMENT_SOURCE_TYPE,
+          sourceId: existingRun.id,
+          status: "POSTED",
+        },
+        select: { id: true },
+      });
+      if (existingPayment) {
+        throw new ValidationError(undefined, "payroll.cannotRerunPaidPayroll");
+      }
+    }
+
     const run = await tx.payrollRun.upsert({
       where: { period },
       create: {
@@ -99,6 +136,7 @@ export async function runPayroll(period: string) {
         totalPensionEmp: totals.pensionEmp.toString(),
         totalPensionEr: totals.pensionEr.toString(),
         totalNet: totals.net.toString(),
+        createdById: actorId ?? null,
       },
       update: {
         totalGross: totals.gross.toString(),
@@ -106,6 +144,7 @@ export async function runPayroll(period: string) {
         totalPensionEmp: totals.pensionEmp.toString(),
         totalPensionEr: totals.pensionEr.toString(),
         totalNet: totals.net.toString(),
+        createdById: actorId ?? null,
       },
     });
 
@@ -141,12 +180,70 @@ export async function runPayroll(period: string) {
       },
     });
 
+    const hasPayrollCost = totals.gross.add(totals.pensionEr).greaterThan(0);
+    if (hasPayrollCost) {
+      await createSystemJournalEntry(
+        tx,
+        {
+          date: payrollDate,
+          memo: `Payroll ${period}`,
+          sourceType: PAYROLL_ACCRUAL_SOURCE_TYPE,
+          sourceId: run.id,
+          sourceNumber: period,
+          lines: buildPayrollPostingLines({
+            totalGross: totals.gross.toString(),
+            totalPit: totals.pit.toString(),
+            totalPensionEmp: totals.pensionEmp.toString(),
+            totalPensionEr: totals.pensionEr.toString(),
+            totalNet: totals.net.toString(),
+          }),
+        },
+        actorId,
+        { replaceExisting: true },
+      );
+    } else {
+      await deleteSystemJournalEntryForSource(tx, PAYROLL_ACCRUAL_SOURCE_TYPE, run.id);
+    }
+
     return run;
   });
 }
 
+export async function paySalariesForPayroll(
+  input: { period: string; paidAt: Date },
+  actorId?: string,
+) {
+  return prisma.$transaction(async (tx) => {
+    const run = await tx.payrollRun.findUnique({
+      where: { period: input.period },
+    });
+    if (!run) throw new NotFoundError();
+
+    const net = new Decimal(run.totalNet.toString());
+    if (net.lessThanOrEqualTo(0)) {
+      throw new ValidationError(undefined, "payroll.noNetPayToPay");
+    }
+
+    await assertAccountingPeriodOpenForDate(tx, input.paidAt);
+    const entry = await createSystemJournalEntry(
+      tx,
+      {
+        date: input.paidAt,
+        memo: `Salary payment ${run.period}`,
+        sourceType: PAYROLL_SALARY_PAYMENT_SOURCE_TYPE,
+        sourceId: run.id,
+        sourceNumber: run.period,
+        lines: buildSalaryPaymentPostingLines({ totalNet: run.totalNet.toString() }),
+      },
+      actorId,
+    );
+
+    return { run, entry };
+  });
+}
+
 export async function getPayrollRun(period: string) {
-  return prisma.payrollRun.findUnique({
+  const run = await prisma.payrollRun.findUnique({
     where: { period },
     include: {
       payslips: {
@@ -155,6 +252,18 @@ export async function getPayrollRun(period: string) {
       },
     },
   });
+  if (!run) return null;
+
+  const salaryPayment = await prisma.journalEntry.findFirst({
+    where: {
+      sourceType: PAYROLL_SALARY_PAYMENT_SOURCE_TYPE,
+      sourceId: run.id,
+      status: "POSTED",
+    },
+    select: { id: true, entryNumber: true, date: true },
+  });
+
+  return { ...run, salaryPayment };
 }
 
 export async function listPayrollRuns() {

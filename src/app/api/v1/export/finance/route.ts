@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getCurrentUser } from "@/lib/auth/current-user";
+import { getProtectedUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
 import {
   buildFinanceExportBuffer,
@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  const user = await getCurrentUser();
+  const user = await getProtectedUser();
   if (!user) return new NextResponse("Unauthorized", { status: 401 });
   if (
     !hasPermission(user.role, "FINANCE_VIEW") ||

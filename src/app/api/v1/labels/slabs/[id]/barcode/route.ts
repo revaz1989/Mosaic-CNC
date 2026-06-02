@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/current-user";
+import { getProtectedUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/db";
 import { generateCode128Svg } from "@/lib/barcode/code128";
@@ -10,7 +10,7 @@ export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const user = await getCurrentUser();
+  const user = await getProtectedUser();
   if (!user) return new NextResponse("Unauthorized", { status: 401 });
   if (!hasPermission(user.role, "SLABS_VIEW")) {
     return new NextResponse("Forbidden", { status: 403 });

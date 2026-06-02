@@ -10,29 +10,57 @@ export function ProjectQuantityForm({
   jobId,
   locale,
   quantity,
+  plannedDurationMinutes,
 }: {
   jobId: string;
   locale: string;
   quantity: number | null;
+  plannedDurationMinutes: number | null;
 }) {
   const t = useTranslations();
+  const plannedHours =
+    plannedDurationMinutes && plannedDurationMinutes > 0
+      ? String(plannedDurationMinutes / 60)
+      : "";
   return (
-    <form action={updateProjectAction} className="flex flex-col gap-1">
+    <form action={updateProjectAction} className="grid gap-3 sm:grid-cols-2">
       <input type="hidden" name="id" value={jobId} />
       <input type="hidden" name="locale" value={locale} />
-      <label htmlFor="tileQuantity" className="text-xs text-[var(--color-muted-foreground)]">
-        {t("project.tileQuantity")}
-      </label>
-      <input
-        key={`tq-${quantity ?? ""}`}
-        id="tileQuantity"
-        name="tileQuantity"
-        type="number"
-        min="0"
-        defaultValue={quantity ?? ""}
-        onBlur={(e) => e.currentTarget.form?.requestSubmit()}
-        className={`${controlClass} w-28`}
-      />
+      <div className="flex flex-col gap-1">
+        <label htmlFor="tileQuantity" className="text-xs text-[var(--color-muted-foreground)]">
+          {t("project.tileQuantity")}
+        </label>
+        <input
+          key={`tq-${quantity ?? ""}`}
+          id="tileQuantity"
+          name="tileQuantity"
+          type="number"
+          min="0"
+          defaultValue={quantity ?? ""}
+          onBlur={(e) => e.currentTarget.form?.requestSubmit()}
+          className={`${controlClass} w-32`}
+        />
+      </div>
+      <div className="flex flex-col gap-1">
+        <label
+          htmlFor="plannedDurationHours"
+          className="text-xs text-[var(--color-muted-foreground)]"
+        >
+          {t("project.plannedTime")}
+        </label>
+        <input
+          key={`pd-${plannedDurationMinutes ?? ""}`}
+          id="plannedDurationHours"
+          name="plannedDurationHours"
+          type="number"
+          min="0.25"
+          step="0.25"
+          defaultValue={plannedHours}
+          placeholder={t("project.plannedTimePlaceholder")}
+          onBlur={(e) => e.currentTarget.form?.requestSubmit()}
+          className={`${controlClass} w-32`}
+        />
+      </div>
     </form>
   );
 }

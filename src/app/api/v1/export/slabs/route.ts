@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getCurrentUser } from "@/lib/auth/current-user";
+import { getProtectedUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
 import { slabFilterSchema } from "@/lib/validation/slab";
 import { getSlabsForExport } from "@/server/services/inventory.service";
@@ -8,7 +8,7 @@ import { slabsToCsv } from "@/lib/csv/slabs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  const user = await getCurrentUser();
+  const user = await getProtectedUser();
   if (!user) return new NextResponse("Unauthorized", { status: 401 });
   if (!hasPermission(user.role, "SLABS_EXPORT")) {
     return new NextResponse("Forbidden", { status: 403 });

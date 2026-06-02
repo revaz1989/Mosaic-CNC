@@ -13,6 +13,7 @@ export type JobStatus = (typeof JOB_STATUSES)[number];
 
 export const createJobSchema = z.object({
   quoteId: z.string().min(1).nullish(),
+  plannedDurationHours: z.coerce.number().positive().optional(),
   notes: z.string().max(2000).nullish(),
 });
 export type CreateJobInput = z.infer<typeof createJobSchema>;

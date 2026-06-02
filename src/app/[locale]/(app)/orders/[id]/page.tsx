@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { setRequestLocale, getTranslations } from "next-intl/server";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, FileText, Printer } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
@@ -9,6 +9,7 @@ import { JobStatusBadge } from "@/components/production/job-status-badge";
 import {
   OrderStatusControls,
   CreateJobFromOrderButton,
+  CreateInvoiceFromOrderForm,
 } from "@/components/crm/crm-forms";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -45,6 +46,10 @@ export default async function OrderDetailPage({
 
   const canManageSales = hasPermission(user.role, "QUOTES_ACCEPT");
   const canManageJobs = hasPermission(user.role, "JOBS_MANAGE");
+  const canViewFinance = hasPermission(user.role, "FINANCE_VIEW");
+  const canManageFinance = hasPermission(user.role, "FINANCE_MANAGE");
+  const today = new Date().toISOString().slice(0, 10);
+  const invoice = order.revenues[0];
 
   return (
     <div className="flex flex-col gap-6">
@@ -80,6 +85,49 @@ export default async function OrderDetailPage({
           </CardHeader>
           <CardContent>
             <OrderStatusControls id={order.id} locale={locale} current={order.status} />
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {(canViewFinance && invoice) || canManageFinance ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("invoice.officialInvoice")}</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-wrap items-center gap-3">
+            {invoice ? (
+              <>
+                <div className="mr-auto">
+                  <p className="font-mono text-lg font-semibold">{invoice.docNumber}</p>
+                  <p className="text-sm text-[var(--color-muted-foreground)]">
+                    {formatDate(invoice.date, locale)} ·{" "}
+                    {formatCurrency(invoice.grossAmount.toString(), invoice.currency, locale)}
+                  </p>
+                </div>
+                <Button asChild variant="outline" size="sm">
+                  <Link href={`/finance/revenue/${invoice.id}`}>
+                    <FileText className="size-4" />
+                    {t("invoice.view")}
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" size="sm">
+                  <a
+                    href={`/${locale}/finance/revenue/${invoice.id}/print`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <Printer className="size-4" />
+                    {t("invoice.print")}
+                  </a>
+                </Button>
+              </>
+            ) : canManageFinance ? (
+              <CreateInvoiceFromOrderForm
+                orderId={order.id}
+                locale={locale}
+                today={today}
+              />
+            ) : null}
           </CardContent>
         </Card>
       ) : null}

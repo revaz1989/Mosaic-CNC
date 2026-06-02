@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/current-user";
+import { getProtectedUser } from "@/lib/auth/current-user";
 import { getUnreadCount } from "@/server/services/message.service";
 
 export const dynamic = "force-dynamic";
 
 // Total unread message count for the signed-in user — polled by the nav badge.
 export async function GET() {
-  const user = await getCurrentUser();
+  const user = await getProtectedUser();
   if (!user) return new NextResponse("Unauthorized", { status: 401 });
   const count = await getUnreadCount(user.id);
   return NextResponse.json({ count }, { headers: { "Cache-Control": "no-store" } });

@@ -17,6 +17,11 @@ function statusForRemaining(remaining: Decimal): SlabStatus {
   return remaining.lessThanOrEqualTo(0) ? "CONSUMED" : "PARTLY_USED";
 }
 
+function hoursToMinutes(hours: number | null | undefined): number | null {
+  if (hours == null || !Number.isFinite(hours) || hours <= 0) return null;
+  return Math.round(hours * 60);
+}
+
 // Default project lifecycle (1.8 / 1.11), seeded in order on every new project.
 const DEFAULT_PROJECT_STAGES = [
   "TEMPLATES",
@@ -80,6 +85,7 @@ export async function createJob(input: CreateJobInput, _actorId: string) {
         jobNumber,
         quoteId: input.quoteId ?? null,
         status: "PLANNED",
+        plannedDurationMinutes: hoursToMinutes(input.plannedDurationHours),
         notes: input.notes ?? null,
       },
     });
@@ -293,7 +299,11 @@ export async function advanceStage(
 /** Set a project's tile quantity and/or linked design pattern. */
 export async function updateProject(
   id: string,
-  data: { tileQuantity?: number | null; patternId?: string | null },
+  data: {
+    tileQuantity?: number | null;
+    patternId?: string | null;
+    plannedDurationMinutes?: number | null;
+  },
 ) {
   return prisma.productionJob.update({
     where: { id },

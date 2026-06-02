@@ -20,6 +20,24 @@ export interface Option {
   label: string;
 }
 
+function formText(
+  values: FinanceFormState["values"],
+  key: string,
+  fallback = "",
+): string {
+  const value = values?.[key];
+  return typeof value === "string" ? value : fallback;
+}
+
+function formBool(
+  values: FinanceFormState["values"],
+  key: string,
+  fallback = false,
+): boolean {
+  const value = values?.[key];
+  return typeof value === "boolean" ? value : fallback;
+}
+
 export function NewRevenueForm({
   locale,
   today,
@@ -44,12 +62,20 @@ export function NewRevenueForm({
     createRevenueAction,
     {},
   );
+  const dateValue = formText(state.values, "date", today);
+  const netValue = formText(state.values, "netAmount", prefill?.netAmount ?? "");
+  const customerValue = formText(state.values, "customerId", prefill?.customerId ?? "");
+  const orderValue = formText(state.values, "orderId", prefill?.orderId ?? "");
+  const vatValue = formText(state.values, "vatRate", String(defaultVatRate));
+  const descriptionValue = formText(state.values, "description");
+  const exemptValue = formBool(state.values, "isVatExempt");
+  const exportValue = formBool(state.values, "isExport");
   return (
     <form action={formAction} className="grid grid-cols-1 gap-4 md:grid-cols-2">
       <input type="hidden" name="locale" value={locale} />
       <div className="flex flex-col gap-2">
         <Label htmlFor="rev-date">{t("finance.date")}</Label>
-        <Input id="rev-date" name="date" type="date" defaultValue={today} required />
+        <Input id="rev-date" name="date" type="date" defaultValue={dateValue} required />
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="rev-net">{t("finance.netAmount")}</Label>
@@ -59,7 +85,7 @@ export function NewRevenueForm({
           type="number"
           step="0.01"
           min="0"
-          defaultValue={prefill?.netAmount ?? ""}
+          defaultValue={netValue}
           required
         />
       </div>
@@ -67,8 +93,9 @@ export function NewRevenueForm({
         <Label htmlFor="rev-customer">{t("crm.customer")}</Label>
         <select
           id="rev-customer"
+          key={`rev-customer-${customerValue}`}
           name="customerId"
-          defaultValue={prefill?.customerId ?? ""}
+          defaultValue={customerValue}
           className={selectClass}
         >
           <option value="">—</option>
@@ -83,8 +110,9 @@ export function NewRevenueForm({
         <Label htmlFor="rev-order">{t("finance.order")}</Label>
         <select
           id="rev-order"
+          key={`rev-order-${orderValue}`}
           name="orderId"
-          defaultValue={prefill?.orderId ?? ""}
+          defaultValue={orderValue}
           className={selectClass}
         >
           <option value="">—</option>
@@ -104,19 +132,31 @@ export function NewRevenueForm({
           step="0.001"
           min="0"
           max="100"
-          defaultValue={defaultVatRate}
+          defaultValue={vatValue}
         />
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="rev-desc">{t("finance.description")}</Label>
-        <Input id="rev-desc" name="description" />
+        <Input id="rev-desc" name="description" defaultValue={descriptionValue} />
       </div>
       <div className="flex flex-wrap items-center gap-4 md:col-span-2">
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" name="isVatExempt" /> {t("finance.vatExempt")}
+          <input
+            key={`rev-exempt-${String(exemptValue)}`}
+            type="checkbox"
+            name="isVatExempt"
+            defaultChecked={exemptValue}
+          />{" "}
+          {t("finance.vatExempt")}
         </label>
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" name="isExport" /> {t("finance.export")}
+          <input
+            key={`rev-export-${String(exportValue)}`}
+            type="checkbox"
+            name="isExport"
+            defaultChecked={exportValue}
+          />{" "}
+          {t("finance.export")}
         </label>
       </div>
       {state.error ? (
@@ -157,6 +197,20 @@ export function NewExpenseForm({
     createExpenseAction,
     {},
   );
+  const dateValue = formText(state.values, "date", today);
+  const netValue = formText(state.values, "netAmount", prefill?.netAmount ?? "");
+  const categoryValue = formText(state.values, "category", prefill?.category ?? "OTHER");
+  const supplierValue = formText(state.values, "supplierId", prefill?.supplierId ?? "");
+  const vatValue = formText(state.values, "vatRate", String(defaultVatRate));
+  const documentRefValue = formText(state.values, "documentRef");
+  const descriptionValue = formText(
+    state.values,
+    "description",
+    prefill?.slabCode ? `${prefill.slabCode}` : "",
+  );
+  const vatDeductibleValue = formBool(state.values, "vatDeductible", true);
+  const businessRelatedValue = formBool(state.values, "isBusinessRelated", true);
+  const reverseChargeValue = formBool(state.values, "reverseCharge");
   return (
     <form action={formAction} className="grid grid-cols-1 gap-4 md:grid-cols-2">
       <input type="hidden" name="locale" value={locale} />
@@ -165,7 +219,7 @@ export function NewExpenseForm({
       ) : null}
       <div className="flex flex-col gap-2">
         <Label htmlFor="exp-date">{t("finance.date")}</Label>
-        <Input id="exp-date" name="date" type="date" defaultValue={today} required />
+        <Input id="exp-date" name="date" type="date" defaultValue={dateValue} required />
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="exp-net">{t("finance.netAmount")}</Label>
@@ -175,7 +229,7 @@ export function NewExpenseForm({
           type="number"
           step="0.01"
           min="0"
-          defaultValue={prefill?.netAmount ?? ""}
+          defaultValue={netValue}
           required
         />
       </div>
@@ -183,8 +237,9 @@ export function NewExpenseForm({
         <Label htmlFor="exp-category">{t("finance.category")}</Label>
         <select
           id="exp-category"
+          key={`exp-category-${categoryValue}`}
           name="category"
-          defaultValue={prefill?.category ?? "OTHER"}
+          defaultValue={categoryValue}
           className={selectClass}
           required
         >
@@ -199,8 +254,9 @@ export function NewExpenseForm({
         <Label htmlFor="exp-supplier">{t("inventory.supplier")}</Label>
         <select
           id="exp-supplier"
+          key={`exp-supplier-${supplierValue}`}
           name="supplierId"
-          defaultValue={prefill?.supplierId ?? ""}
+          defaultValue={supplierValue}
           className={selectClass}
         >
           <option value="">—</option>
@@ -220,32 +276,48 @@ export function NewExpenseForm({
           step="0.001"
           min="0"
           max="100"
-          defaultValue={defaultVatRate}
+          defaultValue={vatValue}
         />
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="exp-docref">{t("finance.documentRef")}</Label>
-        <Input id="exp-docref" name="documentRef" />
+        <Input id="exp-docref" name="documentRef" defaultValue={documentRefValue} />
       </div>
       <div className="flex flex-col gap-2 md:col-span-2">
         <Label htmlFor="exp-desc">{t("finance.description")}</Label>
         <Input
           id="exp-desc"
           name="description"
-          defaultValue={prefill?.slabCode ? `${prefill.slabCode}` : ""}
+          defaultValue={descriptionValue}
         />
       </div>
       <div className="flex flex-wrap items-center gap-4 md:col-span-2">
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" name="vatDeductible" defaultChecked />{" "}
+          <input
+            key={`exp-deductible-${String(vatDeductibleValue)}`}
+            type="checkbox"
+            name="vatDeductible"
+            defaultChecked={vatDeductibleValue}
+          />{" "}
           {t("finance.vatDeductible")}
         </label>
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" name="isBusinessRelated" defaultChecked />{" "}
+          <input
+            key={`exp-business-${String(businessRelatedValue)}`}
+            type="checkbox"
+            name="isBusinessRelated"
+            defaultChecked={businessRelatedValue}
+          />{" "}
           {t("finance.businessRelated")}
         </label>
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" name="reverseCharge" /> {t("finance.reverseCharge")}
+          <input
+            key={`exp-reverse-${String(reverseChargeValue)}`}
+            type="checkbox"
+            name="reverseCharge"
+            defaultChecked={reverseChargeValue}
+          />{" "}
+          {t("finance.reverseCharge")}
         </label>
       </div>
       {state.error ? (

@@ -21,14 +21,29 @@ export const getCurrentUser = cache(async (): Promise<User | null> => {
   return session.user;
 });
 
+export function canUseProtectedApp(user: User | null): user is User {
+  return Boolean(user && !user.mustChangePassword);
+}
+
+export async function getProtectedUser(): Promise<User | null> {
+  const user = await getCurrentUser();
+  return canUseProtectedApp(user) ? user : null;
+}
+
 export async function requireUser(): Promise<User> {
   const user = await getCurrentUser();
   if (!user) throw new UnauthorizedError();
   return user;
 }
 
+export async function requireProtectedUser(): Promise<User> {
+  const user = await getProtectedUser();
+  if (!user) throw new UnauthorizedError();
+  return user;
+}
+
 export async function requirePermission(permission: Permission): Promise<User> {
-  const user = await requireUser();
+  const user = await requireProtectedUser();
   assertPermission(user.role, permission);
   return user;
 }
@@ -36,6 +51,6 @@ export async function requirePermission(permission: Permission): Promise<User> {
 export async function currentUserHasPermission(
   permission: Permission,
 ): Promise<boolean> {
-  const user = await getCurrentUser();
+  const user = await getProtectedUser();
   return user ? hasPermission(user.role, permission) : false;
 }

@@ -9,12 +9,14 @@ import {
   markTaxReturnPaid,
   recordDividend,
   createFixedAsset,
+  postFixedAssetDepreciation,
 } from "@/server/services/tax.service";
 import { recordAudit } from "@/server/services/audit.service";
 import {
   periodSchema,
   recordDividendSchema,
   createFixedAssetSchema,
+  postFixedAssetDepreciationSchema,
 } from "@/lib/validation/finance";
 import { routing, type AppLocale } from "@/i18n/routing";
 
@@ -31,6 +33,7 @@ function checkbox(formData: FormData, key: string): boolean {
 export interface TaxFormState {
   error?: string;
   success?: boolean;
+  values?: Record<string, string | boolean | undefined>;
 }
 
 function getLocale(formData: FormData): AppLocale {
@@ -77,7 +80,7 @@ export async function markVatPaidAction(formData: FormData): Promise<void> {
   const id = String(formData.get("id") ?? "");
   const actor = await requirePermission("TAX_MANAGE");
   if (!id) return;
-  await markTaxReturnPaid(id);
+  await markTaxReturnPaid(id, actor.id);
   await recordAudit({
     actorId: actor.id,
     action: "tax.return.paid",
@@ -85,6 +88,9 @@ export async function markVatPaidAction(formData: FormData): Promise<void> {
     entityId: id,
   });
   revalidatePath(`/${locale}/finance/taxes`);
+  revalidatePath(`/${locale}/finance/accounts`);
+  revalidatePath(`/${locale}/finance/journal`);
+  revalidatePath(`/${locale}/finance/reports`);
 }
 
 export async function recordDividendAction(
@@ -116,6 +122,9 @@ export async function recordDividendAction(
   revalidatePath(`/${locale}/finance/dividends`);
   revalidatePath(`/${locale}/finance/taxes`);
   revalidatePath(`/${locale}/finance/summary`);
+  revalidatePath(`/${locale}/finance/accounts`);
+  revalidatePath(`/${locale}/finance/journal`);
+  revalidatePath(`/${locale}/finance/reports`);
   return { success: true };
 }
 
@@ -136,7 +145,7 @@ export async function createFixedAssetAction(
       notes: optText(formData, "notes"),
     });
     if (!parsed.success) return { error: "errors.validationError" };
-    const asset = await createFixedAsset(parsed.data);
+    const asset = await createFixedAsset(parsed.data, actor.id);
     await recordAudit({
       actorId: actor.id,
       action: "asset.create",
@@ -149,5 +158,49 @@ export async function createFixedAssetAction(
   }
   revalidatePath(`/${locale}/finance/assets`);
   revalidatePath(`/${locale}/finance/summary`);
+  revalidatePath(`/${locale}/finance/accounts`);
+  revalidatePath(`/${locale}/finance/journal`);
+  revalidatePath(`/${locale}/finance/reports`);
   return { success: true };
+}
+
+export async function postFixedAssetDepreciationAction(
+  _prev: TaxFormState,
+  formData: FormData,
+): Promise<TaxFormState> {
+  const locale = getLocale(formData);
+  const values: NonNullable<TaxFormState["values"]> = {
+    assetId: optText(formData, "assetId"),
+    year: optText(formData, "year"),
+  };
+  try {
+    const actor = await requirePermission("FINANCE_MANAGE");
+    const parsed = postFixedAssetDepreciationSchema.safeParse({
+      assetId: values.assetId,
+      year: values.year,
+    });
+    if (!parsed.success) return { error: "errors.validationError", values };
+    const result = await postFixedAssetDepreciation(parsed.data, actor.id);
+    await recordAudit({
+      actorId: actor.id,
+      action: result.alreadyPosted
+        ? "asset.depreciation_existing"
+        : "asset.depreciation_post",
+      entityType: "FixedAsset",
+      entityId: result.asset.id,
+      metadata: {
+        year: parsed.data.year,
+        amount: result.amount,
+        entryNumber: result.entry.entryNumber,
+      },
+    });
+  } catch (error) {
+    return { error: isAppError(error) ? error.messageKey : "errors.internalError", values };
+  }
+  revalidatePath(`/${locale}/finance/assets`);
+  revalidatePath(`/${locale}/finance/summary`);
+  revalidatePath(`/${locale}/finance/accounts`);
+  revalidatePath(`/${locale}/finance/journal`);
+  revalidatePath(`/${locale}/finance/reports`);
+  return { success: true, values };
 }

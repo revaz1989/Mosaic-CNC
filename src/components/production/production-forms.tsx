@@ -57,6 +57,25 @@ export function NewJobForm({
         </select>
       </div>
       <div className="flex flex-col gap-2">
+        <Label htmlFor="plannedDurationHours">
+          {t("project.plannedTime")}{" "}
+          <span className="text-[var(--color-muted-foreground)]">
+            ({t("common.optional")})
+          </span>
+        </Label>
+        <Input
+          id="plannedDurationHours"
+          name="plannedDurationHours"
+          type="number"
+          step="0.25"
+          min="0.25"
+          placeholder={t("project.plannedTimePlaceholder")}
+        />
+        <p className="text-xs text-[var(--color-muted-foreground)]">
+          {t("project.plannedTimeHint")}
+        </p>
+      </div>
+      <div className="flex flex-col gap-2">
         <Label htmlFor="notes">{t("common.notes")}</Label>
         <Input id="notes" name="notes" />
       </div>

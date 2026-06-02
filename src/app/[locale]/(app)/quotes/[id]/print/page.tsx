@@ -71,7 +71,9 @@ export default async function QuotePrintPage({
             </div>
           </div>
           <div className="shrink-0 text-right">
-            <p className="text-xl font-bold uppercase tracking-wide">{t("invoice.title")}</p>
+            <p className="text-xl font-bold uppercase tracking-wide">
+              {t("invoice.estimateTitle")}
+            </p>
             <p className="mt-1 font-mono text-sm">{quote.quoteNumber}</p>
             <p className="text-sm text-neutral-600">
               {t("invoice.date")}: {formatDate(quote.createdAt, locale)}

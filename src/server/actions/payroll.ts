@@ -7,9 +7,14 @@ import {
   createEmployee,
   setEmployeeActive,
   runPayroll,
+  paySalariesForPayroll,
 } from "@/server/services/payroll.service";
 import { recordAudit } from "@/server/services/audit.service";
-import { createEmployeeSchema, periodSchema } from "@/lib/validation/finance";
+import {
+  createEmployeeSchema,
+  payPayrollSchema,
+  periodSchema,
+} from "@/lib/validation/finance";
 import { routing, type AppLocale } from "@/i18n/routing";
 
 function getLocale(formData: FormData): AppLocale {
@@ -32,6 +37,7 @@ function checkbox(formData: FormData, key: string): boolean {
 export interface PayrollFormState {
   error?: string;
   success?: boolean;
+  values?: Record<string, string | boolean | undefined>;
 }
 
 export async function createEmployeeAction(
@@ -39,17 +45,25 @@ export async function createEmployeeAction(
   formData: FormData,
 ): Promise<PayrollFormState> {
   const locale = getLocale(formData);
+  const values: NonNullable<PayrollFormState["values"]> = {
+    name: optText(formData, "name"),
+    position: optText(formData, "position"),
+    personalNo: optText(formData, "personalNo"),
+    grossSalary: optText(formData, "grossSalary"),
+    pensionOptIn: checkbox(formData, "pensionOptIn"),
+    startedAt: optText(formData, "startedAt"),
+  };
   try {
     const actor = await requirePermission("FINANCE_MANAGE");
     const parsed = createEmployeeSchema.safeParse({
-      name: optText(formData, "name"),
-      position: optText(formData, "position"),
-      personalNo: optText(formData, "personalNo"),
-      grossSalary: formData.get("grossSalary"),
-      pensionOptIn: checkbox(formData, "pensionOptIn"),
-      startedAt: optText(formData, "startedAt"),
+      name: values.name,
+      position: values.position,
+      personalNo: values.personalNo,
+      grossSalary: values.grossSalary,
+      pensionOptIn: values.pensionOptIn,
+      startedAt: values.startedAt,
     });
-    if (!parsed.success) return { error: "errors.validationError" };
+    if (!parsed.success) return { error: "errors.validationError", values };
     const emp = await createEmployee(parsed.data);
     await recordAudit({
       actorId: actor.id,
@@ -59,7 +73,7 @@ export async function createEmployeeAction(
       metadata: { name: emp.name },
     });
   } catch (error) {
-    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+    return { error: isAppError(error) ? error.messageKey : "errors.internalError", values };
   }
   revalidatePath(`/${locale}/finance/payroll`);
   return { success: true };
@@ -82,19 +96,71 @@ export async function setEmployeeActiveAction(formData: FormData): Promise<void>
   revalidatePath(`/${locale}/finance/payroll`);
 }
 
-export async function runPayrollAction(formData: FormData): Promise<void> {
+export async function runPayrollAction(
+  _prev: PayrollFormState,
+  formData: FormData,
+): Promise<PayrollFormState> {
   const locale = getLocale(formData);
-  const actor = await requirePermission("FINANCE_MANAGE");
-  const parsed = periodSchema.safeParse(String(formData.get("period") ?? ""));
-  if (!parsed.success) return;
-  const run = await runPayroll(parsed.data);
-  await recordAudit({
-    actorId: actor.id,
-    action: "payroll.run",
-    entityType: "PayrollRun",
-    entityId: run.id,
-    metadata: { period: parsed.data },
-  });
+  const values: NonNullable<PayrollFormState["values"]> = {
+    period: optText(formData, "period"),
+  };
+  try {
+    const actor = await requirePermission("FINANCE_MANAGE");
+    const parsed = periodSchema.safeParse(values.period ?? "");
+    if (!parsed.success) return { error: "errors.validationError", values };
+    const run = await runPayroll(parsed.data, actor.id);
+    await recordAudit({
+      actorId: actor.id,
+      action: "payroll.run",
+      entityType: "PayrollRun",
+      entityId: run.id,
+      metadata: { period: parsed.data },
+    });
+  } catch (error) {
+    return { error: isAppError(error) ? error.messageKey : "errors.internalError", values };
+  }
   revalidatePath(`/${locale}/finance/payroll`);
   revalidatePath(`/${locale}/finance/taxes`);
+  revalidatePath(`/${locale}/finance/accounts`);
+  revalidatePath(`/${locale}/finance/journal`);
+  revalidatePath(`/${locale}/finance/reports`);
+  return { success: true, values };
+}
+
+export async function paySalariesAction(
+  _prev: PayrollFormState,
+  formData: FormData,
+): Promise<PayrollFormState> {
+  const locale = getLocale(formData);
+  const values: NonNullable<PayrollFormState["values"]> = {
+    period: optText(formData, "period"),
+    paidAt: optText(formData, "paidAt"),
+  };
+  try {
+    const actor = await requirePermission("FINANCE_MANAGE");
+    const parsed = payPayrollSchema.safeParse({
+      period: values.period,
+      paidAt: values.paidAt,
+    });
+    if (!parsed.success) return { error: "errors.validationError", values };
+    const result = await paySalariesForPayroll(parsed.data, actor.id);
+    await recordAudit({
+      actorId: actor.id,
+      action: "payroll.salary_payment",
+      entityType: "PayrollRun",
+      entityId: result.run.id,
+      metadata: {
+        period: result.run.period,
+        entryNumber: result.entry.entryNumber,
+        totalNet: result.run.totalNet.toString(),
+      },
+    });
+  } catch (error) {
+    return { error: isAppError(error) ? error.messageKey : "errors.internalError", values };
+  }
+  revalidatePath(`/${locale}/finance/payroll`);
+  revalidatePath(`/${locale}/finance/accounts`);
+  revalidatePath(`/${locale}/finance/journal`);
+  revalidatePath(`/${locale}/finance/reports`);
+  return { success: true, values };
 }

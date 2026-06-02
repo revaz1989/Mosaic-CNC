@@ -48,6 +48,7 @@ export async function createJobAction(
     const user = await requirePermission("JOBS_MANAGE");
     const parsed = createJobSchema.safeParse({
       quoteId: optText(formData, "quoteId"),
+      plannedDurationHours: optText(formData, "plannedDurationHours"),
       notes: optText(formData, "notes"),
     });
     if (!parsed.success) return { error: "errors.validationError" };
@@ -163,7 +164,11 @@ export async function updateProjectAction(formData: FormData): Promise<void> {
   const id = String(formData.get("id") ?? "");
   if (!id) return;
 
-  const data: { tileQuantity?: number | null; patternId?: string | null } = {};
+  const data: {
+    tileQuantity?: number | null;
+    patternId?: string | null;
+    plannedDurationMinutes?: number | null;
+  } = {};
   if (formData.has("tileQuantity")) {
     const raw = String(formData.get("tileQuantity") ?? "").trim();
     if (raw === "") {
@@ -176,6 +181,17 @@ export async function updateProjectAction(formData: FormData): Promise<void> {
   if (formData.has("patternId")) {
     const p = String(formData.get("patternId") ?? "").trim();
     data.patternId = p === "" ? null : p;
+  }
+  if (formData.has("plannedDurationHours")) {
+    const raw = String(formData.get("plannedDurationHours") ?? "").trim();
+    if (raw === "") {
+      data.plannedDurationMinutes = null;
+    } else {
+      const hours = Number(raw);
+      if (Number.isFinite(hours) && hours > 0) {
+        data.plannedDurationMinutes = Math.round(hours * 60);
+      }
+    }
   }
   if (Object.keys(data).length === 0) return;
 

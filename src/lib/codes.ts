@@ -40,6 +40,10 @@ export function formatDividendNumber(year: number, seq: number): string {
   return `DIV-${yy(year)}-${String(seq).padStart(6, "0")}`;
 }
 
+export function formatJournalNumber(year: number, seq: number): string {
+  return `JE-${yy(year)}-${String(seq).padStart(6, "0")}`;
+}
+
 /** Atomically increment a named counter inside a transaction. */
 async function nextSequence(
   tx: Prisma.TransactionClient,
@@ -132,4 +136,13 @@ export async function nextDividendNumber(
   const year = now.getUTCFullYear();
   const seq = await nextSequence(tx, `dividend:${year}`);
   return formatDividendNumber(year, seq);
+}
+
+export async function nextJournalNumber(
+  tx: Prisma.TransactionClient,
+  now: Date = new Date(),
+): Promise<string> {
+  const year = now.getUTCFullYear();
+  const seq = await nextSequence(tx, `journal:${year}`);
+  return formatJournalNumber(year, seq);
 }

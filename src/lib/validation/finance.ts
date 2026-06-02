@@ -21,12 +21,20 @@ export const createRevenueSchema = z.object({
   customerId: z.string().min(1).nullish(),
   orderId: z.string().min(1).nullish(),
   description: z.string().max(500).nullish(),
-  netAmount: z.coerce.number().nonnegative(),
+  netAmount: z.coerce.number().positive(),
   vatRate: z.coerce.number().min(0).max(100).default(18),
   isVatExempt: z.boolean().default(false),
   isExport: z.boolean().default(false),
 });
 export type CreateRevenueInput = z.infer<typeof createRevenueSchema>;
+
+export const createInvoiceFromOrderSchema = z.object({
+  orderId: z.string().min(1),
+  date: z.coerce.date(),
+});
+export type CreateInvoiceFromOrderInput = z.infer<
+  typeof createInvoiceFromOrderSchema
+>;
 
 // "YYYY-MM" — a VAT/payroll filing period.
 export const periodSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
@@ -51,7 +59,7 @@ export type RecordDividendInput = z.infer<typeof recordDividendSchema>;
 export const createFixedAssetSchema = z.object({
   name: z.string().trim().min(1).max(200),
   acquiredAt: z.coerce.date(),
-  cost: z.coerce.number().nonnegative(),
+  cost: z.coerce.number().positive(),
   bookValue: z.coerce.number().nonnegative(),
   depreciationRatePercent: z.coerce.number().min(0).max(100).default(0),
   isRealEstate: z.boolean().default(false),
@@ -61,15 +69,29 @@ export type CreateFixedAssetInput = z.infer<typeof createFixedAssetSchema>;
 
 export const yearSchema = z.coerce.number().int().min(2000).max(2100);
 
+export const postFixedAssetDepreciationSchema = z.object({
+  assetId: z.string().min(1),
+  year: yearSchema,
+});
+export type PostFixedAssetDepreciationInput = z.infer<
+  typeof postFixedAssetDepreciationSchema
+>;
+
 export const createEmployeeSchema = z.object({
   name: z.string().trim().min(1).max(200),
   position: z.string().max(200).nullish(),
   personalNo: z.string().max(20).nullish(),
-  grossSalary: z.coerce.number().nonnegative(),
+  grossSalary: z.coerce.number().positive(),
   pensionOptIn: z.boolean().default(true),
   startedAt: z.coerce.date().nullish(),
 });
 export type CreateEmployeeInput = z.infer<typeof createEmployeeSchema>;
+
+export const payPayrollSchema = z.object({
+  period: periodSchema,
+  paidAt: z.coerce.date(),
+});
+export type PayPayrollInput = z.infer<typeof payPayrollSchema>;
 
 export const createExpenseSchema = z.object({
   date: z.coerce.date(),
@@ -77,7 +99,7 @@ export const createExpenseSchema = z.object({
   slabId: z.string().min(1).nullish(),
   category: z.enum(EXPENSE_CATEGORIES),
   description: z.string().max(500).nullish(),
-  netAmount: z.coerce.number().nonnegative(),
+  netAmount: z.coerce.number().positive(),
   vatRate: z.coerce.number().min(0).max(100).default(18),
   vatDeductible: z.boolean().default(true),
   isBusinessRelated: z.boolean().default(true),

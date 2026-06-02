@@ -1,14 +1,21 @@
 import { prisma } from "@/lib/db";
 import { Decimal, money } from "@/lib/decimal";
 import { nextRevenueNumber, nextExpenseNumber } from "@/lib/codes";
-import { NotFoundError } from "@/lib/errors";
+import { NotFoundError, ValidationError } from "@/lib/errors";
 import { vatOnNet } from "@/lib/tax/vat";
 import { computeManagementProfit } from "@/lib/tax/profit";
 import { getTaxSettings } from "@/server/services/settings.service";
+import { createSystemJournalEntry } from "@/server/services/accounting.service";
+import {
+  buildExpensePostingLines,
+  buildRevenuePostingLines,
+} from "@/lib/accounting/postings";
 import type {
+  CreateInvoiceFromOrderInput,
   CreateRevenueInput,
   CreateExpenseInput,
 } from "@/lib/validation/finance";
+import type { Prisma } from "@/generated/prisma";
 
 function dateWhere(range?: { from?: Date; to?: Date }) {
   const date: { gte?: Date; lte?: Date } = {};
@@ -19,34 +26,151 @@ function dateWhere(range?: { from?: Date; to?: Date }) {
 
 // --- Revenue -------------------------------------------------------------
 
+interface CreateRevenueOptions {
+  idempotentByOrder?: boolean;
+}
+
+export function buildOrderInvoiceRevenueInput(input: {
+  orderId: string;
+  orderNumber: string;
+  customerId: string;
+  date: Date;
+  quoteTitle?: string | null;
+  quotedPrice: string | number;
+  vatRate: string | number;
+}): CreateRevenueInput {
+  return {
+    date: input.date,
+    customerId: input.customerId,
+    orderId: input.orderId,
+    description:
+      input.quoteTitle && input.quoteTitle.trim() !== ""
+        ? input.quoteTitle.trim()
+        : `Invoice for ${input.orderNumber}`,
+    netAmount: Number(input.quotedPrice),
+    vatRate: Number(input.vatRate),
+    isVatExempt: false,
+    isExport: false,
+  };
+}
+
+async function createRevenueInTx(
+  tx: Prisma.TransactionClient,
+  input: CreateRevenueInput,
+  actorId?: string,
+  options: CreateRevenueOptions = {},
+) {
+  if (input.orderId) {
+    const existing = await tx.revenueEntry.findFirst({
+      where: {
+        orderId: input.orderId,
+        status: { not: "CANCELLED" },
+      },
+      orderBy: { createdAt: "asc" },
+    });
+    if (existing) {
+      if (options.idempotentByOrder) return { entry: existing, created: false };
+      throw new ValidationError(undefined, "invoice.alreadyExistsForOrder");
+    }
+  }
+
+  const net = new Decimal(input.netAmount);
+  const zeroRated = input.isVatExempt || input.isExport; // exempt (Art.170+) or export 0%
+  const vat = zeroRated ? new Decimal(0) : new Decimal(vatOnNet(net, input.vatRate));
+  const gross = net.add(vat);
+  const docNumber = await nextRevenueNumber(tx);
+  const entry = await tx.revenueEntry.create({
+    data: {
+      docNumber,
+      date: input.date,
+      customerId: input.customerId ?? null,
+      orderId: input.orderId ?? null,
+      description: input.description ?? null,
+      netAmount: money(net).toString(),
+      vatRate: new Decimal(input.vatRate).toString(),
+      vatAmount: money(vat).toString(),
+      grossAmount: money(gross).toString(),
+      isVatExempt: input.isVatExempt,
+      isExport: input.isExport,
+      status: "CONFIRMED",
+      createdById: actorId ?? null,
+    },
+  });
+  await createSystemJournalEntry(
+    tx,
+    {
+      date: entry.date,
+      memo: entry.description ?? "Revenue",
+      sourceType: "REVENUE_ENTRY",
+      sourceId: entry.id,
+      sourceNumber: entry.docNumber,
+      lines: buildRevenuePostingLines({
+        netAmount: entry.netAmount.toString(),
+        vatAmount: entry.vatAmount.toString(),
+        isExport: entry.isExport,
+        customerId: entry.customerId,
+        orderId: entry.orderId,
+      }),
+    },
+    actorId,
+  );
+  return { entry, created: true };
+}
+
 /** Create a confirmed revenue entry; derives VAT + gross from net. */
 export async function createRevenue(
   input: CreateRevenueInput,
   actorId?: string,
 ) {
-  const net = new Decimal(input.netAmount);
-  const zeroRated = input.isVatExempt || input.isExport; // exempt (Art.170+) or export 0%
-  const vat = zeroRated ? new Decimal(0) : new Decimal(vatOnNet(net, input.vatRate));
-  const gross = net.add(vat);
+  const result = await prisma.$transaction((tx) =>
+    createRevenueInTx(tx, input, actorId),
+  );
+  return result.entry;
+}
+
+export async function createInvoiceFromOrder(
+  input: CreateInvoiceFromOrderInput,
+  actorId?: string,
+) {
+  const settings = await getTaxSettings();
   return prisma.$transaction(async (tx) => {
-    const docNumber = await nextRevenueNumber(tx);
-    return tx.revenueEntry.create({
-      data: {
-        docNumber,
-        date: input.date,
-        customerId: input.customerId ?? null,
-        orderId: input.orderId ?? null,
-        description: input.description ?? null,
-        netAmount: money(net).toString(),
-        vatRate: new Decimal(input.vatRate).toString(),
-        vatAmount: money(vat).toString(),
-        grossAmount: money(gross).toString(),
-        isVatExempt: input.isVatExempt,
-        isExport: input.isExport,
-        status: "CONFIRMED",
-        createdById: actorId ?? null,
+    const order = await tx.order.findUnique({
+      where: { id: input.orderId },
+      select: {
+        id: true,
+        orderNumber: true,
+        customerId: true,
+        quoteId: true,
       },
     });
+    if (!order) throw new NotFoundError();
+    if (!order.customerId) {
+      throw new ValidationError(undefined, "invoice.customerRequired");
+    }
+    if (!order.quoteId) {
+      throw new ValidationError(undefined, "invoice.orderNeedsQuote");
+    }
+
+    const quote = await tx.quote.findUnique({
+      where: { id: order.quoteId },
+      select: { title: true, quotedPrice: true },
+    });
+    if (!quote) throw new NotFoundError();
+
+    return createRevenueInTx(
+      tx,
+      buildOrderInvoiceRevenueInput({
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        customerId: order.customerId,
+        date: input.date,
+        quoteTitle: quote.title,
+        quotedPrice: quote.quotedPrice.toString(),
+        vatRate: settings.vatRate,
+      }),
+      actorId,
+      { idempotentByOrder: true },
+    );
   });
 }
 
@@ -58,6 +182,31 @@ export async function listRevenue(range?: { from?: Date; to?: Date }) {
     include: {
       customer: { select: { displayName: true } },
       order: { select: { orderNumber: true } },
+    },
+  });
+}
+
+export async function getRevenueEntry(id: string) {
+  return prisma.revenueEntry.findUnique({
+    where: { id },
+    include: {
+      customer: {
+        select: {
+          id: true,
+          displayName: true,
+          contactName: true,
+          phone: true,
+          email: true,
+          address: true,
+        },
+      },
+      order: {
+        select: {
+          id: true,
+          orderNumber: true,
+          quoteId: true,
+        },
+      },
     },
   });
 }
@@ -77,7 +226,7 @@ export async function createExpense(
   const gross = input.reverseCharge ? net : net.add(vat);
   return prisma.$transaction(async (tx) => {
     const docNumber = await nextExpenseNumber(tx);
-    return tx.expenseEntry.create({
+    const entry = await tx.expenseEntry.create({
       data: {
         docNumber,
         date: input.date,
@@ -97,6 +246,29 @@ export async function createExpense(
         createdById: actorId ?? null,
       },
     });
+    await createSystemJournalEntry(
+      tx,
+      {
+        date: entry.date,
+        memo: entry.description ?? entry.category,
+        sourceType: "EXPENSE_ENTRY",
+        sourceId: entry.id,
+        sourceNumber: entry.docNumber,
+        lines: buildExpensePostingLines({
+          category: entry.category,
+          netAmount: entry.netAmount.toString(),
+          vatRate: entry.vatRate.toString(),
+          inputVatAmount: entry.inputVatAmount.toString(),
+          grossAmount: entry.grossAmount.toString(),
+          vatDeductible: entry.vatDeductible,
+          reverseCharge: entry.reverseCharge,
+          supplierId: entry.supplierId,
+          slabId: entry.slabId,
+        }),
+      },
+      actorId,
+    );
+    return entry;
   });
 }
 

@@ -39,7 +39,6 @@ import {
 import { formatCurrency, formatDateTime, formatNumber } from "@/lib/format";
 import { Decimal } from "@/lib/decimal";
 import {
-  estimateSchedule,
   workingDays,
   currentStageKind,
 } from "@/lib/production/schedule";
@@ -91,15 +90,10 @@ export default async function JobDetailPage({
       : null;
   const patternGeo = (job.pattern?.geometry ?? {}) as unknown as { svg?: string };
 
-  const templateCount =
-    job.stages.find((s) => s.kind === "TEMPLATES")?.quantity ?? null;
-  const schedule = estimateSchedule({
-    stages: job.stages.map((s) => ({ kind: s.kind, status: s.status })),
-    templateCount,
-    tileQuantity: job.tileQuantity,
-  });
-  const remainingDays = workingDays(schedule.remainingMinutes);
   const currentStage = currentStageKind(job.stages);
+  const plannedMinutes = job.plannedDurationMinutes ?? null;
+  const plannedHours = plannedMinutes ? plannedMinutes / 60 : null;
+  const plannedDays = plannedMinutes ? workingDays(plannedMinutes) : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -190,6 +184,7 @@ export default async function JobDetailPage({
                 jobId={job.id}
                 locale={locale}
                 quantity={job.tileQuantity}
+                plannedDurationMinutes={job.plannedDurationMinutes}
               />
             ) : null}
             {perTilePrice ? (
@@ -250,26 +245,28 @@ export default async function JobDetailPage({
           <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
             <div className="flex flex-col">
               <dt className="text-[var(--color-muted-foreground)]">
-                {t("project.estimatedEffort")}
+                {t("project.plannedTime")}
               </dt>
               <dd className="text-lg font-semibold">
-                {formatNumber(schedule.totalMinutes / 60, locale, 1)}{" "}
-                {t("project.hoursUnit")}
+                {plannedHours == null
+                  ? t("project.notSet")
+                  : `${formatNumber(plannedHours, locale, 1)} ${t("project.hoursUnit")}`}
               </dd>
               <dd className="text-xs text-[var(--color-muted-foreground)]">
-                ≈ {workingDays(schedule.totalMinutes)} {t("project.workingDays")}
+                {t("project.userPlannedTime")}
               </dd>
             </div>
             <div className="flex flex-col">
               <dt className="text-[var(--color-muted-foreground)]">
-                {t("project.remaining")}
+                {t("project.plannedWorkingDays")}
               </dt>
               <dd className="text-lg font-semibold">
-                {formatNumber(schedule.remainingMinutes / 60, locale, 1)}{" "}
-                {t("project.hoursUnit")}
+                {plannedDays == null
+                  ? t("project.notSet")
+                  : `${plannedDays} ${t("project.workingDays")}`}
               </dd>
               <dd className="text-xs text-[var(--color-muted-foreground)]">
-                ≈ {remainingDays} {t("project.workingDays")}
+                {t("project.plannedWorkingDaysHint")}
               </dd>
             </div>
             <div className="flex flex-col">

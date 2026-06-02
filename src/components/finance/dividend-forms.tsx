@@ -8,6 +8,7 @@ import { DIVIDEND_RECIPIENTS } from "@/lib/validation/finance";
 import {
   recordDividendAction,
   createFixedAssetAction,
+  postFixedAssetDepreciationAction,
   type TaxFormState,
 } from "@/server/actions/tax";
 import { Button } from "@/components/ui/button";
@@ -230,6 +231,102 @@ export function NewFixedAssetForm({
       <div className="md:col-span-2">
         <Button type="submit" disabled={pending}>
           {t("asset.addAsset")}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export interface FixedAssetDepreciationOption {
+  id: string;
+  name: string;
+  bookValue: string;
+  depreciationRatePercent: string;
+}
+
+function stateText(
+  values: TaxFormState["values"],
+  key: string,
+  fallback = "",
+): string {
+  const value = values?.[key];
+  return typeof value === "string" ? value : fallback;
+}
+
+export function FixedAssetDepreciationForm({
+  locale,
+  year,
+  assets,
+}: {
+  locale: string;
+  year: number;
+  assets: FixedAssetDepreciationOption[];
+}) {
+  const t = useTranslations();
+  const [state, formAction, pending] = useActionState<TaxFormState, FormData>(
+    postFixedAssetDepreciationAction,
+    {},
+  );
+  useEffect(() => {
+    if (state.success) toast.success(t("asset.depreciationPosted"));
+  }, [state, t]);
+  const assetIdValue = stateText(state.values, "assetId", assets[0]?.id ?? "");
+  const yearValue = stateText(state.values, "year", String(year));
+
+  if (assets.length === 0) {
+    return (
+      <p className="text-sm text-[var(--color-muted-foreground)]">
+        {t("asset.noDepreciableAssets")}
+      </p>
+    );
+  }
+
+  return (
+    <form action={formAction} className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <input type="hidden" name="locale" value={locale} />
+      <div className="flex flex-col gap-2 md:col-span-2">
+        <Label htmlFor="asset-depr-asset">{t("asset.asset")}</Label>
+        <select
+          id="asset-depr-asset"
+          key={`asset-depr-asset-${assetIdValue}`}
+          name="assetId"
+          className={selectClass}
+          defaultValue={assetIdValue}
+          required
+        >
+          {assets.map((asset) => (
+            <option key={asset.id} value={asset.id}>
+              {asset.name} - {t("asset.bookValue")} {asset.bookValue} -{" "}
+              {t("asset.depreciationRate")} {asset.depreciationRatePercent}%
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="asset-depr-year">{t("summary.year")}</Label>
+        <Input
+          id="asset-depr-year"
+          name="year"
+          type="number"
+          min="2000"
+          max="2100"
+          defaultValue={yearValue}
+          required
+        />
+      </div>
+      {state.error ? (
+        <p className="text-sm text-[var(--color-destructive)] md:col-span-3" role="alert">
+          {t(state.error)}
+        </p>
+      ) : null}
+      {state.success ? (
+        <p className="text-sm text-[var(--color-primary)] md:col-span-3" role="status">
+          {t("asset.depreciationPosted")}
+        </p>
+      ) : null}
+      <div className="md:col-span-3">
+        <Button type="submit" disabled={pending}>
+          {t("asset.postDepreciation")}
         </Button>
       </div>
     </form>

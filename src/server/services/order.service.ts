@@ -24,6 +24,17 @@ export async function getOrder(id: string) {
         orderBy: { createdAt: "desc" },
         select: { id: true, jobNumber: true, status: true, createdAt: true },
       },
+      revenues: {
+        where: { status: { not: "CANCELLED" } },
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          docNumber: true,
+          date: true,
+          grossAmount: true,
+          currency: true,
+        },
+      },
     },
   });
   if (!order) return null;

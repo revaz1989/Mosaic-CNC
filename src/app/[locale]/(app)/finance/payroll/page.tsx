@@ -10,11 +10,12 @@ import {
   getPayrollRun,
 } from "@/server/services/payroll.service";
 import { getTaxSettings } from "@/server/services/settings.service";
+import { setEmployeeActiveAction } from "@/server/actions/payroll";
 import {
-  setEmployeeActiveAction,
-  runPayrollAction,
-} from "@/server/actions/payroll";
-import { NewEmployeeForm } from "@/components/finance/payroll-forms";
+  NewEmployeeForm,
+  PaySalariesForm,
+  RunPayrollForm,
+} from "@/components/finance/payroll-forms";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,10 +27,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { formatCurrency } from "@/lib/format";
-
-const controlClass =
-  "h-9 rounded-md border border-[var(--color-input)] bg-[var(--color-background)] px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]";
+import { formatCurrency, formatDate } from "@/lib/format";
 
 function lastMonth(): string {
   const d = new Date();
@@ -62,6 +60,7 @@ export default async function PayrollPage({
     listPayrollRuns(),
   ]);
   const cur = settings.currency;
+  const today = new Date().toISOString().slice(0, 10);
 
   const selectedPeriod =
     typeof sp.period === "string" && /^\d{4}-\d{2}$/.test(sp.period)
@@ -102,6 +101,7 @@ export default async function PayrollPage({
               {t("payroll.noEmployees")}
             </p>
           ) : (
+            <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -145,6 +145,7 @@ export default async function PayrollPage({
                 ))}
               </TableBody>
             </Table>
+            </div>
           )}
         </CardContent>
       </Card>
@@ -155,23 +156,7 @@ export default async function PayrollPage({
             <CardTitle>{t("payroll.runPayroll")}</CardTitle>
           </CardHeader>
           <CardContent>
-            <form action={runPayrollAction} className="flex flex-wrap items-end gap-3">
-              <input type="hidden" name="locale" value={locale} />
-              <div className="flex flex-col gap-1">
-                <label htmlFor="period" className="text-xs text-[var(--color-muted-foreground)]">
-                  {t("payroll.period")}
-                </label>
-                <input
-                  id="period"
-                  name="period"
-                  type="month"
-                  defaultValue={lastMonth()}
-                  className={controlClass}
-                  required
-                />
-              </div>
-              <Button type="submit">{t("payroll.runPayroll")}</Button>
-            </form>
+            <RunPayrollForm locale={locale} defaultPeriod={lastMonth()} />
           </CardContent>
         </Card>
       ) : null}
@@ -184,6 +169,31 @@ export default async function PayrollPage({
             </CardTitle>
           </CardHeader>
           <CardContent>
+            <div className="mb-4 flex flex-col gap-3 rounded-md border border-[var(--color-border)] p-4 lg:flex-row lg:items-end lg:justify-between">
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm text-[var(--color-muted-foreground)]">
+                    {t("payroll.netSalaryPayable")}
+                  </span>
+                  <span className="text-lg font-semibold">
+                    {formatCurrency(run.totalNet.toString(), cur, locale)}
+                  </span>
+                  <Badge variant={run.salaryPayment ? "success" : "outline"}>
+                    {run.salaryPayment ? t("payroll.salariesPaid") : t("payroll.unpaidSalaries")}
+                  </Badge>
+                </div>
+                {run.salaryPayment ? (
+                  <p className="text-sm text-[var(--color-muted-foreground)]">
+                    {t("payroll.salaryPayment")} {run.salaryPayment.entryNumber} ·{" "}
+                    {formatDate(run.salaryPayment.date, locale)}
+                  </p>
+                ) : null}
+              </div>
+              {canManage && !run.salaryPayment && Number(run.totalNet.toString()) > 0 ? (
+                <PaySalariesForm locale={locale} period={run.period} today={today} />
+              ) : null}
+            </div>
+            <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -236,6 +246,7 @@ export default async function PayrollPage({
                 </TableRow>
               </TableBody>
             </Table>
+            </div>
             {runs.length > 1 ? (
               <div className="mt-4 flex flex-wrap gap-2">
                 {runs.map((r) => (

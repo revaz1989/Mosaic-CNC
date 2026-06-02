@@ -3,8 +3,11 @@
 import { useTranslations } from "next-intl";
 import {
   Boxes,
+  BookMarked,
+  BookOpen,
   Building2,
   Calculator,
+  CalendarDays,
   ClipboardList,
   Coins,
   Contact,
@@ -17,12 +20,15 @@ import {
   Layers,
   MessageSquare,
   PieChart,
+  RefreshCw,
   Receipt,
   ScanLine,
+  Scale,
   ScrollText,
   Shapes,
   SlidersHorizontal,
   Tags,
+  TableProperties,
   TrendingUp,
   Truck,
   Users,
@@ -61,6 +67,12 @@ const ICONS: Record<string, LucideIcon> = {
   PieChart,
   Wrench,
   MessageSquare,
+  BookMarked,
+  BookOpen,
+  Scale,
+  RefreshCw,
+  CalendarDays,
+  TableProperties,
 };
 
 export function AppSidebar({ sections }: { sections: NavSection[] }) {

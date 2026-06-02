@@ -11,6 +11,10 @@ import {
   createJobFromOrderAction,
   type CrmFormState,
 } from "@/server/actions/crm";
+import {
+  createInvoiceFromOrderAction,
+  type FinanceFormState,
+} from "@/server/actions/finance";
 import { ORDER_STATUSES } from "@/lib/validation/crm";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -185,6 +189,48 @@ export function CreateJobFromOrderButton({
       </Button>
       {state.error ? (
         <span className="ml-2 text-sm text-[var(--color-destructive)]">{t(state.error)}</span>
+      ) : null}
+    </form>
+  );
+}
+
+export function CreateInvoiceFromOrderForm({
+  orderId,
+  locale,
+  today,
+}: {
+  orderId: string;
+  locale: string;
+  today: string;
+}) {
+  const t = useTranslations();
+  const [state, formAction, pending] = useActionState<FinanceFormState, FormData>(
+    createInvoiceFromOrderAction,
+    {},
+  );
+  return (
+    <form action={formAction} className="flex flex-wrap items-end gap-3">
+      <input type="hidden" name="locale" value={locale} />
+      <input type="hidden" name="orderId" value={orderId} />
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="invoice-date" className="text-xs text-[var(--color-muted-foreground)]">
+          {t("invoice.date")}
+        </Label>
+        <Input
+          id="invoice-date"
+          name="date"
+          type="date"
+          defaultValue={today}
+          required
+        />
+      </div>
+      <Button type="submit" disabled={pending}>
+        {t("invoice.createOfficial")}
+      </Button>
+      {state.error ? (
+        <span className="basis-full text-sm text-[var(--color-destructive)]">
+          {t(state.error)}
+        </span>
       ) : null}
     </form>
   );

@@ -10,11 +10,20 @@ import {
 } from "@/lib/tax/property";
 import { rollToBusinessDay } from "@/lib/tax/due-date";
 import { nextDividendNumber } from "@/lib/codes";
+import {
+  buildDividendPostingLines,
+  buildFixedAssetDepreciationPostingLines,
+  buildFixedAssetPostingLines,
+  buildTaxPaymentPostingLines,
+} from "@/lib/accounting/postings";
+import { NotFoundError, ValidationError } from "@/lib/errors";
 import { getTaxSettings } from "@/server/services/settings.service";
 import { getProfitAndLoss } from "@/server/services/finance.service";
+import { createSystemJournalEntry } from "@/server/services/accounting.service";
 import type {
   RecordDividendInput,
   CreateFixedAssetInput,
+  PostFixedAssetDepreciationInput,
 } from "@/lib/validation/finance";
 import type { Prisma, TaxReturnType } from "@/generated/prisma";
 
@@ -115,10 +124,39 @@ export async function markTaxReturnFiled(id: string) {
   });
 }
 
-export async function markTaxReturnPaid(id: string) {
-  return prisma.taxReturn.update({
-    where: { id },
-    data: { status: "PAID", paidAt: new Date() },
+function computedRecord(value: Prisma.JsonValue): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+export async function markTaxReturnPaid(id: string, actorId?: string) {
+  return prisma.$transaction(async (tx) => {
+    const now = new Date();
+    const ret = await tx.taxReturn.update({
+      where: { id },
+      data: { status: "PAID", paidAt: now },
+    });
+    const lines = buildTaxPaymentPostingLines({
+      type: ret.type,
+      amountDue: ret.amountDue.toString(),
+      computed: computedRecord(ret.computed),
+    });
+    if (lines.length >= 2) {
+      await createSystemJournalEntry(
+        tx,
+        {
+          date: now,
+          memo: `${ret.type} tax payment ${ret.period}`,
+          sourceType: "TAX_RETURN_PAYMENT",
+          sourceId: ret.id,
+          sourceNumber: `${ret.type}-${ret.period}`,
+          lines,
+        },
+        actorId,
+      );
+    }
+    return ret;
   });
 }
 
@@ -205,6 +243,23 @@ export async function recordDividend(
       },
     });
 
+    await createSystemJournalEntry(
+      tx,
+      {
+        date: input.date,
+        memo: `Dividend ${dist.docNumber}`,
+        sourceType: "DIVIDEND_DISTRIBUTION",
+        sourceId: dist.id,
+        sourceNumber: dist.docNumber,
+        lines: buildDividendPostingLines({
+          netDividend: dist.netDividend.toString(),
+          withholdingAmount: dist.withholdingAmount.toString(),
+          citAmount: dist.citAmount.toString(),
+        }),
+      },
+      actorId,
+    );
+
     return dist;
   });
 }
@@ -215,23 +270,126 @@ export async function listDividends() {
 
 // --- Fixed assets (property-tax base) ------------------------------------
 
-export async function createFixedAsset(input: CreateFixedAssetInput) {
-  return prisma.fixedAsset.create({
-    data: {
-      name: input.name,
-      acquiredAt: input.acquiredAt,
-      cost: new Decimal(input.cost).toString(),
-      bookValue: new Decimal(input.bookValue).toString(),
-      depreciationRatePercent: new Decimal(input.depreciationRatePercent).toString(),
-      isRealEstate: input.isRealEstate,
-      notes: input.notes ?? null,
-    },
+export const FIXED_ASSET_DEPRECIATION_SOURCE_TYPE = "FIXED_ASSET_DEPRECIATION";
+
+export function fixedAssetDepreciationSourceId(assetId: string, year: number): string {
+  return `fixed-asset-depreciation:${assetId}:${year}`;
+}
+
+export function computeFixedAssetDepreciationAmount(input: {
+  bookValue: Decimal.Value;
+  depreciationRatePercent: Decimal.Value;
+}): string {
+  const bookValue = money(input.bookValue);
+  const rate = new Decimal(input.depreciationRatePercent);
+  if (bookValue.lessThanOrEqualTo(0) || rate.lessThanOrEqualTo(0)) return "0";
+  const depreciation = money(bookValue.mul(rate).div(100));
+  return Decimal.min(bookValue, depreciation).toString();
+}
+
+export async function createFixedAsset(input: CreateFixedAssetInput, actorId?: string) {
+  return prisma.$transaction(async (tx) => {
+    const asset = await tx.fixedAsset.create({
+      data: {
+        name: input.name,
+        acquiredAt: input.acquiredAt,
+        cost: new Decimal(input.cost).toString(),
+        bookValue: new Decimal(input.bookValue).toString(),
+        depreciationRatePercent: new Decimal(input.depreciationRatePercent).toString(),
+        isRealEstate: input.isRealEstate,
+        notes: input.notes ?? null,
+      },
+    });
+    await createSystemJournalEntry(
+      tx,
+      {
+        date: asset.acquiredAt,
+        memo: `Fixed asset ${asset.name}`,
+        sourceType: "FIXED_ASSET",
+        sourceId: asset.id,
+        sourceNumber: asset.name,
+        lines: buildFixedAssetPostingLines({ cost: asset.cost.toString() }),
+      },
+      actorId,
+    );
+    return asset;
   });
 }
 
 export async function listFixedAssets() {
   return prisma.fixedAsset.findMany({
     orderBy: [{ isActive: "desc" }, { name: "asc" }],
+  });
+}
+
+export async function postFixedAssetDepreciation(
+  input: PostFixedAssetDepreciationInput,
+  actorId?: string,
+) {
+  return prisma.$transaction(async (tx) => {
+    const asset = await tx.fixedAsset.findUnique({
+      where: { id: input.assetId },
+    });
+    if (!asset) throw new NotFoundError();
+    if (!asset.isActive) {
+      throw new ValidationError(undefined, "asset.inactive");
+    }
+    if (asset.acquiredAt.getUTCFullYear() > input.year) {
+      throw new ValidationError(undefined, "asset.notAcquiredForYear");
+    }
+
+    const sourceId = fixedAssetDepreciationSourceId(asset.id, input.year);
+    const existing = await tx.journalEntry.findFirst({
+      where: {
+        sourceType: FIXED_ASSET_DEPRECIATION_SOURCE_TYPE,
+        sourceId,
+        status: "POSTED",
+      },
+      select: { id: true, entryNumber: true },
+    });
+    if (existing) {
+      return {
+        asset,
+        entry: existing,
+        amount: "0",
+        alreadyPosted: true,
+      };
+    }
+
+    const amount = computeFixedAssetDepreciationAmount({
+      bookValue: asset.bookValue.toString(),
+      depreciationRatePercent: asset.depreciationRatePercent.toString(),
+    });
+    if (new Decimal(amount).lessThanOrEqualTo(0)) {
+      throw new ValidationError(undefined, "asset.noDepreciationToPost");
+    }
+
+    const depreciationDate = new Date(Date.UTC(input.year, 11, 31, 12, 0, 0, 0));
+    const updatedAsset = await tx.fixedAsset.update({
+      where: { id: asset.id },
+      data: {
+        bookValue: money(new Decimal(asset.bookValue.toString()).minus(amount)).toString(),
+        version: { increment: 1 },
+      },
+    });
+    const entry = await createSystemJournalEntry(
+      tx,
+      {
+        date: depreciationDate,
+        memo: `Fixed asset depreciation ${input.year} ${asset.name}`,
+        sourceType: FIXED_ASSET_DEPRECIATION_SOURCE_TYPE,
+        sourceId,
+        sourceNumber: `${asset.name}-${input.year}`,
+        lines: buildFixedAssetDepreciationPostingLines({ amount }),
+      },
+      actorId,
+    );
+    return {
+      asset: updatedAsset,
+      entry,
+      amount,
+      alreadyPosted: false,
+    };
   });
 }
 

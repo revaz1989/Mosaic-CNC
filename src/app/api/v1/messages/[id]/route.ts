@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth/current-user";
+import { getProtectedUser } from "@/lib/auth/current-user";
 import { getThreadMessages } from "@/server/services/message.service";
 import { isAppError } from "@/lib/errors";
 
@@ -10,7 +10,7 @@ export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const user = await getCurrentUser();
+  const user = await getProtectedUser();
   if (!user) return new NextResponse("Unauthorized", { status: 401 });
 
   const { id } = await params;

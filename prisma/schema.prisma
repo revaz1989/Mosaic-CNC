@@ -85,6 +85,7 @@ model User {
   sessions         Session[]
   conversations    ConversationParticipant[]
   sentMessages     Message[] @relation("SentMessages")
+  customReports    CustomReport[] @relation("CustomReportOwner")
 }
 
 model Session {
@@ -475,6 +476,7 @@ model ProductionJob {
   quoteId      String?
   status       ProductionJobStatus @default(PLANNED)
   tileQuantity Int?
+  plannedDurationMinutes Int?
   patternId    String?
   notes        String?
   createdAt    DateTime            @default(now())
@@ -590,6 +592,31 @@ enum TaxReturnStatus {
   READY
   FILED
   PAID
+}
+
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  REVENUE
+  EXPENSE
+}
+
+enum AccountNormalBalance {
+  DEBIT
+  CREDIT
+}
+
+enum AccountingPeriodStatus {
+  OPEN
+  CLOSED
+}
+
+enum JournalEntryStatus {
+  DRAFT
+  POSTED
+  REVERSED
+  VOID
 }
 
 // Actual revenue (invoice / money earned). Separate from Quote estimates.
@@ -759,4 +786,166 @@ model TaxReturn {
   @@unique([type, period])
   @@index([status])
   @@index([dueDate])
+}
+
+// ----------------------------------------------------------------------------
+// Accounting ledger (Phase 8 — accountant-ready double entry)
+// ----------------------------------------------------------------------------
+
+model AccountingCurrency {
+  code      String   @id
+  name      String
+  symbol    String?
+  isBase    Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  precision Int      @default(2)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  rates     ExchangeRate[]
+}
+
+model ExchangeRate {
+  id           String             @id @default(cuid())
+  currencyCode String
+  validOn      DateTime
+  rateToGel    Decimal            @db.Decimal(18, 6)
+  source       String?
+  createdAt    DateTime           @default(now())
+  currency     AccountingCurrency @relation(fields: [currencyCode], references: [code])
+
+  @@unique([currencyCode, validOn])
+  @@index([validOn])
+}
+
+model AccountingAccount {
+  id              String               @id @default(cuid())
+  code            String               @unique
+  name            String
+  nameI18n        Json?
+  type            AccountType
+  normalBalance   AccountNormalBalance
+  parentId        String?
+  acceptsPostings Boolean              @default(true)
+  isActive        Boolean              @default(true)
+  description     String?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  parent          AccountingAccount?   @relation("AccountingAccountTree", fields: [parentId], references: [id])
+  children        AccountingAccount[]  @relation("AccountingAccountTree")
+  lines           JournalLine[]
+  customReports   CustomReport[]
+
+  @@index([type])
+  @@index([parentId])
+  @@index([isActive])
+}
+
+model AccountingProject {
+  id        String              @id @default(cuid())
+  code      String              @unique
+  name      String
+  parentId  String?
+  isActive  Boolean             @default(true)
+  notes     String?
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+  parent    AccountingProject?  @relation("AccountingProjectTree", fields: [parentId], references: [id])
+  children  AccountingProject[] @relation("AccountingProjectTree")
+  lines     JournalLine[]
+
+  @@index([parentId])
+  @@index([isActive])
+}
+
+model AccountingPeriod {
+  id         String                 @id @default(cuid())
+  period     String                 @unique
+  startDate  DateTime
+  endDate    DateTime
+  status     AccountingPeriodStatus @default(OPEN)
+  closedById String?
+  closedAt   DateTime?
+  notes      String?
+  createdAt  DateTime               @default(now())
+  updatedAt  DateTime               @updatedAt
+
+  @@index([status])
+  @@index([startDate])
+}
+
+model JournalEntry {
+  id              String             @id @default(cuid())
+  entryNumber     String             @unique
+  date            DateTime
+  period          String
+  memo            String?
+  status          JournalEntryStatus @default(POSTED)
+  sourceType      String             @default("MANUAL")
+  sourceId        String?
+  sourceNumber    String?
+  currencyCode    String             @default("GEL")
+  exchangeRate    Decimal            @default(1) @db.Decimal(18, 6)
+  postedById      String?
+  postedAt        DateTime?
+  reversedEntryId String?
+  reversalReason  String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  lines           JournalLine[]
+  reversedEntry   JournalEntry?      @relation("JournalReversal", fields: [reversedEntryId], references: [id])
+  reversalEntries JournalEntry[]     @relation("JournalReversal")
+
+  @@index([date])
+  @@index([period])
+  @@index([status])
+  @@index([sourceType, sourceId])
+  @@index([reversedEntryId])
+}
+
+model JournalLine {
+  id            String             @id @default(cuid())
+  entryId       String
+  accountId     String
+  projectId     String?
+  description   String?
+  debit         Decimal            @default(0) @db.Decimal(14, 2)
+  credit        Decimal            @default(0) @db.Decimal(14, 2)
+  currencyCode  String             @default("GEL")
+  foreignDebit  Decimal?           @db.Decimal(14, 2)
+  foreignCredit Decimal?           @db.Decimal(14, 2)
+  exchangeRate  Decimal            @default(1) @db.Decimal(18, 6)
+  quantity      Decimal?           @db.Decimal(14, 4)
+  partnerType   String?
+  partnerId     String?
+  createdAt     DateTime           @default(now())
+  entry         JournalEntry       @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  account       AccountingAccount  @relation(fields: [accountId], references: [id])
+  project       AccountingProject? @relation(fields: [projectId], references: [id])
+
+  @@index([entryId])
+  @@index([accountId])
+  @@index([projectId])
+  @@index([partnerType, partnerId])
+}
+
+model CustomReport {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  reportType  String   @default("ACCOUNTING_REPORTS")
+  fromDate    DateTime?
+  toDate      DateTime?
+  accountId   String?
+  sections    String[] @default([])
+  isShared    Boolean  @default(false)
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdBy   User     @relation("CustomReportOwner", fields: [createdById], references: [id], onDelete: Cascade)
+  account     AccountingAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+
+  @@index([createdById])
+  @@index([isShared])
+  @@index([reportType])
+  @@index([accountId])
 }
