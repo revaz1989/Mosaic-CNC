@@ -20,6 +20,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
     "db:seed": "tsx prisma/seed.ts",
+    "smoke:finance": "tsx scripts/smoke-finance-interdependence.ts",
     "verify": "pnpm db:generate && pnpm typecheck && pnpm lint && pnpm test && pnpm build"
   },
   "prisma": {

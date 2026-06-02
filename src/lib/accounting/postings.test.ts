@@ -21,12 +21,17 @@ describe("buildRevenuePostingLines", () => {
       customerId: "cust_1",
     });
 
-    expect(lines.map((line) => [line.accountCode, line.debit, line.credit])).toEqual([
+    expect(
+      lines.map((line) => [line.accountCode, line.debit, line.credit]),
+    ).toEqual([
       ["1100", "1180", "0"],
       ["4000", "0", "1000"],
       ["2100", "0", "180"],
     ]);
-    expect(lines[0]).toMatchObject({ partnerType: "Customer", partnerId: "cust_1" });
+    expect(lines[0]).toMatchObject({
+      partnerType: "Customer",
+      partnerId: "cust_1",
+    });
     expect(ledgerTotals(lines).balanced).toBe(true);
   });
 
@@ -37,7 +42,9 @@ describe("buildRevenuePostingLines", () => {
       isExport: true,
     });
 
-    expect(lines.map((line) => [line.accountCode, line.debit, line.credit])).toEqual([
+    expect(
+      lines.map((line) => [line.accountCode, line.debit, line.credit]),
+    ).toEqual([
       ["1100", "500", "0"],
       ["4100", "0", "500"],
     ]);
@@ -55,7 +62,9 @@ describe("buildPayrollPostingLines", () => {
       totalNet: "784",
     });
 
-    expect(lines.map((line) => [line.accountCode, line.debit, line.credit])).toEqual([
+    expect(
+      lines.map((line) => [line.accountCode, line.debit, line.credit]),
+    ).toEqual([
       ["5200", "1020", "0"],
       ["2200", "0", "784"],
       ["2210", "0", "196"],
@@ -69,7 +78,9 @@ describe("buildSalaryPaymentPostingLines", () => {
   it("clears net salary payable against cash and bank", () => {
     const lines = buildSalaryPaymentPostingLines({ totalNet: "784" });
 
-    expect(lines.map((line) => [line.accountCode, line.debit, line.credit])).toEqual([
+    expect(
+      lines.map((line) => [line.accountCode, line.debit, line.credit]),
+    ).toEqual([
       ["2200", "784", "0"],
       ["1000", "0", "784"],
     ]);
@@ -85,7 +96,9 @@ describe("buildDividendPostingLines", () => {
       citAmount: "176.47",
     });
 
-    expect(lines.map((line) => [line.accountCode, line.debit, line.credit])).toEqual([
+    expect(
+      lines.map((line) => [line.accountCode, line.debit, line.credit]),
+    ).toEqual([
       ["3000", "1000", "0"],
       ["5700", "176.47", "0"],
       ["2400", "0", "950"],
@@ -100,7 +113,9 @@ describe("buildFixedAssetPostingLines", () => {
   it("posts fixed asset acquisition to assets and payables", () => {
     const lines = buildFixedAssetPostingLines({ cost: "2500" });
 
-    expect(lines.map((line) => [line.accountCode, line.debit, line.credit])).toEqual([
+    expect(
+      lines.map((line) => [line.accountCode, line.debit, line.credit]),
+    ).toEqual([
       ["1500", "2500", "0"],
       ["2000", "0", "2500"],
     ]);
@@ -110,7 +125,9 @@ describe("buildFixedAssetPostingLines", () => {
   it("posts depreciation to depreciation expense and accumulated depreciation", () => {
     const lines = buildFixedAssetDepreciationPostingLines({ amount: "300" });
 
-    expect(lines.map((line) => [line.accountCode, line.debit, line.credit])).toEqual([
+    expect(
+      lines.map((line) => [line.accountCode, line.debit, line.credit]),
+    ).toEqual([
       ["5300", "300", "0"],
       ["1510", "0", "300"],
     ]);
@@ -125,9 +142,50 @@ describe("buildTaxPaymentPostingLines", () => {
       amountDue: "180",
     });
 
-    expect(lines.map((line) => [line.accountCode, line.debit, line.credit])).toEqual([
+    expect(
+      lines.map((line) => [line.accountCode, line.debit, line.credit]),
+    ).toEqual([
       ["2100", "180", "0"],
       ["1000", "0", "180"],
+    ]);
+    expect(ledgerTotals(lines).balanced).toBe(true);
+  });
+
+  it("settles VAT returns by applying input VAT before cash payment", () => {
+    const lines = buildTaxPaymentPostingLines({
+      type: "VAT",
+      amountDue: "162",
+      computed: {
+        outputVat: "198",
+        deductibleInputVat: "36",
+      },
+    });
+
+    expect(
+      lines.map((line) => [line.accountCode, line.debit, line.credit]),
+    ).toEqual([
+      ["2100", "198", "0"],
+      ["2110", "0", "36"],
+      ["1000", "0", "162"],
+    ]);
+    expect(ledgerTotals(lines).balanced).toBe(true);
+  });
+
+  it("settles refundable VAT returns without cash and leaves the excess input VAT open", () => {
+    const lines = buildTaxPaymentPostingLines({
+      type: "VAT",
+      amountDue: "0",
+      computed: {
+        outputVat: "100",
+        deductibleInputVat: "180",
+      },
+    });
+
+    expect(
+      lines.map((line) => [line.accountCode, line.debit, line.credit]),
+    ).toEqual([
+      ["2100", "100", "0"],
+      ["2110", "0", "100"],
     ]);
     expect(ledgerTotals(lines).balanced).toBe(true);
   });
@@ -143,7 +201,9 @@ describe("buildTaxPaymentPostingLines", () => {
       },
     });
 
-    expect(lines.map((line) => [line.accountCode, line.debit, line.credit])).toEqual([
+    expect(
+      lines.map((line) => [line.accountCode, line.debit, line.credit]),
+    ).toEqual([
       ["2210", "196", "0"],
       ["2220", "40", "0"],
       ["1000", "0", "236"],
@@ -152,7 +212,9 @@ describe("buildTaxPaymentPostingLines", () => {
   });
 
   it("does not post zero tax payments", () => {
-    expect(buildTaxPaymentPostingLines({ type: "VAT", amountDue: "0" })).toEqual([]);
+    expect(
+      buildTaxPaymentPostingLines({ type: "VAT", amountDue: "0" }),
+    ).toEqual([]);
   });
 });
 
@@ -169,7 +231,9 @@ describe("buildExpensePostingLines", () => {
       supplierId: "sup_1",
     });
 
-    expect(lines.map((line) => [line.accountCode, line.debit, line.credit])).toEqual([
+    expect(
+      lines.map((line) => [line.accountCode, line.debit, line.credit]),
+    ).toEqual([
       ["5600", "100", "0"],
       ["2110", "18", "0"],
       ["2000", "0", "118"],
@@ -178,8 +242,12 @@ describe("buildExpensePostingLines", () => {
   });
 
   it("capitalizes slab purchases into stone inventory", () => {
-    expect(expenseMainAccountCode({ category: "MATERIAL", slabId: "slab_1" })).toBe("1200");
-    expect(expenseMainAccountCode({ category: "MATERIAL", slabId: null })).toBe("5100");
+    expect(
+      expenseMainAccountCode({ category: "MATERIAL", slabId: "slab_1" }),
+    ).toBe("1200");
+    expect(expenseMainAccountCode({ category: "MATERIAL", slabId: null })).toBe(
+      "5100",
+    );
   });
 
   it("keeps non-deductible VAT in the main expense or asset debit", () => {
@@ -193,8 +261,31 @@ describe("buildExpensePostingLines", () => {
       reverseCharge: false,
     });
 
-    expect(lines.map((line) => [line.accountCode, line.debit, line.credit])).toEqual([
+    expect(
+      lines.map((line) => [line.accountCode, line.debit, line.credit]),
+    ).toEqual([
       ["5800", "118", "0"],
+      ["2000", "0", "118"],
+    ]);
+    expect(ledgerTotals(lines).balanced).toBe(true);
+  });
+
+  it("keeps partially deductible VAT balanced by expensing the non-deductible part", () => {
+    const lines = buildExpensePostingLines({
+      category: "SERVICES",
+      netAmount: "100",
+      vatRate: "18",
+      inputVatAmount: "9",
+      grossAmount: "118",
+      vatDeductible: true,
+      reverseCharge: false,
+    });
+
+    expect(
+      lines.map((line) => [line.accountCode, line.debit, line.credit]),
+    ).toEqual([
+      ["5600", "109", "0"],
+      ["2110", "9", "0"],
       ["2000", "0", "118"],
     ]);
     expect(ledgerTotals(lines).balanced).toBe(true);
@@ -212,7 +303,9 @@ describe("buildExpensePostingLines", () => {
       supplierId: "sup_1",
     });
 
-    expect(lines.map((line) => [line.accountCode, line.debit, line.credit])).toEqual([
+    expect(
+      lines.map((line) => [line.accountCode, line.debit, line.credit]),
+    ).toEqual([
       ["5600", "100", "0"],
       ["2110", "18", "0"],
       ["2000", "0", "100"],
@@ -232,8 +325,32 @@ describe("buildExpensePostingLines", () => {
       reverseCharge: true,
     });
 
-    expect(lines.map((line) => [line.accountCode, line.debit, line.credit])).toEqual([
+    expect(
+      lines.map((line) => [line.accountCode, line.debit, line.credit]),
+    ).toEqual([
       ["5600", "118", "0"],
+      ["2000", "0", "100"],
+      ["2100", "0", "18"],
+    ]);
+    expect(ledgerTotals(lines).balanced).toBe(true);
+  });
+
+  it("keeps partially deductible reverse-charge VAT balanced", () => {
+    const lines = buildExpensePostingLines({
+      category: "SERVICES_NONRES",
+      netAmount: "100",
+      vatRate: "18",
+      inputVatAmount: "9",
+      grossAmount: "100",
+      vatDeductible: true,
+      reverseCharge: true,
+    });
+
+    expect(
+      lines.map((line) => [line.accountCode, line.debit, line.credit]),
+    ).toEqual([
+      ["5600", "109", "0"],
+      ["2110", "9", "0"],
       ["2000", "0", "100"],
       ["2100", "0", "18"],
     ]);

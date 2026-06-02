@@ -63,7 +63,9 @@ export interface TaxPaymentPostingInput {
   computed?: Record<string, unknown> | null;
 }
 
-export function expenseMainAccountCode(input: Pick<ExpensePostingInput, "category" | "slabId">): string {
+export function expenseMainAccountCode(
+  input: Pick<ExpensePostingInput, "category" | "slabId">,
+): string {
   switch (input.category) {
     case "MATERIAL":
       return input.slabId ? "1200" : "5100";
@@ -94,7 +96,12 @@ function positive(value: DecimalInput): boolean {
   return money(value).greaterThan(0);
 }
 
-function debit(accountCode: string, amount: DecimalInput, description?: string, extra?: Partial<PostingLine>): PostingLine {
+function debit(
+  accountCode: string,
+  amount: DecimalInput,
+  description?: string,
+  extra?: Partial<PostingLine>,
+): PostingLine {
   return {
     accountCode,
     description,
@@ -104,7 +111,12 @@ function debit(accountCode: string, amount: DecimalInput, description?: string, 
   };
 }
 
-function credit(accountCode: string, amount: DecimalInput, description?: string, extra?: Partial<PostingLine>): PostingLine {
+function credit(
+  accountCode: string,
+  amount: DecimalInput,
+  description?: string,
+  extra?: Partial<PostingLine>,
+): PostingLine {
   return {
     accountCode,
     description,
@@ -114,7 +126,9 @@ function credit(accountCode: string, amount: DecimalInput, description?: string,
   };
 }
 
-export function buildRevenuePostingLines(input: RevenuePostingInput): PostingLine[] {
+export function buildRevenuePostingLines(
+  input: RevenuePostingInput,
+): PostingLine[] {
   const net = money(input.netAmount);
   const vat = money(input.vatAmount);
   const gross = net.add(vat);
@@ -125,29 +139,40 @@ export function buildRevenuePostingLines(input: RevenuePostingInput): PostingLin
 
   return [
     debit("1100", gross, "Customer invoice", partner),
-    credit(revenueAccount, net, input.isExport ? "Export sale" : "Sale", partner),
+    credit(
+      revenueAccount,
+      net,
+      input.isExport ? "Export sale" : "Sale",
+      partner,
+    ),
     ...(positive(vat) ? [credit("2100", vat, "Output VAT", partner)] : []),
   ];
 }
 
-export function buildExpensePostingLines(input: ExpensePostingInput): PostingLine[] {
+export function buildExpensePostingLines(
+  input: ExpensePostingInput,
+): PostingLine[] {
   const net = money(input.netAmount);
   const invoiceVat = money(vatOnNet(net, input.vatRate));
   const inputVat = money(input.inputVatAmount);
   const gross = money(input.grossAmount);
   const mainAccount = expenseMainAccountCode(input);
-  const nonDeductibleVat = invoiceVat.minus(inputVat);
-  const mainDebit = input.vatDeductible ? net : net.add(nonDeductibleVat);
+  const nonDeductibleVat = Decimal.max(invoiceVat.minus(inputVat), 0);
+  const mainDebit = net.add(nonDeductibleVat);
   const supplierPartner = input.supplierId
     ? { partnerType: "Supplier", partnerId: input.supplierId }
     : undefined;
-  const slabPartner = input.slabId ? { partnerType: "Slab", partnerId: input.slabId } : undefined;
+  const slabPartner = input.slabId
+    ? { partnerType: "Slab", partnerId: input.slabId }
+    : undefined;
   const partner = slabPartner ?? supplierPartner;
   const payable = input.reverseCharge ? net : gross;
 
   return [
     debit(mainAccount, mainDebit, input.category, partner),
-    ...(positive(inputVat) ? [debit("2110", inputVat, "Input VAT", supplierPartner)] : []),
+    ...(positive(inputVat)
+      ? [debit("2110", inputVat, "Input VAT", supplierPartner)]
+      : []),
     credit("2000", payable, "Supplier payable", supplierPartner),
     ...(input.reverseCharge && positive(invoiceVat)
       ? [credit("2100", invoiceVat, "Reverse-charge VAT", supplierPartner)]
@@ -155,7 +180,9 @@ export function buildExpensePostingLines(input: ExpensePostingInput): PostingLin
   ];
 }
 
-export function buildPayrollPostingLines(input: PayrollPostingInput): PostingLine[] {
+export function buildPayrollPostingLines(
+  input: PayrollPostingInput,
+): PostingLine[] {
   const gross = money(input.totalGross);
   const pit = money(input.totalPit);
   const pensionEmp = money(input.totalPensionEmp);
@@ -172,7 +199,9 @@ export function buildPayrollPostingLines(input: PayrollPostingInput): PostingLin
   ];
 }
 
-export function buildSalaryPaymentPostingLines(input: SalaryPaymentPostingInput): PostingLine[] {
+export function buildSalaryPaymentPostingLines(
+  input: SalaryPaymentPostingInput,
+): PostingLine[] {
   const net = money(input.totalNet);
   return [
     debit("2200", net, "Net salaries paid"),
@@ -180,7 +209,9 @@ export function buildSalaryPaymentPostingLines(input: SalaryPaymentPostingInput)
   ];
 }
 
-export function buildDividendPostingLines(input: DividendPostingInput): PostingLine[] {
+export function buildDividendPostingLines(
+  input: DividendPostingInput,
+): PostingLine[] {
   const netDividend = money(input.netDividend);
   const withholding = money(input.withholdingAmount);
   const cit = money(input.citAmount);
@@ -198,7 +229,9 @@ export function buildDividendPostingLines(input: DividendPostingInput): PostingL
   ];
 }
 
-export function buildFixedAssetPostingLines(input: FixedAssetPostingInput): PostingLine[] {
+export function buildFixedAssetPostingLines(
+  input: FixedAssetPostingInput,
+): PostingLine[] {
   const cost = money(input.cost);
   return [
     debit("1500", cost, "Fixed asset acquisition"),
@@ -223,16 +256,42 @@ function decimalFromComputed(value: unknown): Decimal {
   return new Decimal(0);
 }
 
-export function buildTaxPaymentPostingLines(input: TaxPaymentPostingInput): PostingLine[] {
+export function buildTaxPaymentPostingLines(
+  input: TaxPaymentPostingInput,
+): PostingLine[] {
   const amount = money(input.amountDue);
-  if (!positive(amount)) return [];
 
   if (input.type === "VAT") {
+    const outputVat = decimalFromComputed(input.computed?.outputVat);
+    const deductibleInputVat = decimalFromComputed(
+      input.computed?.deductibleInputVat,
+    );
+
+    if (positive(outputVat) || positive(deductibleInputVat)) {
+      const inputApplied = Decimal.min(deductibleInputVat, outputVat);
+      const cashPayment = Decimal.max(outputVat.minus(inputApplied), 0);
+      return [
+        ...(positive(outputVat)
+          ? [debit("2100", outputVat, "VAT return settlement")]
+          : []),
+        ...(positive(inputApplied)
+          ? [credit("2110", inputApplied, "Input VAT credited")]
+          : []),
+        ...(positive(cashPayment)
+          ? [credit("1000", cashPayment, "Tax payment")]
+          : []),
+      ];
+    }
+
+    if (!positive(amount)) return [];
     return [
       debit("2100", amount, "VAT paid"),
       credit("1000", amount, "Tax payment"),
     ];
   }
+
+  if (!positive(amount)) return [];
+
   if (input.type === "PAYROLL") {
     const pit = decimalFromComputed(input.computed?.totalPit);
     const pension = decimalFromComputed(input.computed?.totalPensionEmp).add(
