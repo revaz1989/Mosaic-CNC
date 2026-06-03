@@ -3,6 +3,8 @@ import { Decimal, area } from "@/lib/decimal";
 import { nextJobNumber } from "@/lib/codes";
 import { AppError, ConflictError, NotFoundError } from "@/lib/errors";
 import {
+  areProjectStagesResolved,
+  canUpdateStageInOrder,
   canTransition,
   isTerminalJobStatus,
   type CreateJobInput,
@@ -144,11 +146,17 @@ export async function updateJobStatus(
   input: UpdateJobStatusInput,
   _actorId: string,
 ) {
-  const job = await prisma.productionJob.findUnique({ where: { id } });
+  const job = await prisma.productionJob.findUnique({
+    where: { id },
+    include: { stages: { select: { status: true } } },
+  });
   if (!job) throw new NotFoundError();
 
   if (job.status !== input.status && !canTransition(job.status as JobStatus, input.status)) {
     throw new AppError("VALIDATION_ERROR", "production.invalidTransition", 422);
+  }
+  if (input.status === "COMPLETED" && !areProjectStagesResolved(job.stages)) {
+    throw new AppError("VALIDATION_ERROR", "production.stagesIncomplete", 422);
   }
 
   const result = await prisma.productionJob.updateMany({
@@ -272,8 +280,22 @@ export async function advanceStage(
   input: UpdateProjectStageInput,
   _actorId: string,
 ) {
-  const stage = await prisma.projectStage.findUnique({ where: { id: stageId } });
+  const stage = await prisma.projectStage.findUnique({
+    where: { id: stageId },
+    include: { job: { select: { status: true } } },
+  });
   if (!stage) throw new NotFoundError();
+  if (isTerminalJobStatus(stage.job.status as JobStatus)) {
+    throw new AppError("VALIDATION_ERROR", "production.jobClosed", 422);
+  }
+
+  const stages = await prisma.projectStage.findMany({
+    where: { jobId: stage.jobId },
+    select: { id: true, sortOrder: true, status: true },
+  });
+  if (!canUpdateStageInOrder(stages, stageId, input.status)) {
+    throw new AppError("VALIDATION_ERROR", "production.invalidStageOrder", 422);
+  }
 
   const now = new Date();
   const data: Prisma.ProjectStageUpdateManyMutationInput = {
@@ -305,6 +327,15 @@ export async function updateProject(
     plannedDurationMinutes?: number | null;
   },
 ) {
+  const job = await prisma.productionJob.findUnique({
+    where: { id },
+    select: { status: true },
+  });
+  if (!job) throw new NotFoundError();
+  if (isTerminalJobStatus(job.status as JobStatus)) {
+    throw new AppError("VALIDATION_ERROR", "production.jobClosed", 422);
+  }
+
   return prisma.productionJob.update({
     where: { id },
     data,

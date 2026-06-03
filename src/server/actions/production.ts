@@ -139,7 +139,7 @@ export async function updateProjectStageAction(formData: FormData): Promise<void
   const parsed = updateProjectStageSchema.safeParse({
     version: formData.get("version"),
     status: formData.get("status"),
-    quantity: optText(formData, "quantity"),
+    quantity: formData.has("quantity") ? formData.get("quantity") : undefined,
     notes: optText(formData, "notes"),
   });
   if (!parsed.success || !stageId) return;

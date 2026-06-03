@@ -496,6 +496,8 @@
     "advanceStatus": "Status",
     "terminal": "This job is closed.",
     "invalidTransition": "That status change isn't allowed.",
+    "stagesIncomplete": "Complete or skip every project stage before closing the job.",
+    "invalidStageOrder": "Complete or skip earlier stages before advancing this stage.",
     "remnantSuggestions": "Remnant suggestions",
     "requiredArea": "Required area (m²)",
     "findRemnants": "Find remnants",

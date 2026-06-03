@@ -13,7 +13,7 @@ export type JobStatus = (typeof JOB_STATUSES)[number];
 
 export const createJobSchema = z.object({
   quoteId: z.string().min(1).nullish(),
-  plannedDurationHours: z.coerce.number().positive().optional(),
+  plannedDurationHours: z.coerce.number().min(0.25).optional(),
   notes: z.string().max(2000).nullish(),
 });
 export type CreateJobInput = z.infer<typeof createJobSchema>;
@@ -77,7 +77,49 @@ export type ProjectStageStatusValue = (typeof PROJECT_STAGE_STATUSES)[number];
 export const updateProjectStageSchema = z.object({
   version: z.coerce.number().int().nonnegative(),
   status: z.enum(PROJECT_STAGE_STATUSES),
-  quantity: z.coerce.number().int().nonnegative().optional(),
+  quantity: z
+    .preprocess(
+      (value) => (value === "" || value == null ? null : value),
+      z.coerce.number().int().nonnegative().nullable(),
+    )
+    .optional(),
   notes: z.string().max(500).nullish(),
 });
 export type UpdateProjectStageInput = z.infer<typeof updateProjectStageSchema>;
+
+export function isResolvedProjectStageStatus(status: string): boolean {
+  return status === "DONE" || status === "SKIPPED";
+}
+
+export function areProjectStagesResolved(
+  stages: { status: string }[],
+): boolean {
+  return (
+    stages.length > 0 &&
+    stages.every((stage) => isResolvedProjectStageStatus(stage.status))
+  );
+}
+
+export function canUpdateStageInOrder(
+  stages: { id: string; sortOrder: number; status: string }[],
+  stageId: string,
+  nextStatus: ProjectStageStatusValue,
+): boolean {
+  const ordered = [...stages].sort((a, b) => a.sortOrder - b.sortOrder);
+  const index = ordered.findIndex((stage) => stage.id === stageId);
+  if (index === -1) return false;
+
+  const previousStagesResolved = ordered
+    .slice(0, index)
+    .every((stage) => isResolvedProjectStageStatus(stage.status));
+  if (nextStatus !== "PENDING" && !previousStagesResolved) return false;
+
+  const laterStagesUntouched = ordered
+    .slice(index + 1)
+    .every((stage) => stage.status === "PENDING");
+  if (!isResolvedProjectStageStatus(nextStatus) && !laterStagesUntouched) {
+    return false;
+  }
+
+  return true;
+}

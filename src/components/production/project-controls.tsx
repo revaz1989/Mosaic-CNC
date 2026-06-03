@@ -1,7 +1,9 @@
 "use client";
 
+import { Save } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { updateProjectAction } from "@/server/actions/production";
+import { Button } from "@/components/ui/button";
 
 const controlClass =
   "h-9 rounded-md border border-[var(--color-input)] bg-[var(--color-background)] px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]";
@@ -23,7 +25,7 @@ export function ProjectQuantityForm({
       ? String(plannedDurationMinutes / 60)
       : "";
   return (
-    <form action={updateProjectAction} className="grid gap-3 sm:grid-cols-2">
+    <form action={updateProjectAction} className="grid gap-3 sm:grid-cols-[auto_auto_auto]">
       <input type="hidden" name="id" value={jobId} />
       <input type="hidden" name="locale" value={locale} />
       <div className="flex flex-col gap-1">
@@ -61,6 +63,10 @@ export function ProjectQuantityForm({
           className={`${controlClass} w-32`}
         />
       </div>
+      <Button type="submit" size="sm" variant="secondary" className="self-end">
+        <Save className="size-4" />
+        {t("common.save")}
+      </Button>
     </form>
   );
 }

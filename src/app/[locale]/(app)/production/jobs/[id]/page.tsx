@@ -11,6 +11,7 @@ import {
 import { materialOptions } from "@/server/services/catalog.service";
 import { patternOptions } from "@/server/services/pattern.service";
 import {
+  areProjectStagesResolved,
   JOB_TRANSITIONS,
   isTerminalJobStatus,
   type JobStatus,
@@ -69,6 +70,10 @@ export default async function JobDetailPage({
 
   const canManage = hasPermission(user.role, "JOBS_MANAGE");
   const isTerminal = isTerminalJobStatus(job.status as JobStatus);
+  const stagesResolved = areProjectStagesResolved(job.stages);
+  const allowedJobTransitions = JOB_TRANSITIONS[job.status as JobStatus].filter(
+    (status) => status !== "COMPLETED" || stagesResolved,
+  );
   const reqArea = typeof sp.reqArea === "string" ? sp.reqArea : undefined;
   const matId = typeof sp.matId === "string" ? sp.matId : undefined;
   const remnants =
@@ -159,7 +164,7 @@ export default async function JobDetailPage({
                 </p>
               )}
             </div>
-            {canManage ? (
+            {canManage && !isTerminal ? (
               <ProjectDesignForm
                 jobId={job.id}
                 locale={locale}
@@ -179,7 +184,7 @@ export default async function JobDetailPage({
             <CardTitle>{t("project.pricing")}</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            {canManage ? (
+            {canManage && !isTerminal ? (
               <ProjectQuantityForm
                 jobId={job.id}
                 locale={locale}
@@ -223,7 +228,7 @@ export default async function JobDetailPage({
           <ProjectStages
             jobId={job.id}
             locale={locale}
-            canManage={canManage}
+            canManage={canManage && !isTerminal}
             stages={job.stages.map((s) => ({
               id: s.id,
               kind: s.kind,
@@ -299,7 +304,7 @@ export default async function JobDetailPage({
                 id={job.id}
                 version={job.version}
                 locale={locale}
-                allowed={JOB_TRANSITIONS[job.status as JobStatus]}
+                allowed={allowedJobTransitions}
               />
             ) : (
               <p className="text-sm text-[var(--color-muted-foreground)]">
