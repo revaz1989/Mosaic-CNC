@@ -213,11 +213,29 @@ export async function getRevenueEntry(id: string) {
 
 // --- Expense -------------------------------------------------------------
 
+export function assertExpenseTaxTreatment(
+  input: Pick<
+    CreateExpenseInput,
+    "category" | "vatDeductible" | "isBusinessRelated" | "reverseCharge"
+  >,
+) {
+  if (!input.isBusinessRelated && input.vatDeductible) {
+    throw new ValidationError(undefined, "finance.nonBusinessVatNotDeductible");
+  }
+  if (input.reverseCharge && input.category !== "SERVICES_NONRES") {
+    throw new ValidationError(
+      undefined,
+      "finance.reverseChargeRequiresNonResidentServices",
+    );
+  }
+}
+
 /** Create a confirmed expense entry; derives input VAT + gross from net. */
 export async function createExpense(
   input: CreateExpenseInput,
   actorId?: string,
 ) {
+  assertExpenseTaxTreatment(input);
   const net = new Decimal(input.netAmount);
   const vat = new Decimal(vatOnNet(net, input.vatRate)); // VAT shown on the invoice
   const inputVat = input.vatDeductible ? vat : new Decimal(0);

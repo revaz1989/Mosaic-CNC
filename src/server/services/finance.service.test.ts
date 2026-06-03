@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildOrderInvoiceRevenueInput } from "@/server/services/finance.service";
+import {
+  assertExpenseTaxTreatment,
+  buildOrderInvoiceRevenueInput,
+} from "@/server/services/finance.service";
 
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 
@@ -42,5 +45,40 @@ describe("buildOrderInvoiceRevenueInput", () => {
 
     expect(payload.description).toBe("Invoice for ORD-26-000001");
     expect(payload.netAmount).toBe(250.5);
+  });
+});
+
+describe("assertExpenseTaxTreatment", () => {
+  it("rejects deductible VAT on non-business expenses", () => {
+    expect(() =>
+      assertExpenseTaxTreatment({
+        category: "REPRESENTATION",
+        vatDeductible: true,
+        isBusinessRelated: false,
+        reverseCharge: false,
+      }),
+    ).toThrow("finance.nonBusinessVatNotDeductible");
+  });
+
+  it("rejects reverse charge outside non-resident services", () => {
+    expect(() =>
+      assertExpenseTaxTreatment({
+        category: "RENT",
+        vatDeductible: true,
+        isBusinessRelated: true,
+        reverseCharge: true,
+      }),
+    ).toThrow("finance.reverseChargeRequiresNonResidentServices");
+  });
+
+  it("allows reverse charge for non-resident services", () => {
+    expect(() =>
+      assertExpenseTaxTreatment({
+        category: "SERVICES_NONRES",
+        vatDeductible: true,
+        isBusinessRelated: true,
+        reverseCharge: true,
+      }),
+    ).not.toThrow();
   });
 });

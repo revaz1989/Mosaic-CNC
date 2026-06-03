@@ -667,6 +667,8 @@
     "vatDeductible": "დღგ ჩასათვლელი",
     "businessRelated": "ბიზნესთან დაკავშირებული",
     "reverseCharge": "უკუდაბეგვრა",
+    "nonBusinessVatNotDeductible": "არასაბიზნეს ხარჯზე დღგ-ის ჩათვლა დაუშვებელია.",
+    "reverseChargeRequiresNonResidentServices": "უკუდაბეგვრა ხელმისაწვდომია მხოლოდ არარეზიდენტის მომსახურებისთვის.",
     "from": "დან",
     "to": "მდე",
     "apply": "გამოყენება",
@@ -966,6 +968,7 @@
     "inactive": "ეს აქტივი არააქტიურია.",
     "notAcquiredForYear": "აქტივი იმ წლისთვის შეძენილი არ იყო.",
     "noDepreciationToPost": "ამ აქტივზე გასატარებელი ცვეთა არ არის.",
+    "bookValueExceedsCost": "საბალანსო ღირებულება არ შეიძლება აღემატებოდეს ღირებულებას.",
     "realEstate": "უძრავი ქონება",
     "noAssets": "ძირითადი აქტივები ჯერ არ არის."
   },

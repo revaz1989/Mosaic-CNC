@@ -56,15 +56,20 @@ export const recordDividendSchema = z.object({
 });
 export type RecordDividendInput = z.infer<typeof recordDividendSchema>;
 
-export const createFixedAssetSchema = z.object({
-  name: z.string().trim().min(1).max(200),
-  acquiredAt: z.coerce.date(),
-  cost: z.coerce.number().positive(),
-  bookValue: z.coerce.number().nonnegative(),
-  depreciationRatePercent: z.coerce.number().min(0).max(100).default(0),
-  isRealEstate: z.boolean().default(false),
-  notes: z.string().max(500).nullish(),
-});
+export const createFixedAssetSchema = z
+  .object({
+    name: z.string().trim().min(1).max(200),
+    acquiredAt: z.coerce.date(),
+    cost: z.coerce.number().positive(),
+    bookValue: z.coerce.number().nonnegative(),
+    depreciationRatePercent: z.coerce.number().min(0).max(100).default(0),
+    isRealEstate: z.boolean().default(false),
+    notes: z.string().max(500).nullish(),
+  })
+  .refine((value) => value.bookValue <= value.cost, {
+    path: ["bookValue"],
+    message: "asset.bookValueExceedsCost",
+  });
 export type CreateFixedAssetInput = z.infer<typeof createFixedAssetSchema>;
 
 export const yearSchema = z.coerce.number().int().min(2000).max(2100);
@@ -93,17 +98,34 @@ export const payPayrollSchema = z.object({
 });
 export type PayPayrollInput = z.infer<typeof payPayrollSchema>;
 
-export const createExpenseSchema = z.object({
-  date: z.coerce.date(),
-  supplierId: z.string().min(1).nullish(),
-  slabId: z.string().min(1).nullish(),
-  category: z.enum(EXPENSE_CATEGORIES),
-  description: z.string().max(500).nullish(),
-  netAmount: z.coerce.number().positive(),
-  vatRate: z.coerce.number().min(0).max(100).default(18),
-  vatDeductible: z.boolean().default(true),
-  isBusinessRelated: z.boolean().default(true),
-  reverseCharge: z.boolean().default(false),
-  documentRef: z.string().max(100).nullish(),
-});
+export const createExpenseSchema = z
+  .object({
+    date: z.coerce.date(),
+    supplierId: z.string().min(1).nullish(),
+    slabId: z.string().min(1).nullish(),
+    category: z.enum(EXPENSE_CATEGORIES),
+    description: z.string().max(500).nullish(),
+    netAmount: z.coerce.number().positive(),
+    vatRate: z.coerce.number().min(0).max(100).default(18),
+    vatDeductible: z.boolean().default(true),
+    isBusinessRelated: z.boolean().default(true),
+    reverseCharge: z.boolean().default(false),
+    documentRef: z.string().max(100).nullish(),
+  })
+  .superRefine((value, ctx) => {
+    if (!value.isBusinessRelated && value.vatDeductible) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["vatDeductible"],
+        message: "finance.nonBusinessVatNotDeductible",
+      });
+    }
+    if (value.reverseCharge && value.category !== "SERVICES_NONRES") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["reverseCharge"],
+        message: "finance.reverseChargeRequiresNonResidentServices",
+      });
+    }
+  });
 export type CreateExpenseInput = z.infer<typeof createExpenseSchema>;

@@ -287,7 +287,16 @@ export function computeFixedAssetDepreciationAmount(input: {
   return Decimal.min(bookValue, depreciation).toString();
 }
 
+export function assertFixedAssetValues(
+  input: Pick<CreateFixedAssetInput, "cost" | "bookValue">,
+) {
+  if (new Decimal(input.bookValue).greaterThan(input.cost)) {
+    throw new ValidationError(undefined, "asset.bookValueExceedsCost");
+  }
+}
+
 export async function createFixedAsset(input: CreateFixedAssetInput, actorId?: string) {
+  assertFixedAssetValues(input);
   return prisma.$transaction(async (tx) => {
     const asset = await tx.fixedAsset.create({
       data: {

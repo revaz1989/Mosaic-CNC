@@ -667,6 +667,8 @@
     "vatDeductible": "VAT deductible",
     "businessRelated": "Business-related",
     "reverseCharge": "Reverse charge",
+    "nonBusinessVatNotDeductible": "VAT cannot be deducted on non-business expenses.",
+    "reverseChargeRequiresNonResidentServices": "Reverse charge is only available for non-resident services.",
     "from": "From",
     "to": "To",
     "apply": "Apply",
@@ -966,6 +968,7 @@
     "inactive": "This asset is inactive.",
     "notAcquiredForYear": "The asset was not acquired for that year.",
     "noDepreciationToPost": "There is no depreciation to post for this asset.",
+    "bookValueExceedsCost": "Book value cannot exceed cost.",
     "realEstate": "Real estate",
     "noAssets": "No fixed assets yet."
   },

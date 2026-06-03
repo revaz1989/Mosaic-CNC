@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  assertFixedAssetValues,
   computeFixedAssetDepreciationAmount,
   fixedAssetDepreciationSourceId,
 } from "@/server/services/tax.service";
@@ -44,5 +45,14 @@ describe("fixed asset depreciation helpers", () => {
         depreciationRatePercent: "150",
       }),
     ).toBe("50");
+  });
+
+  it("rejects fixed assets with book value greater than cost", () => {
+    expect(() =>
+      assertFixedAssetValues({
+        cost: 100,
+        bookValue: 1000,
+      }),
+    ).toThrow("asset.bookValueExceedsCost");
   });
 });

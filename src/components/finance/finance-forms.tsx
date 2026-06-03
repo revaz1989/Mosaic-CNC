@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   createRevenueAction,
@@ -208,9 +208,20 @@ export function NewExpenseForm({
     "description",
     prefill?.slabCode ? `${prefill.slabCode}` : "",
   );
-  const vatDeductibleValue = formBool(state.values, "vatDeductible", true);
-  const businessRelatedValue = formBool(state.values, "isBusinessRelated", true);
-  const reverseChargeValue = formBool(state.values, "reverseCharge");
+  const [category, setCategory] = useState(categoryValue);
+  const [vatDeductible, setVatDeductible] = useState(
+    formBool(state.values, "vatDeductible", true),
+  );
+  const [businessRelated, setBusinessRelated] = useState(
+    formBool(state.values, "isBusinessRelated", true),
+  );
+  const [reverseCharge, setReverseCharge] = useState(
+    formBool(state.values, "reverseCharge") && categoryValue === "SERVICES_NONRES",
+  );
+  const canDeductVat = businessRelated;
+  const canReverseCharge = category === "SERVICES_NONRES";
+  const effectiveVatDeductible = canDeductVat && vatDeductible;
+  const effectiveReverseCharge = canReverseCharge && reverseCharge;
   return (
     <form action={formAction} className="grid grid-cols-1 gap-4 md:grid-cols-2">
       <input type="hidden" name="locale" value={locale} />
@@ -237,9 +248,13 @@ export function NewExpenseForm({
         <Label htmlFor="exp-category">{t("finance.category")}</Label>
         <select
           id="exp-category"
-          key={`exp-category-${categoryValue}`}
           name="category"
-          defaultValue={categoryValue}
+          value={category}
+          onChange={(event) => {
+            const next = event.target.value;
+            setCategory(next);
+            if (next !== "SERVICES_NONRES") setReverseCharge(false);
+          }}
           className={selectClass}
           required
         >
@@ -294,28 +309,34 @@ export function NewExpenseForm({
       <div className="flex flex-wrap items-center gap-4 md:col-span-2">
         <label className="flex items-center gap-2 text-sm">
           <input
-            key={`exp-deductible-${String(vatDeductibleValue)}`}
             type="checkbox"
             name="vatDeductible"
-            defaultChecked={vatDeductibleValue}
+            checked={effectiveVatDeductible}
+            disabled={!canDeductVat}
+            onChange={(event) => setVatDeductible(event.target.checked)}
           />{" "}
           {t("finance.vatDeductible")}
         </label>
         <label className="flex items-center gap-2 text-sm">
           <input
-            key={`exp-business-${String(businessRelatedValue)}`}
             type="checkbox"
             name="isBusinessRelated"
-            defaultChecked={businessRelatedValue}
+            checked={businessRelated}
+            onChange={(event) => {
+              const next = event.target.checked;
+              setBusinessRelated(next);
+              if (!next) setVatDeductible(false);
+            }}
           />{" "}
           {t("finance.businessRelated")}
         </label>
         <label className="flex items-center gap-2 text-sm">
           <input
-            key={`exp-reverse-${String(reverseChargeValue)}`}
             type="checkbox"
             name="reverseCharge"
-            defaultChecked={reverseChargeValue}
+            checked={effectiveReverseCharge}
+            disabled={!canReverseCharge}
+            onChange={(event) => setReverseCharge(event.target.checked)}
           />{" "}
           {t("finance.reverseCharge")}
         </label>

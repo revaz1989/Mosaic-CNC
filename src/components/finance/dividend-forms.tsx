@@ -180,6 +180,8 @@ export function NewFixedAssetForm({
   useEffect(() => {
     if (state.success) toast.success(t("settings.saved"));
   }, [state, t]);
+  const [cost, setCost] = useState("");
+  const [bookValue, setBookValue] = useState("");
 
   return (
     <form action={formAction} className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -194,11 +196,30 @@ export function NewFixedAssetForm({
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="fa-cost">{t("asset.cost")}</Label>
-        <Input id="fa-cost" name="cost" type="number" step="0.01" min="0" required />
+        <Input
+          id="fa-cost"
+          name="cost"
+          type="number"
+          step="0.01"
+          min="0"
+          value={cost}
+          onChange={(event) => setCost(event.target.value)}
+          required
+        />
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="fa-book">{t("asset.bookValue")}</Label>
-        <Input id="fa-book" name="bookValue" type="number" step="0.01" min="0" required />
+        <Input
+          id="fa-book"
+          name="bookValue"
+          type="number"
+          step="0.01"
+          min="0"
+          max={cost || undefined}
+          value={bookValue}
+          onChange={(event) => setBookValue(event.target.value)}
+          required
+        />
         <p className="text-xs text-[var(--color-muted-foreground)]">
           {t("asset.bookValueHint")}
         </p>
