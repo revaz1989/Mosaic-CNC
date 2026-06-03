@@ -72,9 +72,11 @@ export function NewCustomerForm({ locale }: { locale: string }) {
 export function QuoteStatusControls({
   id,
   locale,
+  current,
 }: {
   id: string;
   locale: string;
+  current?: string;
 }) {
   const t = useTranslations();
   const [state, formAction, pending] = useActionState<CrmFormState, FormData>(
@@ -89,7 +91,15 @@ export function QuoteStatusControls({
       <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="id" value={id} />
       {QUOTE_STATUS_ACTIONS.map((s) => (
-        <Button key={s} type="submit" name="status" value={s} size="sm" variant="outline" disabled={pending}>
+        <Button
+          key={s}
+          type="submit"
+          name="status"
+          value={s}
+          size="sm"
+          variant={s === current ? "default" : "outline"}
+          disabled={pending || s === current}
+        >
           {t(`quoteStatus.${s}`)}
         </Button>
       ))}

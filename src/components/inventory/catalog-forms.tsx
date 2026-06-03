@@ -48,6 +48,7 @@ export function CreateMaterialForm({ locale }: { locale: string }) {
     if (state.success) {
       toast.success(t("inventory.materialCreated"));
       formRef.current?.reset();
+      queueMicrotask(() => setType(""));
     }
   }, [state, t]);
 

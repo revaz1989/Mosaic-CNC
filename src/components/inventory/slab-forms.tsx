@@ -61,7 +61,7 @@ export function ConsumeForm({
           name="areaUsedM2"
           type="number"
           step="0.0001"
-          min="0"
+          min="0.0001"
           required
         />
       </div>
@@ -114,7 +114,7 @@ export function OffcutForm({
             name="widthMm"
             type="number"
             step="0.01"
-            min="0"
+            min="0.01"
             required
           />
         </div>
@@ -125,7 +125,7 @@ export function OffcutForm({
             name="heightMm"
             type="number"
             step="0.01"
-            min="0"
+            min="0.01"
             required
           />
         </div>

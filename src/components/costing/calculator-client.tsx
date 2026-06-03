@@ -4,6 +4,7 @@ import { useActionState, useCallback, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Plus, Trash2, UploadCloud } from "lucide-react";
 import { computeCosting } from "@/lib/costing/costing-engine";
+import { isCostingDesignSavable } from "@/lib/costing/save-validation";
 import type { CostingRates } from "@/lib/costing/costing-input.schema";
 import {
   resolveCutRate,
@@ -354,6 +355,14 @@ export function CalculatorClient({
       ? resolved.feedRateMmMin
       : undefined;
   const setupMin = Number(setupMinutes) || 0;
+  const savableDesign = useMemo(
+    () =>
+      isCostingDesignSavable({
+        figureAreaM2: Number(area) || 0,
+        pieceCount: Number(pieces) || 0,
+      }),
+    [area, pieces],
+  );
 
   const result = useMemo(() => {
     return computeCosting({
@@ -915,7 +924,7 @@ export function CalculatorClient({
                   ))}
                 </select>
               </div>
-              <Button type="submit" disabled={savingQuote}>{t("costing.saveQuote")}</Button>
+              <Button type="submit" disabled={savingQuote || !savableDesign}>{t("costing.saveQuote")}</Button>
             </form>
 
             {canSavePattern ? (
@@ -926,7 +935,7 @@ export function CalculatorClient({
                   <Label htmlFor="patternName">{t("costing.patternName")}</Label>
                   <Input id="patternName" name="name" className="w-56" />
                 </div>
-                <Button type="submit" variant="secondary" disabled={savingPattern}>{t("costing.savePattern")}</Button>
+                <Button type="submit" variant="secondary" disabled={savingPattern || !savableDesign}>{t("costing.savePattern")}</Button>
               </form>
             ) : null}
           </div>

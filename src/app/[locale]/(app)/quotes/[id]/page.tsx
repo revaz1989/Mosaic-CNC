@@ -31,6 +31,9 @@ export default async function QuoteDetailPage({
   if (!quote) notFound();
 
   const canManage = hasPermission(user.role, "QUOTES_ACCEPT");
+  const canChangeQuoteStatus =
+    (quote.status === "DRAFT" || quote.status === "SENT") && quote.orderCount === 0;
+  const canAcceptQuote = quote.status === "DRAFT" || quote.status === "SENT";
   const money = (v: unknown) =>
     formatCurrency(String(v ?? "0"), quote.currency, locale);
 
@@ -73,14 +76,16 @@ export default async function QuoteDetailPage({
 
       {quote.title ? <p className="text-lg">{quote.title}</p> : null}
 
-      {canManage ? (
+      {canManage && (canChangeQuoteStatus || canAcceptQuote) ? (
         <Card>
           <CardHeader>
             <CardTitle>{t("crm.quoteActions")}</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-wrap items-center gap-4">
-            <QuoteStatusControls id={quote.id} locale={locale} />
-            {quote.status !== "ACCEPTED" ? (
+            {canChangeQuoteStatus ? (
+              <QuoteStatusControls id={quote.id} locale={locale} current={quote.status} />
+            ) : null}
+            {canAcceptQuote ? (
               <AcceptQuoteButton id={quote.id} locale={locale} />
             ) : null}
           </CardContent>

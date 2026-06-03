@@ -461,6 +461,7 @@
     "warnShareSum": "Material area shares do not add up to 100%.",
     "warnNoMaterials": "Add at least one material to cost the stone.",
     "warnNoArea": "Enter or measure a figure area.",
+    "warnNoPieces": "Enter the piece count.",
     "patternsHint": "Saved tile designs. Reuse them in the calculator without re-drawing or re-measuring — then pick today's materials for a fresh price. (Prices are not stored on a pattern.)",
     "sourceDxf": "DXF",
     "sourceDrawn": "Drawn",

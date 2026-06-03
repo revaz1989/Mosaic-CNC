@@ -18,6 +18,7 @@ export interface SlabFilterValues {
   status?: string;
   materialId?: string;
   supplierId?: string;
+  groupId?: string;
   kind?: string;
 }
 
@@ -46,6 +47,7 @@ export function SlabFilters({
     if (next.status) params.set("status", next.status);
     if (next.materialId) params.set("materialId", next.materialId);
     if (next.supplierId) params.set("supplierId", next.supplierId);
+    if (next.groupId) params.set("groupId", next.groupId);
     if (next.kind && next.kind !== "all") params.set("kind", next.kind);
     return params.toString();
   }

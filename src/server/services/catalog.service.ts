@@ -135,11 +135,32 @@ export async function createSupplier(input: CreateSupplierInput) {
   });
 }
 
+export function assertSupplierDeleteAllowed(counts: {
+  slabs: number;
+  expenses: number;
+}) {
+  if (counts.slabs > 0 || counts.expenses > 0) {
+    throw new AppError("CONFLICT", "errors.deleteBlocked", 409);
+  }
+}
+
 export async function deleteSupplier(id: string) {
   try {
-    return await prisma.supplier.delete({
-      where: { id },
-      select: { id: true, name: true },
+    return await prisma.$transaction(async (tx) => {
+      const supplier = await tx.supplier.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          name: true,
+          _count: { select: { slabs: true, expenses: true } },
+        },
+      });
+      if (!supplier) throw new NotFoundError();
+      assertSupplierDeleteAllowed(supplier._count);
+      return tx.supplier.delete({
+        where: { id },
+        select: { id: true, name: true },
+      });
     });
   } catch (error) {
     translateDeleteError(error);
@@ -178,11 +199,29 @@ export async function createGroup(input: CreateGroupInput) {
   });
 }
 
+export function assertGroupDeleteAllowed(counts: { slabs: number }) {
+  if (counts.slabs > 0) {
+    throw new AppError("CONFLICT", "errors.deleteBlocked", 409);
+  }
+}
+
 export async function deleteGroup(id: string) {
   try {
-    return await prisma.slabGroup.delete({
-      where: { id },
-      select: { id: true, groupCode: true },
+    return await prisma.$transaction(async (tx) => {
+      const group = await tx.slabGroup.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          groupCode: true,
+          _count: { select: { slabs: true } },
+        },
+      });
+      if (!group) throw new NotFoundError();
+      assertGroupDeleteAllowed(group._count);
+      return tx.slabGroup.delete({
+        where: { id },
+        select: { id: true, groupCode: true },
+      });
     });
   } catch (error) {
     translateDeleteError(error);

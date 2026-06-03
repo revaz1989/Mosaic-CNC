@@ -116,6 +116,7 @@ export default async function SlabsPage({
           status: filter.status,
           materialId: filter.materialId,
           supplierId: filter.supplierId,
+          groupId: filter.groupId,
           kind: filter.kind,
         }}
         canExport={canExport}

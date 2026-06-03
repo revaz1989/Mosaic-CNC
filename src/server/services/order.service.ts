@@ -1,8 +1,15 @@
 import { prisma } from "@/lib/db";
 import { nextOrderNumber } from "@/lib/codes";
-import { NotFoundError } from "@/lib/errors";
+import { AppError, NotFoundError } from "@/lib/errors";
 import { createProjectForOrder } from "@/server/services/production.service";
 import type { OrderStatusValue } from "@/lib/validation/crm";
+import type { QuoteStatus } from "@/generated/prisma";
+
+export function assertQuoteCanBeAccepted(status: QuoteStatus) {
+  if (status !== "DRAFT" && status !== "SENT" && status !== "ACCEPTED") {
+    throw new AppError("VALIDATION_ERROR", "production.invalidTransition", 422);
+  }
+}
 
 export async function listOrders() {
   return prisma.order.findMany({
@@ -64,6 +71,7 @@ export async function acceptQuoteCreateOrder(quoteId: string) {
   return prisma.$transaction(async (tx) => {
     const quote = await tx.quote.findUnique({ where: { id: quoteId } });
     if (!quote) throw new NotFoundError();
+    assertQuoteCanBeAccepted(quote.status);
 
     await tx.quote.update({ where: { id: quoteId }, data: { status: "ACCEPTED" } });
 

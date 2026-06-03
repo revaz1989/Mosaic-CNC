@@ -115,6 +115,9 @@ export function computeCosting(input: CostingInput): CostingBreakdown {
     : new Decimal(0);
 
   if (areaM2.lessThanOrEqualTo(0)) warnings.push("costing.warnNoArea");
+  if (new Decimal(design.pieceCount).lessThanOrEqualTo(0)) {
+    warnings.push("costing.warnNoPieces");
+  }
 
   return {
     areaM2: areaM2.toDecimalPlaces(4).toString(),

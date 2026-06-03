@@ -14,6 +14,7 @@ import {
   costingMaterialSchema,
   costingConsumableSchema,
 } from "@/lib/costing/costing-input.schema";
+import { assertCostingDesignSavable } from "@/lib/costing/save-validation";
 import { routing, type AppLocale } from "@/i18n/routing";
 
 function getLocale(formData: FormData): AppLocale {
@@ -68,6 +69,7 @@ export async function saveQuoteAction(
     const payload = JSON.parse(String(formData.get("payload") ?? "{}"));
     const parsed = quotePayloadSchema.safeParse(payload);
     if (!parsed.success) return { error: "errors.validationError" };
+    assertCostingDesignSavable(parsed.data.design);
 
     const rates = await getCostingRates();
     const quote = await createQuoteDraft(
@@ -109,6 +111,7 @@ export async function savePatternAction(
     const payload = JSON.parse(String(formData.get("payload") ?? "{}"));
     const parsed = patternPayloadSchema.safeParse(payload);
     if (!parsed.success) return { error: "errors.validationError" };
+    assertCostingDesignSavable(parsed.data);
 
     await createPattern({
       name,

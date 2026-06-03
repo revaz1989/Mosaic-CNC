@@ -124,12 +124,12 @@ export function NewSlabForm({
 
       <div className="flex flex-col gap-2">
         <Label htmlFor="widthMm">{t("inventory.width")}</Label>
-        <Input id="widthMm" name="widthMm" type="number" step="0.01" min="0" required defaultValue={v.widthMm ?? ""} />
+        <Input id="widthMm" name="widthMm" type="number" step="0.01" min="0.01" required defaultValue={v.widthMm ?? ""} />
       </div>
 
       <div className="flex flex-col gap-2">
         <Label htmlFor="heightMm">{t("inventory.height")}</Label>
-        <Input id="heightMm" name="heightMm" type="number" step="0.01" min="0" required defaultValue={v.heightMm ?? ""} />
+        <Input id="heightMm" name="heightMm" type="number" step="0.01" min="0.01" required defaultValue={v.heightMm ?? ""} />
       </div>
 
       <div className="flex flex-col gap-2">
@@ -139,7 +139,7 @@ export function NewSlabForm({
             ({t("common.optional")})
           </span>
         </Label>
-        <Input id="thicknessMm" name="thicknessMm" type="number" step="0.01" min="0" defaultValue={v.thicknessMm ?? ""} />
+        <Input id="thicknessMm" name="thicknessMm" type="number" step="0.01" min="0.01" defaultValue={v.thicknessMm ?? ""} />
       </div>
 
       <div className="flex flex-col gap-2">
