@@ -37,3 +37,22 @@ export type OrderStatusValue = (typeof ORDER_STATUSES)[number];
 export const updateOrderStatusSchema = z.object({
   status: z.enum(ORDER_STATUSES),
 });
+
+const ORDER_STATUS_TRANSITIONS: Record<OrderStatusValue, readonly OrderStatusValue[]> = {
+  NEW: ["IN_PRODUCTION", "CANCELLED"],
+  IN_PRODUCTION: ["READY", "CANCELLED"],
+  READY: ["COMPLETED", "CANCELLED"],
+  COMPLETED: [],
+  CANCELLED: [],
+};
+
+export function nextOrderStatuses(current: OrderStatusValue): readonly OrderStatusValue[] {
+  return ORDER_STATUS_TRANSITIONS[current] ?? [];
+}
+
+export function canTransitionOrderStatus(
+  current: OrderStatusValue,
+  next: OrderStatusValue,
+): boolean {
+  return current === next || nextOrderStatuses(current).includes(next);
+}

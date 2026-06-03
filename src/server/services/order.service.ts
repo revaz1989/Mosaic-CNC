@@ -2,11 +2,17 @@ import { prisma } from "@/lib/db";
 import { nextOrderNumber } from "@/lib/codes";
 import { AppError, NotFoundError } from "@/lib/errors";
 import { createProjectForOrder } from "@/server/services/production.service";
-import type { OrderStatusValue } from "@/lib/validation/crm";
+import { canTransitionOrderStatus, type OrderStatusValue } from "@/lib/validation/crm";
 import type { QuoteStatus } from "@/generated/prisma";
 
 export function assertQuoteCanBeAccepted(status: QuoteStatus) {
   if (status !== "DRAFT" && status !== "SENT" && status !== "ACCEPTED") {
+    throw new AppError("VALIDATION_ERROR", "production.invalidTransition", 422);
+  }
+}
+
+export function assertOrderStatusTransition(current: OrderStatusValue, next: OrderStatusValue) {
+  if (!canTransitionOrderStatus(current, next)) {
     throw new AppError("VALIDATION_ERROR", "production.invalidTransition", 422);
   }
 }
@@ -57,8 +63,9 @@ export async function getOrder(id: string) {
 }
 
 export async function updateOrderStatus(id: string, status: OrderStatusValue) {
-  const order = await prisma.order.findUnique({ where: { id }, select: { id: true } });
+  const order = await prisma.order.findUnique({ where: { id }, select: { id: true, status: true } });
   if (!order) throw new NotFoundError();
+  assertOrderStatusTransition(order.status as OrderStatusValue, status);
   return prisma.order.update({
     where: { id },
     data: { status },

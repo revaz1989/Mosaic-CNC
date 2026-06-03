@@ -15,7 +15,7 @@ import {
   createInvoiceFromOrderAction,
   type FinanceFormState,
 } from "@/server/actions/finance";
-import { ORDER_STATUSES } from "@/lib/validation/crm";
+import { ORDER_STATUSES, nextOrderStatuses } from "@/lib/validation/crm";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -153,11 +153,14 @@ export function OrderStatusControls({
     if (s !== current) return "outline" as const;
     return s === "CANCELLED" ? ("destructive" as const) : ("default" as const);
   }
+  const visibleStatuses = current
+    ? [current, ...nextOrderStatuses(current as (typeof ORDER_STATUSES)[number])]
+    : ORDER_STATUSES;
   return (
     <form action={formAction} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="id" value={id} />
-      {ORDER_STATUSES.map((s) => (
+      {visibleStatuses.map((s) => (
         <Button
           key={s}
           type="submit"

@@ -19,6 +19,16 @@ function translateDeleteError(error: unknown): never {
   throw error;
 }
 
+export function assertCustomerDeleteAllowed(counts: {
+  quotes: number;
+  orders: number;
+  revenues: number;
+}) {
+  if (counts.quotes > 0 || counts.orders > 0 || counts.revenues > 0) {
+    throw new AppError("CONFLICT", "errors.deleteBlocked", 409);
+  }
+}
+
 export async function listCustomers() {
   return prisma.customer.findMany({
     orderBy: { createdAt: "desc" },
@@ -49,6 +59,15 @@ export async function createCustomer(input: CreateCustomerInput) {
 
 export async function deleteCustomer(id: string) {
   try {
+    const customer = await prisma.customer.findUnique({
+      where: { id },
+      select: {
+        _count: { select: { quotes: true, orders: true, revenues: true } },
+      },
+    });
+    if (!customer) throw new NotFoundError();
+    assertCustomerDeleteAllowed(customer._count);
+
     return await prisma.customer.delete({
       where: { id },
       select: { id: true, displayName: true },
