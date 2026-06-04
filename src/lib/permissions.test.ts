@@ -8,7 +8,12 @@ describe("hasPermission", () => {
     expect(hasPermission("ADMIN", "AUDIT_VIEW")).toBe(true);
   });
 
-  it("restricts user management to ADMIN", () => {
+  it("grants IT the same permissions as ADMIN", () => {
+    expect(permissionsForRole("IT").sort()).toEqual(permissionsForRole("ADMIN").sort());
+  });
+
+  it("restricts user management to ADMIN and IT", () => {
+    expect(hasPermission("IT", "USERS_MANAGE")).toBe(true);
     expect(hasPermission("WAREHOUSE", "USERS_MANAGE")).toBe(false);
     expect(hasPermission("OPERATOR", "USERS_MANAGE")).toBe(false);
     expect(hasPermission("SHOP_SALES", "USERS_MANAGE")).toBe(false);
@@ -42,7 +47,7 @@ describe("hasPermission", () => {
 
 describe("permissionsForRole", () => {
   it("returns a non-empty list for each role", () => {
-    for (const role of ["ADMIN", "SHOP_SALES", "WAREHOUSE", "OPERATOR", "ACCOUNTANT"] as const) {
+    for (const role of ["ADMIN", "IT", "SHOP_SALES", "WAREHOUSE", "OPERATOR", "ACCOUNTANT"] as const) {
       expect(permissionsForRole(role).length).toBeGreaterThan(0);
     }
   });

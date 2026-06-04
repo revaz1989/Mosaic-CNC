@@ -9,6 +9,7 @@ import {
   updateMachineProfile,
   updateCompanyProfile,
 } from "@/server/services/settings.service";
+import { recordAudit } from "@/server/services/audit.service";
 import { routing, type AppLocale } from "@/i18n/routing";
 
 function getLocale(formData: FormData): AppLocale {
@@ -45,12 +46,19 @@ export async function updateCostingRatesAction(
 ): Promise<SettingsFormState> {
   const locale = getLocale(formData);
   try {
-    await requirePermission("SETTINGS_MANAGE");
+    const actor = await requirePermission("SETTINGS_MANAGE");
     const input: Record<string, unknown> = {
       currency: String(formData.get("currency") ?? "GEL").trim() || "GEL",
     };
     for (const f of NUMERIC_FIELDS) input[f] = formData.get(f);
     await updateCostingRates(input);
+    await recordAudit({
+      actorId: actor.id,
+      action: "settings.costing.update",
+      entityType: "AppSetting",
+      entityId: "costingRates",
+      metadata: { key: "costingRates" },
+    });
   } catch (error) {
     return {
       error: isAppError(error) ? error.messageKey : "errors.validationError",
@@ -79,12 +87,19 @@ export async function updateTaxSettingsAction(
 ): Promise<SettingsFormState> {
   const locale = getLocale(formData);
   try {
-    await requirePermission("SETTINGS_MANAGE");
+    const actor = await requirePermission("SETTINGS_MANAGE");
     const input: Record<string, unknown> = {
       currency: String(formData.get("currency") ?? "GEL").trim() || "GEL",
     };
     for (const f of TAX_NUMERIC_FIELDS) input[f] = formData.get(f);
     await updateTaxSettings(input);
+    await recordAudit({
+      actorId: actor.id,
+      action: "settings.tax.update",
+      entityType: "AppSetting",
+      entityId: "taxSettings",
+      metadata: { key: "taxSettings" },
+    });
   } catch (error) {
     return {
       error: isAppError(error) ? error.messageKey : "errors.validationError",
@@ -120,7 +135,7 @@ export async function updateMachineProfileAction(
 ): Promise<SettingsFormState> {
   const locale = getLocale(formData);
   try {
-    await requirePermission("SETTINGS_MANAGE");
+    const actor = await requirePermission("SETTINGS_MANAGE");
     const input: Record<string, unknown> = {};
     for (const f of MACHINE_NUMERIC_FIELDS) input[f] = formData.get(f);
 
@@ -138,6 +153,13 @@ export async function updateMachineProfileAction(
     input.cutRates = cutRates;
 
     await updateMachineProfile(input);
+    await recordAudit({
+      actorId: actor.id,
+      action: "settings.machine.update",
+      entityType: "AppSetting",
+      entityId: "machineProfile",
+      metadata: { key: "machineProfile" },
+    });
   } catch (error) {
     return {
       error: isAppError(error) ? error.messageKey : "errors.validationError",
@@ -163,7 +185,7 @@ export async function updateCompanyProfileAction(
 ): Promise<SettingsFormState> {
   const locale = getLocale(formData);
   try {
-    await requirePermission("SETTINGS_MANAGE");
+    const actor = await requirePermission("SETTINGS_MANAGE");
     const input: Record<string, unknown> = {
       vatPayer: formData.get("vatPayer") === "on",
       vatRate: formData.get("vatRate"),
@@ -186,6 +208,13 @@ export async function updateCompanyProfileAction(
     input.bankAccounts = bankAccounts;
 
     await updateCompanyProfile(input);
+    await recordAudit({
+      actorId: actor.id,
+      action: "settings.company.update",
+      entityType: "AppSetting",
+      entityId: "companyProfile",
+      metadata: { key: "companyProfile" },
+    });
   } catch (error) {
     return {
       error: isAppError(error) ? error.messageKey : "errors.validationError",

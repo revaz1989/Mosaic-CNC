@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { updateUserRoleAction } from "@/server/actions/users";
 
-const ROLES = ["ADMIN", "SHOP_SALES", "WAREHOUSE", "OPERATOR", "ACCOUNTANT"] as const;
+const ROLES = ["ADMIN", "IT", "SHOP_SALES", "WAREHOUSE", "OPERATOR", "ACCOUNTANT"] as const;
 
 export function ChangeUserRoleForm({
   id,

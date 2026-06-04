@@ -5,44 +5,45 @@ import type { UserRole } from "@/generated/prisma";
 // a convenience on top of this.
 // Clearance model:
 //  - ADMIN: everything (incl. changing user roles).
+//  - IT: same system access as ADMIN.
 //  - WAREHOUSE: storage/inventory only — no production, quotes, or finance.
 //  - OPERATOR: production only — jobs + consuming stock + patterns.
 //  - SHOP_SALES: quotes, customers, orders, calculator; views slabs/jobs.
 //  - ACCOUNTANT: finance + tax + read access to quotes/orders/customers/stock.
 export const PERMISSIONS = {
-  USERS_MANAGE: ["ADMIN"],
-  SETTINGS_MANAGE: ["ADMIN"],
+  USERS_MANAGE: ["ADMIN", "IT"],
+  SETTINGS_MANAGE: ["ADMIN", "IT"],
 
-  SLABS_VIEW: ["ADMIN", "WAREHOUSE", "OPERATOR", "SHOP_SALES", "ACCOUNTANT"],
-  SLABS_CREATE: ["ADMIN", "WAREHOUSE"],
-  SLABS_EDIT: ["ADMIN", "WAREHOUSE"],
-  SLABS_CONSUME: ["ADMIN", "OPERATOR"], // consuming stock into a job is production
-  SLABS_ADJUST: ["ADMIN"],
-  SLABS_EXPORT: ["ADMIN", "WAREHOUSE"],
+  SLABS_VIEW: ["ADMIN", "IT", "WAREHOUSE", "OPERATOR", "SHOP_SALES", "ACCOUNTANT"],
+  SLABS_CREATE: ["ADMIN", "IT", "WAREHOUSE"],
+  SLABS_EDIT: ["ADMIN", "IT", "WAREHOUSE"],
+  SLABS_CONSUME: ["ADMIN", "IT", "OPERATOR"], // consuming stock into a job is production
+  SLABS_ADJUST: ["ADMIN", "IT"],
+  SLABS_EXPORT: ["ADMIN", "IT", "WAREHOUSE"],
 
-  PATTERNS_VIEW: ["ADMIN", "SHOP_SALES", "OPERATOR"],
-  PATTERNS_MANAGE: ["ADMIN"],
+  PATTERNS_VIEW: ["ADMIN", "IT", "SHOP_SALES", "OPERATOR"],
+  PATTERNS_MANAGE: ["ADMIN", "IT"],
 
-  QUOTES_VIEW: ["ADMIN", "SHOP_SALES", "ACCOUNTANT"],
-  QUOTES_CREATE: ["ADMIN", "SHOP_SALES"],
-  QUOTES_ACCEPT: ["ADMIN", "SHOP_SALES"],
+  QUOTES_VIEW: ["ADMIN", "IT", "SHOP_SALES", "ACCOUNTANT"],
+  QUOTES_CREATE: ["ADMIN", "IT", "SHOP_SALES"],
+  QUOTES_ACCEPT: ["ADMIN", "IT", "SHOP_SALES"],
 
-  JOBS_VIEW: ["ADMIN", "OPERATOR", "SHOP_SALES"],
-  JOBS_MANAGE: ["ADMIN", "OPERATOR"],
+  JOBS_VIEW: ["ADMIN", "IT", "OPERATOR", "SHOP_SALES"],
+  JOBS_MANAGE: ["ADMIN", "IT", "OPERATOR"],
 
-  CUSTOMERS_VIEW: ["ADMIN", "SHOP_SALES", "ACCOUNTANT"],
-  CUSTOMERS_MANAGE: ["ADMIN", "SHOP_SALES"],
+  CUSTOMERS_VIEW: ["ADMIN", "IT", "SHOP_SALES", "ACCOUNTANT"],
+  CUSTOMERS_MANAGE: ["ADMIN", "IT", "SHOP_SALES"],
 
-  AUDIT_VIEW: ["ADMIN"],
+  AUDIT_VIEW: ["ADMIN", "IT"],
 
-  FINANCE_VIEW: ["ADMIN", "ACCOUNTANT"],
-  FINANCE_MANAGE: ["ADMIN", "ACCOUNTANT"],
-  ACCOUNTING_VIEW: ["ADMIN", "ACCOUNTANT"],
-  ACCOUNTING_MANAGE: ["ADMIN", "ACCOUNTANT"],
-  PERIOD_CLOSE: ["ADMIN", "ACCOUNTANT"],
-  TAX_VIEW: ["ADMIN", "ACCOUNTANT"],
-  TAX_MANAGE: ["ADMIN", "ACCOUNTANT"],
-  DIVIDENDS_MANAGE: ["ADMIN"], // owner-only
+  FINANCE_VIEW: ["ADMIN", "IT", "ACCOUNTANT"],
+  FINANCE_MANAGE: ["ADMIN", "IT", "ACCOUNTANT"],
+  ACCOUNTING_VIEW: ["ADMIN", "IT", "ACCOUNTANT"],
+  ACCOUNTING_MANAGE: ["ADMIN", "IT", "ACCOUNTANT"],
+  PERIOD_CLOSE: ["ADMIN", "IT", "ACCOUNTANT"],
+  TAX_VIEW: ["ADMIN", "IT", "ACCOUNTANT"],
+  TAX_MANAGE: ["ADMIN", "IT", "ACCOUNTANT"],
+  DIVIDENDS_MANAGE: ["ADMIN", "IT"], // owner / system admin only
 } as const satisfies Record<string, readonly UserRole[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

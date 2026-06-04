@@ -20,7 +20,7 @@ import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password";
 const createUserSchema = z.object({
   name: z.string().trim().min(1),
   email: z.string().trim().toLowerCase().email(),
-  role: z.enum(["ADMIN", "SHOP_SALES", "WAREHOUSE", "OPERATOR", "ACCOUNTANT"]),
+  role: z.enum(["ADMIN", "IT", "SHOP_SALES", "WAREHOUSE", "OPERATOR", "ACCOUNTANT"]),
   password: z.string().min(MIN_PASSWORD_LENGTH),
 });
 
@@ -183,6 +183,8 @@ export async function toggleUserActiveAction(formData: FormData): Promise<void> 
   const id = String(formData.get("id") ?? "");
   const isActive = String(formData.get("isActive") ?? "") === "true";
   if (!id) return;
+  // The UI disables this button, but the action must enforce it too.
+  if (id === actor.id) return;
   await setUserActive(id, isActive);
   await recordAudit({
     actorId: actor.id,
@@ -227,7 +229,7 @@ export async function deleteUserAction(
 
 const updateRoleSchema = z.object({
   id: z.string().min(1),
-  role: z.enum(["ADMIN", "SHOP_SALES", "WAREHOUSE", "OPERATOR", "ACCOUNTANT"]),
+  role: z.enum(["ADMIN", "IT", "SHOP_SALES", "WAREHOUSE", "OPERATOR", "ACCOUNTANT"]),
 });
 
 export async function updateUserRoleAction(formData: FormData): Promise<void> {

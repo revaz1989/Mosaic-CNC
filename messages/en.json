@@ -167,6 +167,7 @@
   },
   "roles": {
     "ADMIN": "Administrator",
+    "IT": "IT",
     "SHOP_SALES": "Sales",
     "WAREHOUSE": "Warehouse",
     "OPERATOR": "Operator",

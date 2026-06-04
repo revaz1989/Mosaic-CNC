@@ -22,6 +22,7 @@ enum UserRole {
   WAREHOUSE
   OPERATOR
   ACCOUNTANT
+  IT
 }
 
 enum SlabStatus {

@@ -19,13 +19,16 @@ import { Label } from "@/components/ui/label";
 
 type ScalarField = Exclude<keyof MachineProfile, "cutRates">;
 
-const SECTIONS: { titleKey: string; fields: { name: ScalarField; step: string }[] }[] = [
+const SECTIONS: {
+  titleKey: string;
+  fields: { name: ScalarField; step: string; min?: string }[];
+}[] = [
   {
     titleKey: "machine.sectionEnvelope",
     fields: [
-      { name: "bedWidthMm", step: "10" },
-      { name: "bedHeightMm", step: "10" },
-      { name: "maxThicknessMm", step: "1" },
+      { name: "bedWidthMm", step: "any", min: "0.000001" },
+      { name: "bedHeightMm", step: "any", min: "0.000001" },
+      { name: "maxThicknessMm", step: "any", min: "0.000001" },
       { name: "minHoleMm", step: "0.1" },
       { name: "minInternalRadiusMm", step: "0.1" },
       { name: "minPartMm", step: "1" },
@@ -36,8 +39,8 @@ const SECTIONS: { titleKey: string; fields: { name: ScalarField; step: string }[
     titleKey: "machine.sectionJet",
     fields: [
       { name: "pressureMpa", step: "5" },
-      { name: "orificeMm", step: "0.01" },
-      { name: "mixingTubeMm", step: "0.01" },
+      { name: "orificeMm", step: "any", min: "0.000001" },
+      { name: "mixingTubeMm", step: "any", min: "0.000001" },
       { name: "abrasiveMesh", step: "5" },
       { name: "kerfWidthMm", step: "0.1" },
       { name: "standoffMm", step: "0.5" },
@@ -46,10 +49,10 @@ const SECTIONS: { titleKey: string; fields: { name: ScalarField; step: string }[
   {
     titleKey: "machine.sectionTime",
     fields: [
-      { name: "rapidSpeedMmMin", step: "100" },
+      { name: "rapidSpeedMmMin", step: "any", min: "0.000001" },
       { name: "setupMinutes", step: "1" },
       { name: "pierceSecondsDefault", step: "1" },
-      { name: "cutSpeedDefaultMmMin", step: "5" },
+      { name: "cutSpeedDefaultMmMin", step: "any", min: "0.000001" },
     ],
   },
 ];
@@ -128,7 +131,7 @@ export function MachineProfileForm({
                   name={f.name}
                   type="number"
                   step={f.step}
-                  min="0"
+                  min={f.min ?? "0"}
                   defaultValue={String(profile[f.name])}
                   required
                 />
@@ -174,14 +177,14 @@ export function MachineProfileForm({
             <Input
               type="number"
               step="1"
-              min="0"
+              min="1"
               value={String(row.thicknessMm)}
               onChange={(e) => updateRow(row.key, { thicknessMm: Number(e.target.value) })}
             />
             <Input
               type="number"
               step="1"
-              min="0"
+              min="1"
               value={String(row.feedRateMmMin)}
               onChange={(e) => updateRow(row.key, { feedRateMmMin: Number(e.target.value) })}
             />

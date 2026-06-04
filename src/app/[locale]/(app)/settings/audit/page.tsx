@@ -41,9 +41,13 @@ export default async function AuditPage({
     listAuditLogs(page, PAGE_SIZE),
   ]);
 
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  if (total > 0 && page > totalPages) {
+    redirect(`/${locale}/settings/audit?page=${totalPages}`);
+  }
+
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(page * pageSize, total);
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
     <div className="flex flex-col gap-6">

@@ -12,7 +12,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-const NUMERIC_FIELDS: { name: keyof CostingRates; step: string }[] = [
+const NUMERIC_FIELDS: {
+  name: keyof CostingRates;
+  step: string;
+  min?: string;
+  max?: string;
+}[] = [
   { name: "garnetPrice", step: "0.01" },
   { name: "garnetRate", step: "0.01" },
   { name: "elecPrice", step: "0.01" },
@@ -22,10 +27,10 @@ const NUMERIC_FIELDS: { name: keyof CostingRates; step: string }[] = [
   { name: "laborRate", step: "0.5" },
   { name: "overheadPerTile", step: "0.5" },
   { name: "marginPercent", step: "1" },
-  { name: "cutSpeed", step: "5" },
+  { name: "cutSpeed", step: "any", min: "0.000001" },
   { name: "assemblyMinPerPiece", step: "0.5" },
   { name: "pierceSeconds", step: "1" },
-  { name: "defaultYieldPercent", step: "1" },
+  { name: "defaultYieldPercent", step: "1", min: "1", max: "100" },
 ];
 
 export function CostingRatesForm({
@@ -57,7 +62,8 @@ export function CostingRatesForm({
             name={f.name}
             type="number"
             step={f.step}
-            min="0"
+            min={f.min ?? "0"}
+            max={f.max}
             defaultValue={String(rates[f.name])}
             required
           />
