@@ -1,5 +1,5 @@
 import { setRequestLocale, getTranslations } from "next-intl/server";
-import { Plus, Tags } from "lucide-react";
+import { Plus, Printer, Tags } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
@@ -143,9 +143,7 @@ export default async function SlabsPage({
                     <TableHead className="text-right">
                       {t("inventory.costPerM2")}
                     </TableHead>
-                    {canDelete ? (
-                      <TableHead className="text-right">{t("common.actions")}</TableHead>
-                    ) : null}
+                    <TableHead className="text-right">{t("common.actions")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -208,16 +206,30 @@ export default async function SlabsPage({
                       <TableCell className="text-right">
                         {formatCurrency(s.costPerM2.toString(), s.currency, locale)}
                       </TableCell>
-                      {canDelete ? (
-                        <TableCell className="text-right">
-                          <DeleteButton
-                            action={deleteSlabAction}
-                            id={s.id}
-                            locale={locale}
-                            label={s.slabCode}
-                          />
-                        </TableCell>
-                      ) : null}
+                      <TableCell>
+                        <div className="flex justify-end gap-2">
+                          <Button asChild variant="outline" size="icon">
+                            <Link
+                              href={`/inventory/labels?slabIds=${s.id}`}
+                              aria-label={`${t("inventory.printLabel")} ${s.slabCode}`}
+                              title={`${t("inventory.printLabel")} ${s.slabCode}`}
+                            >
+                              <Printer className="size-4" />
+                              <span className="sr-only">
+                                {t("inventory.printLabel")}
+                              </span>
+                            </Link>
+                          </Button>
+                          {canDelete ? (
+                            <DeleteButton
+                              action={deleteSlabAction}
+                              id={s.id}
+                              locale={locale}
+                              label={s.slabCode}
+                            />
+                          ) : null}
+                        </div>
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
