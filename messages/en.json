@@ -11,6 +11,9 @@
     "deleteRecord": "Delete {name}",
     "deleted": "Deleted.",
     "edit": "Edit",
+    "edited": "Edited",
+    "editNote": "Edit note",
+    "editNotePlaceholder": "Required: briefly describe why this record was changed.",
     "create": "Create",
     "search": "Search",
     "filter": "Filter",
@@ -256,6 +259,7 @@
     "parentSlab": "Parent slab",
     "materialType": "Type",
     "name": "Name",
+    "nameCompany": "Name / Company",
     "isMetal": "Metal",
     "phone": "Phone",
     "email": "Email",
@@ -279,6 +283,7 @@
     "offcutCreated": "Offcut created.",
     "materialCreated": "Material created.",
     "supplierCreated": "Supplier created.",
+    "supplierUpdated": "Supplier updated.",
     "groupCreated": "Group created."
   },
   "materialTypes": {
@@ -561,9 +566,12 @@
   },
   "crm": {
     "customer": "Customer",
+    "customerSearch": "Search customer",
     "displayName": "Name",
+    "displayNameCompany": "Name / Company",
     "contactName": "Contact name",
     "contactDetails": "Contact details",
+    "editCustomer": "Edit customer",
     "newCustomer": "New customer",
     "noCustomers": "No customers yet.",
     "noOrders": "No orders yet.",
@@ -576,7 +584,8 @@
     "printDocument": "Print document",
     "description": "Description",
     "total": "Total",
-    "ordersFlowHint": "Orders are created when you accept a quote. Build a quote in the Calculator, add the customer, then open the quote and accept it — that creates the order. From an order you can start a production job."
+    "ordersFlowHint": "Orders are created when you accept a quote. Build a quote in the Calculator, add the customer, then open the quote and accept it — that creates the order. From an order you can start a production job.",
+    "customerUpdated": "Customer updated."
   },
   "company": {
     "title": "Company profile",

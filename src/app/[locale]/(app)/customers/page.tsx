@@ -5,18 +5,9 @@ import { Link } from "@/i18n/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
 import { listCustomers } from "@/server/services/customer.service";
-import { deleteCustomerAction } from "@/server/actions/crm";
-import { DeleteButton } from "@/components/shared/delete-button";
+import { CustomerTable } from "@/components/crm/customer-table";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 
 export default async function CustomersPage({
   params,
@@ -33,6 +24,19 @@ export default async function CustomersPage({
 
   const [t, customers] = await Promise.all([getTranslations(), listCustomers()]);
   const canManage = hasPermission(user.role, "CUSTOMERS_MANAGE");
+  const customerRows = customers.map((c) => ({
+    id: c.id,
+    displayName: c.displayName,
+    contactName: c.contactName,
+    phone: c.phone,
+    email: c.email,
+    address: c.address,
+    notes: c.notes,
+    isEdited: c.isEdited,
+    editNote: c.editNote,
+    quoteCount: c._count.quotes,
+    orderCount: c._count.orders,
+  }));
 
   return (
     <div className="flex flex-col gap-6">
@@ -50,53 +54,16 @@ export default async function CustomersPage({
 
       <Card>
         <CardContent className="pt-6">
-          {customers.length === 0 ? (
+          {customerRows.length === 0 ? (
             <p className="text-sm text-[var(--color-muted-foreground)]">
               {t("crm.noCustomers")}
             </p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("crm.displayName")}</TableHead>
-                  <TableHead>{t("crm.contactName")}</TableHead>
-                  <TableHead>{t("inventory.phone")}</TableHead>
-                  <TableHead className="text-right">{t("nav.quotes")}</TableHead>
-                  <TableHead className="text-right">{t("nav.orders")}</TableHead>
-                  {canManage ? (
-                    <TableHead className="text-right">{t("common.actions")}</TableHead>
-                  ) : null}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {customers.map((c) => (
-                  <TableRow key={c.id}>
-                    <TableCell className="font-medium">
-                      <Link
-                        href={`/customers/${c.id}`}
-                        className="text-[var(--color-primary)] hover:underline"
-                      >
-                        {c.displayName}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{c.contactName ?? "—"}</TableCell>
-                    <TableCell>{c.phone ?? "—"}</TableCell>
-                    <TableCell className="text-right">{c._count.quotes}</TableCell>
-                    <TableCell className="text-right">{c._count.orders}</TableCell>
-                    {canManage ? (
-                      <TableCell className="text-right">
-                        <DeleteButton
-                          action={deleteCustomerAction}
-                          id={c.id}
-                          locale={locale}
-                          label={c.displayName}
-                        />
-                      </TableCell>
-                    ) : null}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <CustomerTable
+              customers={customerRows}
+              canManage={canManage}
+              locale={locale}
+            />
           )}
         </CardContent>
       </Card>

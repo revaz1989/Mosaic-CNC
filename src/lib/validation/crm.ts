@@ -10,6 +10,11 @@ export const createCustomerSchema = z.object({
 });
 export type CreateCustomerInput = z.infer<typeof createCustomerSchema>;
 
+export const updateCustomerSchema = createCustomerSchema.extend({
+  editNote: z.string().trim().min(1).max(2000),
+});
+export type UpdateCustomerInput = z.infer<typeof updateCustomerSchema>;
+
 export const QUOTE_STATUSES = [
   "DRAFT",
   "SENT",

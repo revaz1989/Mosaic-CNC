@@ -292,6 +292,8 @@ export function CalculatorClient({
     consumableRowsFromPattern(patternById(patternOptions, initialPatternId), consumableOptions),
   );
   const [title, setTitle] = useState("");
+  const [customerSearch, setCustomerSearch] = useState("");
+  const [selectedCustomerId, setSelectedCustomerId] = useState("");
   const [dxfSvg, setDxfSvg] = useState<string | null>(
     () => patternSeed(patternOptions, initialPatternId, rates.defaultYieldPercent).dxfSvg,
   );
@@ -322,6 +324,28 @@ export function CalculatorClient({
 
   const [quoteState, saveQuote, savingQuote] = useActionState<QuoteFormState, FormData>(saveQuoteAction, {});
   const [patternState, savePattern, savingPattern] = useActionState<PatternFormState, FormData>(savePatternAction, {});
+  const customerSearchTerm = customerSearch.trim().toLowerCase();
+  const filteredCustomers = useMemo(
+    () =>
+      customerSearchTerm
+        ? customers.filter((c) =>
+            c.displayName.toLowerCase().includes(customerSearchTerm),
+          )
+        : customers,
+    [customers, customerSearchTerm],
+  );
+  const selectedCustomer = useMemo(
+    () => customers.find((c) => c.id === selectedCustomerId),
+    [customers, selectedCustomerId],
+  );
+  const customerOptionsForSelect = useMemo(
+    () =>
+      selectedCustomer &&
+      !filteredCustomers.some((c) => c.id === selectedCustomer.id)
+        ? [selectedCustomer, ...filteredCustomers]
+        : filteredCustomers,
+    [filteredCustomers, selectedCustomer],
+  );
 
   const onMeasure = useCallback((m: DesignMeasure) => {
     setArea(m.figureAreaM2.toFixed(4));
@@ -915,9 +939,23 @@ export function CalculatorClient({
               </div>
               <div className="flex flex-col gap-1">
                 <Label htmlFor="customerId">{t("crm.customer")}</Label>
-                <select id="customerId" name="customerId" defaultValue="" className={selectClass + " w-52"}>
+                <Input
+                  id="customerSearch"
+                  aria-label={t("crm.customerSearch")}
+                  value={customerSearch}
+                  onChange={(e) => setCustomerSearch(e.target.value)}
+                  placeholder={t("crm.customerSearch")}
+                  className="w-52"
+                />
+                <select
+                  id="customerId"
+                  name="customerId"
+                  value={selectedCustomerId}
+                  onChange={(e) => setSelectedCustomerId(e.target.value)}
+                  className={selectClass + " w-52"}
+                >
                   <option value="">—</option>
-                  {customers.map((c) => (
+                  {customerOptionsForSelect.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.displayName}
                     </option>

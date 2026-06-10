@@ -1,19 +1,12 @@
 import { setRequestLocale, getTranslations } from "next-intl/server";
+import { Plus } from "lucide-react";
+import { Link } from "@/i18n/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
 import { listSuppliers } from "@/server/services/catalog.service";
-import { deleteSupplierAction } from "@/server/actions/catalog";
-import { CreateSupplierForm } from "@/components/inventory/catalog-forms";
-import { DeleteButton } from "@/components/shared/delete-button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { SupplierTable } from "@/components/inventory/supplier-table";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 
 export default async function SuppliersPage({
   params,
@@ -29,63 +22,44 @@ export default async function SuppliersPage({
     listSuppliers(),
   ]);
   const canCreate = user ? hasPermission(user.role, "SLABS_CREATE") : false;
-  const canDelete = user ? hasPermission(user.role, "SLABS_EDIT") : false;
+  const canEdit = user ? hasPermission(user.role, "SLABS_EDIT") : false;
+  const supplierRows = suppliers.map((s) => ({
+    id: s.id,
+    name: s.name,
+    phone: s.phone,
+    email: s.email,
+    address: s.address,
+    notes: s.notes,
+    isEdited: s.isEdited,
+    editNote: s.editNote,
+  }));
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-bold">{t("inventory.suppliersTitle")}</h1>
-
-      {canCreate ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("inventory.addSupplier")}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <CreateSupplierForm locale={locale} />
-          </CardContent>
-        </Card>
-      ) : null}
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold">{t("inventory.suppliersTitle")}</h1>
+        {canCreate ? (
+          <Button asChild>
+            <Link href="/inventory/suppliers/new">
+              <Plus className="size-4" />
+              {t("inventory.addSupplier")}
+            </Link>
+          </Button>
+        ) : null}
+      </div>
 
       <Card>
         <CardContent className="pt-6">
-          {suppliers.length === 0 ? (
+          {supplierRows.length === 0 ? (
             <p className="text-sm text-[var(--color-muted-foreground)]">
               {t("inventory.noSuppliers")}
             </p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("inventory.name")}</TableHead>
-                  <TableHead>{t("inventory.phone")}</TableHead>
-                  <TableHead>{t("inventory.email")}</TableHead>
-                  <TableHead>{t("inventory.address")}</TableHead>
-                  {canDelete ? (
-                    <TableHead className="text-right">{t("common.actions")}</TableHead>
-                  ) : null}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {suppliers.map((s) => (
-                  <TableRow key={s.id}>
-                    <TableCell className="font-medium">{s.name}</TableCell>
-                    <TableCell>{s.phone ?? "—"}</TableCell>
-                    <TableCell>{s.email ?? "—"}</TableCell>
-                    <TableCell>{s.address ?? "—"}</TableCell>
-                    {canDelete ? (
-                      <TableCell className="text-right">
-                        <DeleteButton
-                          action={deleteSupplierAction}
-                          id={s.id}
-                          locale={locale}
-                          label={s.name}
-                        />
-                      </TableCell>
-                    ) : null}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <SupplierTable
+              suppliers={supplierRows}
+              canEdit={canEdit}
+              locale={locale}
+            />
           )}
         </CardContent>
       </Card>

@@ -47,6 +47,9 @@ export default async function CustomerDetailPage({
           </Link>
         </Button>
         <h1 className="text-2xl font-bold">{customer.displayName}</h1>
+        {customer.isEdited ? (
+          <Badge variant="outline">{t("common.edited")}</Badge>
+        ) : null}
         {canManage ? (
           <DeleteButton
             action={deleteCustomerAction}
@@ -69,6 +72,9 @@ export default async function CustomerDetailPage({
             <Detail label={t("inventory.email")} value={customer.email} />
             <Detail label={t("inventory.address")} value={customer.address} />
             <Detail label={t("common.notes")} value={customer.notes} />
+            {customer.isEdited ? (
+              <Detail label={t("common.editNote")} value={customer.editNote} />
+            ) : null}
           </dl>
         </CardContent>
       </Card>

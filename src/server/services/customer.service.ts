@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { AppError, NotFoundError } from "@/lib/errors";
-import type { CreateCustomerInput } from "@/lib/validation/crm";
+import type { CreateCustomerInput, UpdateCustomerInput } from "@/lib/validation/crm";
 
 function isPrismaError(error: unknown, code: string): error is { code: string } {
   return (
@@ -40,7 +40,7 @@ export async function listCustomers() {
 export async function customerOptions() {
   return prisma.customer.findMany({
     select: { id: true, displayName: true },
-    orderBy: { displayName: "asc" },
+    orderBy: { createdAt: "desc" },
   });
 }
 
@@ -55,6 +55,27 @@ export async function createCustomer(input: CreateCustomerInput) {
       notes: input.notes ?? null,
     },
   });
+}
+
+export async function updateCustomer(id: string, input: UpdateCustomerInput) {
+  try {
+    return await prisma.customer.update({
+      where: { id },
+      data: {
+        displayName: input.displayName,
+        contactName: input.contactName ?? null,
+        phone: input.phone ?? null,
+        email: input.email ?? null,
+        address: input.address ?? null,
+        notes: input.notes ?? null,
+        isEdited: true,
+        editNote: input.editNote,
+      },
+      select: { id: true, displayName: true },
+    });
+  } catch (error) {
+    translateDeleteError(error);
+  }
 }
 
 export async function deleteCustomer(id: string) {

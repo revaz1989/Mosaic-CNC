@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import {
   createMaterialAction,
   createSupplierAction,
+  updateSupplierAction,
   createGroupAction,
   createConsumableAction,
   type CatalogFormState,
@@ -17,6 +18,9 @@ import { Label } from "@/components/ui/label";
 
 const selectClass =
   "flex h-10 w-full rounded-md border border-[var(--color-input)] bg-[var(--color-background)] px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]";
+
+const textareaClass =
+  "flex min-h-20 w-full rounded-md border border-[var(--color-input)] bg-[var(--color-background)] px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]";
 
 interface Opt {
   id: string;
@@ -134,7 +138,7 @@ export function CreateSupplierForm({ locale }: { locale: string }) {
     <form ref={formRef} action={formAction} className="grid grid-cols-1 gap-4 md:grid-cols-2">
       <input type="hidden" name="locale" value={locale} />
       <div className="flex flex-col gap-2">
-        <Label htmlFor="supplier-name">{t("inventory.name")}</Label>
+        <Label htmlFor="supplier-name">{t("inventory.nameCompany")}</Label>
         <Input id="supplier-name" name="name" required />
       </div>
       <div className="flex flex-col gap-2">
@@ -161,6 +165,108 @@ export function CreateSupplierForm({ locale }: { locale: string }) {
       <div className="md:col-span-2">
         <Button type="submit" disabled={pending}>
           {t("inventory.addSupplier")}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function EditSupplierForm({
+  locale,
+  supplier,
+  onSuccess,
+}: {
+  locale: string;
+  supplier: {
+    id: string;
+    name: string;
+    phone: string | null;
+    email: string | null;
+    address: string | null;
+    notes: string | null;
+  };
+  onSuccess?: () => void;
+}) {
+  const t = useTranslations();
+  const [state, formAction, pending] = useActionState<CatalogFormState, FormData>(
+    updateSupplierAction,
+    {},
+  );
+
+  useEffect(() => {
+    if (!state.success) return;
+    toast.success(t("inventory.supplierUpdated"));
+    onSuccess?.();
+  }, [onSuccess, state.success, t]);
+
+  return (
+    <form action={formAction} className="grid grid-cols-1 gap-3 text-left md:grid-cols-2">
+      <input type="hidden" name="locale" value={locale} />
+      <input type="hidden" name="id" value={supplier.id} />
+      <div className="flex flex-col gap-1">
+        <Label htmlFor={`supplier-name-${supplier.id}`}>
+          {t("inventory.nameCompany")}
+        </Label>
+        <Input
+          id={`supplier-name-${supplier.id}`}
+          name="name"
+          defaultValue={supplier.name}
+          required
+        />
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor={`supplier-phone-${supplier.id}`}>{t("inventory.phone")}</Label>
+        <Input
+          id={`supplier-phone-${supplier.id}`}
+          name="phone"
+          defaultValue={supplier.phone ?? ""}
+        />
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor={`supplier-email-${supplier.id}`}>{t("inventory.email")}</Label>
+        <Input
+          id={`supplier-email-${supplier.id}`}
+          name="email"
+          type="email"
+          defaultValue={supplier.email ?? ""}
+        />
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor={`supplier-address-${supplier.id}`}>{t("inventory.address")}</Label>
+        <Input
+          id={`supplier-address-${supplier.id}`}
+          name="address"
+          defaultValue={supplier.address ?? ""}
+        />
+      </div>
+      <div className="flex flex-col gap-1 md:col-span-2">
+        <Label htmlFor={`supplier-notes-${supplier.id}`}>{t("common.notes")}</Label>
+        <Input
+          id={`supplier-notes-${supplier.id}`}
+          name="notes"
+          defaultValue={supplier.notes ?? ""}
+        />
+      </div>
+      <div className="flex flex-col gap-1 md:col-span-2">
+        <Label htmlFor={`supplier-edit-note-${supplier.id}`}>
+          {t("common.editNote")}
+        </Label>
+        <textarea
+          id={`supplier-edit-note-${supplier.id}`}
+          name="editNote"
+          required
+          className={textareaClass}
+          placeholder={t("common.editNotePlaceholder")}
+        />
+      </div>
+      {state.error ? (
+        <p className="text-sm text-[var(--color-destructive)] md:col-span-2" role="alert">
+          {t(state.error)}
+        </p>
+      ) : null}
+      <div className="md:col-span-2">
+        <Button type="submit" disabled={pending}>
+          {t("common.save")}
         </Button>
       </div>
     </form>

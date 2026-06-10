@@ -19,6 +19,11 @@ export const createSupplierSchema = z.object({
 });
 export type CreateSupplierInput = z.infer<typeof createSupplierSchema>;
 
+export const updateSupplierSchema = createSupplierSchema.extend({
+  editNote: z.string().trim().min(1).max(2000),
+});
+export type UpdateSupplierInput = z.infer<typeof updateSupplierSchema>;
+
 export const createGroupSchema = z.object({
   name: z.string().max(200).nullish(),
   materialId: z.string().min(1).nullish(),

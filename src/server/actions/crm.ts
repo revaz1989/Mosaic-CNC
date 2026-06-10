@@ -4,7 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requirePermission } from "@/lib/auth/current-user";
 import { isAppError } from "@/lib/errors";
-import { createCustomer, deleteCustomer } from "@/server/services/customer.service";
+import {
+  createCustomer,
+  updateCustomer,
+  deleteCustomer,
+} from "@/server/services/customer.service";
 import { updateQuoteStatus } from "@/server/services/quote.service";
 import {
   acceptQuoteCreateOrder,
@@ -14,6 +18,7 @@ import {
 import { recordAudit } from "@/server/services/audit.service";
 import {
   createCustomerSchema,
+  updateCustomerSchema,
   updateQuoteStatusSchema,
   updateOrderStatusSchema,
 } from "@/lib/validation/crm";
@@ -76,6 +81,46 @@ export async function createCustomerAction(
   }
   revalidatePath(`/${locale}/customers`);
   redirect(`/${locale}/customers/${customerId}`);
+}
+
+export async function updateCustomerAction(
+  _prev: CrmFormState,
+  formData: FormData,
+): Promise<CrmFormState> {
+  const locale = getLocale(formData);
+  const id = text(formData, "id");
+  try {
+    const actor = await requirePermission("CUSTOMERS_MANAGE");
+    if (!id) return { error: "errors.validationError" };
+    const parsed = updateCustomerSchema.safeParse({
+      displayName: optText(formData, "displayName"),
+      contactName: optText(formData, "contactName"),
+      phone: optText(formData, "phone"),
+      email: optText(formData, "email"),
+      address: optText(formData, "address"),
+      notes: optText(formData, "notes"),
+      editNote: optText(formData, "editNote"),
+    });
+    if (!parsed.success) return { error: "errors.validationError" };
+    const customer = await updateCustomer(id, parsed.data);
+    await recordAudit({
+      actorId: actor.id,
+      action: "customer.update",
+      entityType: "Customer",
+      entityId: customer.id,
+      metadata: {
+        displayName: customer.displayName,
+        editNote: parsed.data.editNote,
+      },
+    });
+  } catch (error) {
+    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+  }
+  revalidatePath(`/${locale}/customers`);
+  revalidatePath(`/${locale}/customers/${id}`);
+  revalidatePath(`/${locale}/quotes`);
+  revalidatePath(`/${locale}/orders`);
+  return { success: true };
 }
 
 export async function deleteCustomerAction(

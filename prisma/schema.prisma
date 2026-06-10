@@ -194,6 +194,8 @@ model Supplier {
   email     String?
   address   String?
   notes     String?
+  isEdited  Boolean  @default(false)
+  editNote  String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   slabs     Slab[]
@@ -418,6 +420,8 @@ model Customer {
   email       String?
   address     String?
   notes       String?
+  isEdited    Boolean  @default(false)
+  editNote    String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   quotes      Quote[]

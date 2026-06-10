@@ -6,6 +6,7 @@ import { isAppError } from "@/lib/errors";
 import {
   createMaterial,
   createSupplier,
+  updateSupplier,
   createGroup,
   createConsumable,
   deleteMaterial,
@@ -16,6 +17,7 @@ import {
 import {
   createMaterialSchema,
   createSupplierSchema,
+  updateSupplierSchema,
   createGroupSchema,
   createConsumableSchema,
 } from "@/lib/validation/catalog";
@@ -87,6 +89,34 @@ export async function createSupplierAction(
     return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
   }
   revalidatePath(`/${locale}/inventory/suppliers`);
+  return { success: true };
+}
+
+export async function updateSupplierAction(
+  _prev: CatalogFormState,
+  formData: FormData,
+): Promise<CatalogFormState> {
+  const locale = getLocale(formData);
+  const id = optText(formData, "id");
+  try {
+    await requirePermission("SLABS_EDIT");
+    if (!id) return { error: "errors.validationError" };
+    const parsed = updateSupplierSchema.safeParse({
+      name: optText(formData, "name"),
+      phone: optText(formData, "phone"),
+      email: optText(formData, "email"),
+      address: optText(formData, "address"),
+      notes: optText(formData, "notes"),
+      editNote: optText(formData, "editNote"),
+    });
+    if (!parsed.success) return { error: "errors.validationError" };
+    await updateSupplier(id, parsed.data);
+  } catch (error) {
+    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+  }
+  revalidatePath(`/${locale}/inventory/suppliers`);
+  revalidatePath(`/${locale}/inventory/slabs`);
+  revalidatePath(`/${locale}/finance/expenses`);
   return { success: true };
 }
 

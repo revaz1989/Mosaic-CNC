@@ -1,0 +1,7 @@
+ALTER TABLE "Supplier"
+ADD COLUMN "isEdited" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN "editNote" TEXT;
+
+ALTER TABLE "Customer"
+ADD COLUMN "isEdited" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN "editNote" TEXT;

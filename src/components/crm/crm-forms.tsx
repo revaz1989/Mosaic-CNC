@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
   createCustomerAction,
+  updateCustomerAction,
   updateQuoteStatusAction,
   acceptQuoteAction,
   updateOrderStatusAction,
@@ -21,6 +22,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 const QUOTE_STATUS_ACTIONS = ["SENT", "REJECTED", "EXPIRED", "CANCELLED"] as const;
+const textareaClass =
+  "flex min-h-20 w-full rounded-md border border-[var(--color-input)] bg-[var(--color-background)] px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]";
 
 export function NewCustomerForm({ locale }: { locale: string }) {
   const t = useTranslations();
@@ -32,7 +35,7 @@ export function NewCustomerForm({ locale }: { locale: string }) {
     <form action={formAction} className="grid grid-cols-1 gap-4 md:grid-cols-2">
       <input type="hidden" name="locale" value={locale} />
       <div className="flex flex-col gap-2">
-        <Label htmlFor="displayName">{t("crm.displayName")}</Label>
+        <Label htmlFor="displayName">{t("crm.displayNameCompany")}</Label>
         <Input id="displayName" name="displayName" required />
       </div>
       <div className="flex flex-col gap-2">
@@ -63,6 +66,117 @@ export function NewCustomerForm({ locale }: { locale: string }) {
       <div className="md:col-span-2">
         <Button type="submit" disabled={pending}>
           {t("common.create")}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function EditCustomerForm({
+  locale,
+  customer,
+  onSuccess,
+}: {
+  locale: string;
+  customer: {
+    id: string;
+    displayName: string;
+    contactName: string | null;
+    phone: string | null;
+    email: string | null;
+    address: string | null;
+    notes: string | null;
+  };
+  onSuccess?: () => void;
+}) {
+  const t = useTranslations();
+  const [state, formAction, pending] = useActionState<CrmFormState, FormData>(
+    updateCustomerAction,
+    {},
+  );
+
+  useEffect(() => {
+    if (!state.success) return;
+    toast.success(t("crm.customerUpdated"));
+    onSuccess?.();
+  }, [onSuccess, state.success, t]);
+
+  const idPrefix = `edit-customer-${customer.id}`;
+
+  return (
+    <form action={formAction} className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <input type="hidden" name="locale" value={locale} />
+      <input type="hidden" name="id" value={customer.id} />
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={`${idPrefix}-displayName`}>
+          {t("crm.displayNameCompany")}
+        </Label>
+        <Input
+          id={`${idPrefix}-displayName`}
+          name="displayName"
+          defaultValue={customer.displayName}
+          required
+        />
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={`${idPrefix}-contactName`}>{t("crm.contactName")}</Label>
+        <Input
+          id={`${idPrefix}-contactName`}
+          name="contactName"
+          defaultValue={customer.contactName ?? ""}
+        />
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={`${idPrefix}-phone`}>{t("inventory.phone")}</Label>
+        <Input
+          id={`${idPrefix}-phone`}
+          name="phone"
+          defaultValue={customer.phone ?? ""}
+        />
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={`${idPrefix}-email`}>{t("inventory.email")}</Label>
+        <Input
+          id={`${idPrefix}-email`}
+          name="email"
+          type="email"
+          defaultValue={customer.email ?? ""}
+        />
+      </div>
+      <div className="flex flex-col gap-2 md:col-span-2">
+        <Label htmlFor={`${idPrefix}-address`}>{t("inventory.address")}</Label>
+        <Input
+          id={`${idPrefix}-address`}
+          name="address"
+          defaultValue={customer.address ?? ""}
+        />
+      </div>
+      <div className="flex flex-col gap-2 md:col-span-2">
+        <Label htmlFor={`${idPrefix}-notes`}>{t("common.notes")}</Label>
+        <Input
+          id={`${idPrefix}-notes`}
+          name="notes"
+          defaultValue={customer.notes ?? ""}
+        />
+      </div>
+      <div className="flex flex-col gap-2 md:col-span-2">
+        <Label htmlFor={`${idPrefix}-editNote`}>{t("common.editNote")}</Label>
+        <textarea
+          id={`${idPrefix}-editNote`}
+          name="editNote"
+          required
+          className={textareaClass}
+          placeholder={t("common.editNotePlaceholder")}
+        />
+      </div>
+      {state.error ? (
+        <p className="text-sm text-[var(--color-destructive)] md:col-span-2" role="alert">
+          {t(state.error)}
+        </p>
+      ) : null}
+      <div className="md:col-span-2">
+        <Button type="submit" disabled={pending}>
+          {t("common.save")}
         </Button>
       </div>
     </form>

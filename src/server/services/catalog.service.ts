@@ -5,6 +5,7 @@ import { AppError, NotFoundError } from "@/lib/errors";
 import type {
   CreateMaterialInput,
   CreateSupplierInput,
+  UpdateSupplierInput,
   CreateGroupInput,
   CreateConsumableInput,
 } from "@/lib/validation/catalog";
@@ -133,6 +134,26 @@ export async function createSupplier(input: CreateSupplierInput) {
       notes: input.notes ?? null,
     },
   });
+}
+
+export async function updateSupplier(id: string, input: UpdateSupplierInput) {
+  try {
+    return await prisma.supplier.update({
+      where: { id },
+      data: {
+        name: input.name,
+        phone: input.phone ?? null,
+        email: input.email ?? null,
+        address: input.address ?? null,
+        notes: input.notes ?? null,
+        isEdited: true,
+        editNote: input.editNote,
+      },
+      select: { id: true, name: true },
+    });
+  } catch (error) {
+    translateDeleteError(error);
+  }
 }
 
 export function assertSupplierDeleteAllowed(counts: {
