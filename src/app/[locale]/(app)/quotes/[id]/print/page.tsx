@@ -7,6 +7,7 @@ import { getCompanyProfile } from "@/server/services/settings.service";
 import { resolveBankAccounts } from "@/lib/company/company-profile.schema";
 import { PrintButton } from "@/components/inventory/print-button";
 import { Decimal } from "@/lib/decimal";
+import {snapshotInfo} from "@/lib/studio/price";
 import { formatCurrency, formatDate } from "@/lib/format";
 
 export default async function QuotePrintPage({
@@ -30,8 +31,10 @@ export default async function QuotePrintPage({
   if (!quote) notFound();
 
   const net = new Decimal(quote.quotedPrice.toString());
-  const showVat = company.vatPayer && company.vatRate > 0;
-  const vat = showVat ? net.mul(company.vatRate).div(100) : new Decimal(0);
+  const studio = snapshotInfo(quote.calculationInput);
+  const vatRate=studio?.vat??(company.vatPayer?company.vatRate:0);
+  const showVat = vatRate > 0;
+  const vat = showVat ? net.mul(vatRate).div(100).toDecimalPlaces(2) : new Decimal(0);
   const total = net.add(vat);
   const fmt = (d: Decimal) =>
     formatCurrency(d.toDecimalPlaces(2).toString(), quote.currency, locale);
@@ -108,9 +111,9 @@ export default async function QuotePrintPage({
           </thead>
           <tbody>
             <tr className="border-b border-neutral-200">
-              <td className="py-3">{quote.title || t("invoice.item")}</td>
-              <td className="py-3 text-right tabular-nums">1</td>
-              <td className="py-3 text-right tabular-nums">{fmt(net)}</td>
+              <td className="py-3">{quote.title || t("invoice.item")}{studio&&<div className="text-xs">{studio.materials.join(" · ")}<br/>{studio.config.mm} mm · {studio.actual.toFixed(4)} m²</div>}</td>
+              <td className="py-3 text-right tabular-nums">{studio?.quantity??1}</td>
+              <td className="py-3 text-right tabular-nums">{fmt(net.div(studio?.quantity??1))}</td>
               <td className="py-3 text-right tabular-nums">{fmt(net)}</td>
             </tr>
           </tbody>
@@ -127,7 +130,7 @@ export default async function QuotePrintPage({
               {showVat ? (
                 <tr>
                   <td className="py-1 text-neutral-600">
-                    {t("invoice.vat")} ({company.vatRate}%)
+                    {t("invoice.vat")} ({vatRate}%)
                   </td>
                   <td className="py-1 text-right tabular-nums">{fmt(vat)}</td>
                 </tr>

@@ -32,7 +32,7 @@ export default async function AppLayout({
   })).filter((section) => section.items.length > 0);
 
   return (
-    <div className="grid min-h-screen grid-cols-1 md:grid-cols-[240px_1fr]">
+    <div className="grid min-h-screen grid-cols-[minmax(0,1fr)] md:grid-cols-[240px_minmax(0,1fr)]">
       <aside className="no-print hidden bg-[var(--color-sidebar)] text-[var(--color-sidebar-foreground)] md:block">
         <AppSidebar sections={sections} />
       </aside>

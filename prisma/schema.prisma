@@ -391,10 +391,20 @@ model PatternVariant {
   nameI18n    Json?
   wasteFactor Decimal                  @db.Decimal(6, 3) // percent, e.g. 12.5
   isActive    Boolean                  @default(true)
+  configuration Json?
   pattern     Pattern                  @relation(fields: [patternId], references: [id], onDelete: Cascade)
   materials   PatternVariantMaterial[]
 
   @@index([patternId])
+}
+
+model StudioBoard {
+  id         String   @id @default(cuid())
+  ownerId    String
+  name       String
+  options    Json
+  createdAt  DateTime @default(now())
+  @@index([ownerId, createdAt])
 }
 
 model PatternVariantMaterial {

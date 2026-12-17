@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { snapshotInfo } from "@/lib/studio/price";
 import { Decimal, area } from "@/lib/decimal";
 import { nextJobNumber } from "@/lib/codes";
 import { AppError, ConflictError, NotFoundError } from "@/lib/errors";
@@ -59,11 +60,15 @@ export async function createProjectForOrder(
   });
   if (existing) return existing;
   const jobNumber = await nextJobNumber(tx);
+  const snapshot = args.quoteId ? snapshotInfo((await tx.quote.findUnique({
+    where: {id:args.quoteId},select:{calculationInput:true}
+  }))?.calculationInput) : null;
   const job = await tx.productionJob.create({
     data: {
       jobNumber,
       orderId: args.orderId,
       quoteId: args.quoteId ?? null,
+      ...(snapshot ? {tileQuantity:snapshot.quantity,patternId:snapshot.patternId??null} : {}),
       status: "PLANNED",
     },
     select: { id: true },
@@ -134,11 +139,11 @@ export async function getJob(id: string) {
   const quote = job.quoteId
     ? await prisma.quote.findUnique({
         where: { id: job.quoteId },
-        select: { quoteNumber: true, title: true, quotedPrice: true, currency: true },
+        select: { quoteNumber: true, title: true, quotedPrice: true, currency: true, calculationInput:true },
       })
     : null;
 
-  return { ...job, quote };
+  return { ...job, quote:quote?{quoteNumber:quote.quoteNumber,title:quote.title,quotedPrice:quote.quotedPrice,currency:quote.currency,studioQuantity:snapshotInfo(quote.calculationInput)?.quantity}:null };
 }
 
 export async function updateJobStatus(

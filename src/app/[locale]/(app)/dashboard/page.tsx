@@ -141,6 +141,7 @@ export default async function DashboardPage({
     <div className="flex flex-col gap-4">
       <div>
         <h1 className="text-2xl font-bold">{t("dashboard.title")}</h1>
+        {user&&hasPermission(user.role,"QUOTES_CREATE")&&<Link className="mt-3 mb-2 inline-flex rounded-lg bg-[#193b36] px-4 py-2 text-sm font-semibold text-white" href="/calculator">Design Studio · {locale==="ka"?"კალკულატორი":"Calculator"} →</Link>}
         {user ? (
           <p className="text-sm text-[var(--color-muted-foreground)]">
             {t("dashboard.welcome")}, {user.name}

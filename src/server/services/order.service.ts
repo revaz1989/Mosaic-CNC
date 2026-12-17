@@ -1,3 +1,4 @@
+import { matchesStudioQuote } from "@/lib/studio/price";
 import { prisma } from "@/lib/db";
 import { nextOrderNumber } from "@/lib/codes";
 import { AppError, NotFoundError } from "@/lib/errors";
@@ -79,6 +80,9 @@ export async function acceptQuoteCreateOrder(quoteId: string) {
     const quote = await tx.quote.findUnique({ where: { id: quoteId } });
     if (!quote) throw new NotFoundError();
     assertQuoteCanBeAccepted(quote.status);
+    if (!matchesStudioQuote(quote)) {
+      throw new AppError("VALIDATION_ERROR", "production.invalidTransition", 422);
+    }
 
     await tx.quote.update({ where: { id: quoteId }, data: { status: "ACCEPTED" } });
 

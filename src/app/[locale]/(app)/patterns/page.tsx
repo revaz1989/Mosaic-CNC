@@ -1,6 +1,9 @@
 import { redirect } from "next/navigation";
 import { setRequestLocale, getTranslations } from "next-intl/server";
 import { Shapes } from "lucide-react";
+import { Mosaic } from "@/components/studio/preview";
+import type {Shape} from "@/lib/studio/model";
+import "@/components/studio/studio.css";
 import { Link } from "@/i18n/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
@@ -29,6 +32,7 @@ export default async function PatternsPage({
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="text-2xl font-bold">{t("nav.patterns")}</h1>
+        {canUse && <Button asChild className="my-3"><Link href="/calculator">Design Studio · {locale==="ka"?"კალკულატორი":"Calculator"} →</Link></Button>}
         <p className="mt-1 max-w-prose text-sm text-[var(--color-muted-foreground)]">
           {t("costing.patternsHint")}
         </p>
@@ -48,6 +52,7 @@ export default async function PatternsPage({
             const geo = (p.geometry ?? {}) as unknown as {
               kind?: string;
               svg?: string;
+              studio?: Shape;
             };
             const source =
               geo.kind === "dxf"
@@ -56,11 +61,12 @@ export default async function PatternsPage({
             return (
               <Card key={p.id} className="overflow-hidden">
                 <div className="flex h-32 items-center justify-center border-b border-[var(--color-border)] bg-white p-2">
-                  {geo.svg ? (
-                    <div
-                      className="max-h-28 w-full [&_svg]:mx-auto [&_svg]:h-28 [&_svg]:w-auto"
-                      dangerouslySetInnerHTML={{ __html: geo.svg }}
-                    />
+                  {geo.studio?.parts?.length ? <div className="ds w-full"><Mosaic mini ka={locale==="ka"} view={{
+                    width:geo.studio.width,height:geo.studio.height,box:geo.studio.box,repeat:undefined,
+                    labels:false,installed:false,dimensions:false,grout:0,gap:true,
+                    parts:geo.studio.parts.map(p=>({key:p.key,paths:p.paths,center:p.center,name:"",color:"",photo:null,zoom:1,rotation:0}))
+                  }}/></div> : geo.svg ? (
+                    <svg className="w-full h-28"><image href={"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(geo.svg)} width="100%" height="100%"/></svg>
                   ) : (
                     <Shapes className="size-10 text-[var(--color-muted-foreground)]/40" />
                   )}

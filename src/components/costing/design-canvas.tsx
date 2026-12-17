@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 
 export interface DesignMeasure {
+  dxf:string;
   figureAreaM2: number;
   cutLengthMm: number;
   pieceCount: number;
@@ -91,6 +92,12 @@ export function DesignCanvas({
     canvas.width = canvas.getBoundingClientRect().width;
     canvas.height = 280;
     redraw();
+    const observer=new ResizeObserver(([entry])=>{
+      const w=Math.round(entry.contentRect.width);
+      if(w>0&&canvas.width!==w){canvas.width=w;redraw()}
+    });
+    observer.observe(canvas);
+    return ()=>observer.disconnect();
   }, [redraw]);
 
   useEffect(() => {
@@ -106,6 +113,12 @@ export function DesignCanvas({
       cut += s.perimeterMm;
     });
     onMeasure({
+      dxf: ["0","SECTION","2","HEADER","9","$INSUNITS","70","4","0","ENDSEC","0","SECTION","2","ENTITIES",...shapes.flatMap((s,i)=>{
+        const k=10/PX_PER_CM,x=s.x*k,y=-s.y*k,w=s.w*k,h=s.h*k;
+        const tag="Part "+(i+1);
+        return s.type==="circle"?[0,"CIRCLE",8,tag,10,x+w/2,20,y-h/2,40,w/2]:
+          [0,"LWPOLYLINE",8,tag,90,4,70,1,10,x,20,y,10,x+w,20,y,10,x+w,20,y-h,10,x,20,y-h];
+      }),0,"ENDSEC",0,"EOF"].join("\n"),
       figureAreaM2: area / 10000,
       cutLengthMm: cut,
       pieceCount: shapes.length,

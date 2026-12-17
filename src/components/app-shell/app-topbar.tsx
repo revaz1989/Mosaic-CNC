@@ -26,7 +26,7 @@ export async function AppTopbar({
               {user.email}
             </span>
           </div>
-          <Badge variant="secondary">{t(`roles.${user.role}`)}</Badge>
+          <Badge className="hidden sm:inline-flex" variant="secondary">{t(`roles.${user.role}`)}</Badge>
           <MessagesBell />
           <LanguageSwitcher />
           <LogoutButton locale={locale} />

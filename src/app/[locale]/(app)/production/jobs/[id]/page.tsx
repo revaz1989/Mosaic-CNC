@@ -86,14 +86,14 @@ export default async function JobDetailPage({
 
   const tileQty = job.tileQuantity ?? 0;
   const perTilePrice = job.quote?.quotedPrice
-    ? job.quote.quotedPrice.toString()
+    ? new Decimal(job.quote.quotedPrice.toString()).div(job.quote.studioQuantity??1).toString()
     : null;
   const currency = job.quote?.currency ?? "GEL";
   const totalPrice =
-    perTilePrice && tileQty > 0
+    job.quote?.studioQuantity ? job.quote.quotedPrice.toString() : perTilePrice && tileQty > 0
       ? new Decimal(perTilePrice).mul(tileQty).toString()
       : null;
-  const patternGeo = (job.pattern?.geometry ?? {}) as unknown as { svg?: string };
+  const patternGeo = (job.pattern?.geometry ?? {}) as unknown as { svg?: string;studio?:import("@/lib/studio/model").Shape };
 
   const currentStage = currentStageKind(job.stages);
   const plannedMinutes = job.plannedDurationMinutes ?? null;
@@ -128,11 +128,12 @@ export default async function JobDetailPage({
           <CardContent className="flex flex-col gap-4">
             <div className="flex items-start gap-4">
               <div className="flex size-28 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[var(--color-border)] bg-white p-2">
-                {patternGeo.svg ? (
-                  <div
-                    className="max-h-24 w-full [&_svg]:mx-auto [&_svg]:h-24 [&_svg]:w-auto"
-                    dangerouslySetInnerHTML={{ __html: patternGeo.svg }}
-                  />
+                {patternGeo.studio?.parts?.length ? (
+                  <svg width="96" height="96" viewBox={patternGeo.studio.box.join(" ")}>
+                    {patternGeo.studio.parts.map((p,i)=><path key={i} fillRule="evenodd" fill={["#80604e","#30333a","#e6dfcf"][i%3]} d={p.paths.join(" ")}/>)}
+                  </svg>
+                ) : patternGeo.svg ? (
+                  <svg width="96" height="96"><image width="96" height="96" href={"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(patternGeo.svg)}/></svg>
                 ) : (
                   <Shapes className="size-8 text-[var(--color-muted-foreground)]/40" />
                 )}

@@ -5,6 +5,7 @@ import { Link } from "@/i18n/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
 import { getQuote } from "@/server/services/quote.service";
+import {snapshotInfo} from "@/lib/studio/price";
 import {
   QuoteStatusControls,
   AcceptQuoteButton,
@@ -29,6 +30,7 @@ export default async function QuoteDetailPage({
 
   const [t, quote] = await Promise.all([getTranslations(), getQuote(id)]);
   if (!quote) notFound();
+  const studio=snapshotInfo(quote.calculationInput);
 
   const canManage = hasPermission(user.role, "QUOTES_ACCEPT");
   const canChangeQuoteStatus =
@@ -75,13 +77,18 @@ export default async function QuoteDetailPage({
       </div>
 
       {quote.title ? <p className="text-lg">{quote.title}</p> : null}
+      {studio && <div className="rounded-lg border p-4">
+        <b>Design Studio · {studio.quantity} × {studio.config.mm} mm · {studio.actual.toFixed(4)} m²</b>
+        <p>{studio.materials.join(" · ")}</p>
+        {hasPermission(user.role,"QUOTES_CREATE")&&<Link className="underline" href={"/calculator?quote="+quote.id}>{locale==="ka"?"მიმდინარე ფასებით გადათვლა":"Recalculate at current prices"}</Link>}
+      </div>}
 
       {canManage && (canChangeQuoteStatus || canAcceptQuote) ? (
         <Card>
           <CardHeader>
             <CardTitle>{t("crm.quoteActions")}</CardTitle>
           </CardHeader>
-          <CardContent className="flex flex-wrap items-center gap-4">
+          <CardContent id="accept" className="flex flex-wrap items-center gap-4">
             {canChangeQuoteStatus ? (
               <QuoteStatusControls id={quote.id} locale={locale} current={quote.status} />
             ) : null}
