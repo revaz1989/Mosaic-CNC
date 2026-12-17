@@ -99,7 +99,8 @@ describe("measureDxf", () => {
 
     const result = measureDxf(holed);
     expect(result.areaM2).toBe("0.0096"); // hole subtracted
-    expect(result.pieceCount).toBe(2); // both contours still cut (2 pierces)
+    expect(result.pieceCount).toBe(1);
+    expect(result.pierceCount).toBe(2); // both contours still cut (2 pierces)
     expect(result.cutLengthMm).toBe("480"); // 400 outer + 80 hole, both cut
     expect(result.layers).toEqual([
       { name: "0", areaM2: "0.0096", areaPercent: "100" },
@@ -133,4 +134,10 @@ describe("measureDxf", () => {
       /no measurable geometry/i,
     );
   });
+});
+
+it("joins unordered rectangle lines",()=>{
+  const lines=[[0,0,100,0],[100,100,0,100],[100,100,100,0],[0,0,0,100]];
+  const result=measureDxf(["0","SECTION","2","ENTITIES",...lines.flatMap(([x,y,u,v])=>[0,"LINE",8,"A",10,x,20,y,11,u,21,v]),0,"ENDSEC",0,"EOF"].join("\n"));
+  expect(result).toMatchObject({pieceCount:1,pierceCount:1,areaM2:"0.01",cutLengthMm:"400"});
 });

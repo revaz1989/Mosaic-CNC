@@ -162,3 +162,14 @@ describe("computeCosting", () => {
     expect(out.quotedPrice).toBe("175"); // 140 × 1.25
   });
 });
+it("separates coverage, yield and piercings from net area and assembly",()=>{
+  const out=computeCosting({
+    design:{figureAreaM2:1,coverageM2:2,cutLengthMm:0,pieceCount:1,pierceCount:2,yieldPercent:100},
+    materials:[50,30,20].map((sharePercent,i)=>({name:String(i),sharePercent,costPerM2:100,isMetal:false,yieldPercent:i===0?50:100})),
+    rates, consumables:[]
+  });
+  expect(out.materialCost).toBe("150");
+  expect(out.cutMinutes).toBe("0.2");
+  expect(out.labourCost).toBe("0.8");
+  expect(Number(out.pricePerM2)).toBeCloseTo(Number(out.quotedPrice)/2,1);
+});

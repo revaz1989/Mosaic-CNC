@@ -43,6 +43,7 @@ interface SavedPatternMaterial {
   costPerM2?: number | string | null;
   sharePercent?: number | string | null;
   isMetal?: boolean;
+  componentYield?: string;
   dxfLayer?: string | null;
 }
 interface SavedPatternConsumable {
@@ -61,7 +62,11 @@ interface SavedPatternMachine {
   smallestPartMm?: number | string | null;
   setupMinutes?: number | string | null;
 }
+type Drawing = import("@/lib/dxf/measure").DxfMeasurement["drawing"];
 interface SavedPatternGeometry {
+  drawing?: Drawing;
+  coverage?: string;
+  pierces?: string;
   svg?: string;
   calculator?: {
     design?: {
@@ -81,6 +86,7 @@ interface MaterialRow {
   sharePercent: string;
   isMetal: boolean;
   /** DXF layer this row was auto-filled from (when importing a layered DXF). */
+  componentYield?: string;
   dxfLayer?: string;
 }
 interface ConsumableOption {
@@ -172,6 +178,7 @@ function materialRowsFromPattern(pattern: PatternOption | undefined, materialOpt
       costPerM2: numberInput(m.costPerM2, option?.costPerM2 ?? "0"),
       sharePercent: numberInput(m.sharePercent, "0"),
       isMetal: typeof m.isMetal === "boolean" ? m.isMetal : (option?.isMetal ?? false),
+      componentYield: textInput(m.componentYield),
       dxfLayer: textInput(m.dxfLayer) || undefined,
     };
   });
@@ -294,6 +301,15 @@ export function CalculatorClient({
   const [title, setTitle] = useState("");
   const [customerSearch, setCustomerSearch] = useState("");
   const [selectedCustomerId, setSelectedCustomerId] = useState("");
+  const initialGeometry = patternGeometry(patternById(patternOptions,initialPatternId));
+  const [drawing,setDrawing]=useState(initialGeometry?.drawing);
+  const [coverage,setCoverage]=useState(initialGeometry?.coverage ?? "");
+  const [pierces,setPierces]=useState(initialGeometry?.pierces ?? "");
+  const [target,setTarget]=useState("");
+  const [byArea,setByArea]=useState(true);
+  const [repeat,setRepeat]=useState(false);
+  const [variants,setVariants]=useState<{name:string;price:number;quantity:number;area:string}[]>([]);
+  const ka=locale==="ka";
   const [dxfSvg, setDxfSvg] = useState<string | null>(
     () => patternSeed(patternOptions, initialPatternId, rates.defaultYieldPercent).dxfSvg,
   );
@@ -351,7 +367,7 @@ export function CalculatorClient({
     setArea(m.figureAreaM2.toFixed(4));
     setCutLen(m.cutLengthMm.toFixed(1));
     setPieces(String(m.pieceCount));
-    setDxfSvg(null);
+    setDrawing(undefined); setCoverage(""); setPierces(""); setDxfSvg(null);
   }, []);
 
   // Cut-table lookup + feasibility from the machine profile.
@@ -388,10 +404,15 @@ export function CalculatorClient({
     [area, pieces],
   );
 
+  const measurements=useMemo(()=>({
+    ...(Number(coverage)>0?{coverageM2:Number(coverage)}:{}),
+    ...(pierces!==""?{pierceCount:Number(pierces)}:{}),
+  }),[coverage,pierces]);
   const result = useMemo(() => {
     return computeCosting({
       design: {
         figureAreaM2: Number(area) || 0,
+        ...measurements,
         cutLengthMm: Number(cutLen) || 0,
         pieceCount: Number(pieces) || 0,
         yieldPercent: Number(yieldPct) || 100,
@@ -403,7 +424,8 @@ export function CalculatorClient({
         materialId: m.materialId || null,
         name: m.name,
         costPerM2: Number(m.costPerM2) || 0,
-        sharePercent: Number(m.sharePercent) || 0,
+        ...(m.componentYield ? {yieldPercent:Number(m.componentYield)} : {}),
+          sharePercent: Number(m.sharePercent) || 0,
         isMetal: m.isMetal,
       })),
       consumables: consumableRows.map((c) => ({
@@ -415,13 +437,14 @@ export function CalculatorClient({
       })),
       rates,
     });
-  }, [area, cutLen, pieces, yieldPct, effectiveCutSpeed, hasMachineCtx, resolved, setupMin, materials, consumableRows, rates]);
+  }, [measurements, area, cutLen, pieces, yieldPct, effectiveCutSpeed, hasMachineCtx, resolved, setupMin, materials, consumableRows, rates]);
 
   const payload = useMemo(
     () =>
       JSON.stringify({
         design: {
           figureAreaM2: Number(area) || 0,
+          ...measurements,
           cutLengthMm: Number(cutLen) || 0,
           pieceCount: Number(pieces) || 0,
           yieldPercent: Number(yieldPct) || 100,
@@ -433,6 +456,7 @@ export function CalculatorClient({
           materialId: m.materialId || null,
           name: m.name,
           costPerM2: Number(m.costPerM2) || 0,
+          ...(m.componentYield ? {yieldPercent:Number(m.componentYield)} : {}),
           sharePercent: Number(m.sharePercent) || 0,
           isMetal: m.isMetal,
         })),
@@ -444,17 +468,19 @@ export function CalculatorClient({
           quantity: Number(c.quantity) || 0,
         })),
       }),
-    [area, cutLen, pieces, yieldPct, effectiveCutSpeed, hasMachineCtx, resolved, setupMin, materials, consumableRows],
+    [measurements, area, cutLen, pieces, yieldPct, effectiveCutSpeed, hasMachineCtx, resolved, setupMin, materials, consumableRows],
   );
 
   const patternPayload = useMemo(
     () =>
       JSON.stringify({
         figureAreaM2: Number(area) || 0,
+        ...measurements,
         cutLengthMm: Number(cutLen) || 0,
         pieceCount: Number(pieces) || 0,
         defaultYieldPercent: Number(yieldPct) || 70,
         geometry: {
+          drawing, coverage, pierces,
           ...(dxfSvg ? { kind: "dxf", svg: dxfSvg } : { kind: "manual" }),
           calculator: {
             design: {
@@ -465,8 +491,10 @@ export function CalculatorClient({
               materialId: m.materialId || null,
               name: m.name,
               costPerM2: Number(m.costPerM2) || 0,
-              sharePercent: Number(m.sharePercent) || 0,
+              ...(m.componentYield ? {yieldPercent:Number(m.componentYield)} : {}),
+          sharePercent: Number(m.sharePercent) || 0,
               isMetal: m.isMetal,
+              componentYield:m.componentYield,
               ...(m.dxfLayer ? { dxfLayer: m.dxfLayer } : {}),
             })),
             consumables: consumableRows.map((c) => ({
@@ -496,7 +524,7 @@ export function CalculatorClient({
       cutSpeed,
       materials,
       consumableRows,
-      dxfSvg,
+      drawing, coverage, pierces, measurements, dxfSvg,
       materialType,
       thicknessMm,
       widthMm,
@@ -539,6 +567,7 @@ export function CalculatorClient({
     setCutSpeed(seed.cutSpeed);
     setMaterials(materialRowsFromPattern(p, materialOptions));
     setConsumableRows(consumableRowsFromPattern(p, consumableOptions));
+    const geo=patternGeometry(p); setDrawing(geo?.drawing); setCoverage(geo?.coverage ?? ""); setPierces(geo?.pierces ?? "");
     setDxfSvg(seed.dxfSvg);
     const ms = machineSeed(patternOptions, id, machineProfile);
     setMaterialType(ms.materialType);
@@ -564,8 +593,10 @@ export function CalculatorClient({
     setPieces(String(res.pieceCount));
     setWidthMm(res.widthMm);
     setHeightMm(res.heightMm);
+    setDrawing(res.drawing); setCoverage(""); setPierces(String(res.pierceCount));
     setDxfSvg(res.svg);
-    if (res.layers.length >= 2) {
+    if (!res.layers.length) setMaterials([newRow()]);
+    if (res.layers.length >= 1) {
       // Multiple material layers — pre-fill one material row per layer, with the
       // layer's area share as the percentage. The user just picks a material.
       setMaterials(
@@ -587,6 +618,15 @@ export function CalculatorClient({
     }
   }
 
+  const unitArea=Number(coverage || area);
+  const quantity=byArea && unitArea>0 ? Math.ceil(Number((Number(target)/unitArea).toPrecision(14))) : Number(target);
+  const valid=savableDesign && unitArea>0 && Number(yieldPct)>0 && Number(yieldPct)<=100 &&
+    (!pierces || (Number.isInteger(Number(pierces)) && Number(pierces)>=0)) &&
+    materials.some(m=>Number(m.sharePercent)>0) && materials.every(m=>
+      (!m.componentYield || (Number(m.componentYield)>0 && Number(m.componentYield)<=100)) &&
+      (Number(m.sharePercent)===0 || Number(m.costPerM2)>0));
+  const setupPrice=setupMin*rates.laborRate/60*(1+rates.marginPercent/100);
+  const total=Number(result.quotedPrice)*quantity+setupPrice;
   const money = (v: string) => formatCurrency(v, result.currency, locale);
   const breakdown = [
     { key: "materialCost", val: result.materialCost },
@@ -622,7 +662,7 @@ export function CalculatorClient({
           <div className="grid grid-cols-3 gap-3">
             <div className="flex flex-col gap-2">
               <Label htmlFor="area">{t("costing.figureArea")}</Label>
-              <Input id="area" type="number" step="0.0001" min="0" value={area} onChange={(e) => setArea(e.target.value)} />
+              <Input id="area" type="number" step="any" min="0" value={area} onChange={(e) => setArea(e.target.value)} />
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="cutLen">{t("costing.cutLength")}</Label>
@@ -669,7 +709,22 @@ export function CalculatorClient({
               }}
             />
             {dxfStatus ? <span className="text-xs text-[var(--color-muted-foreground)]">{dxfStatus}</span> : null}
-            {dxfSvg ? (
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <label>{ka?"ფილის დაფარვა (მ²)":"Tile coverage (m²)"}<Input type="number" step="any" min="0" placeholder={area} value={coverage} onChange={e=>setCoverage(e.target.value)}/></label>
+              <label>{ka?"გახვრეტები":"Piercings"}<Input type="number" min="0" placeholder={pieces} value={pierces} onChange={e=>setPierces(e.target.value)}/></label>
+            </div>
+            {drawing?.paths?.length ? <>
+              <label><input type="checkbox" checked={repeat} onChange={e=>setRepeat(e.target.checked)}/> {ka?"გამეორება":"Repeat"} 3 × 3</label>
+              <div className={repeat?"grid grid-cols-3":"grid"}>
+              {Array.from({length:repeat?9:1},(_,i)=><svg key={i} viewBox={drawing.viewBox} className="w-full max-h-80">
+                {drawing.paths.map(({layer,d})=>{
+                  const row=materials.find(m=>m.dxfLayer===layer);
+                  const hue=Array.from(row?.materialId || layer).reduce((h,c)=>(h*31+c.charCodeAt(0))%360,0);
+                  return <path key={layer} d={d} fillRule="evenodd" fill={"hsl("+hue+" 32% 68%)"} stroke="white" vectorEffect="non-scaling-stroke" className="cursor-pointer hover:brightness-90" onClick={()=>document.getElementById("material-"+row?.key)?.focus()}><title>{layer} · {row?.name}</title></path>
+                })}
+              </svg>)}</div>
+              <small>{ka?"ფერები პირობითია. მასალის ასარჩევად დააჭირეთ ფენას.":"Illustrative colors. Click a layer to choose stone."}</small>
+            </> : dxfSvg ? (
               <div
                 className="mt-2 max-h-64 overflow-auto rounded-md border border-[var(--color-border)] bg-white p-2 [&_svg]:h-auto [&_svg]:w-full"
                 dangerouslySetInnerHTML={{ __html: dxfSvg }}
@@ -685,6 +740,16 @@ export function CalculatorClient({
           <CardTitle>{t("costing.materials")}</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
+          {materials.length>1 && <label className="grid gap-1 text-sm">
+            {ka?"ერთი მასალა ყველა ფენაზე":"Apply one material to all layers"}
+            <select className={selectClass} value="" onChange={e=>{
+              const opt=materialOptions.find(o=>o.id===e.target.value);
+              if(opt) setMaterials(rows=>rows.map(row=>({...row,materialId:opt.id,name:opt.name,costPerM2:opt.costPerM2,isMetal:opt.isMetal})));
+            }}>
+              <option value="">—</option>
+              {materialOptions.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}
+            </select>
+          </label>}
           {materials.some((m) => m.dxfLayer) ? (
             <p className="text-xs text-[var(--color-muted-foreground)]">
               {t("costing.layerMapHint")}
@@ -702,7 +767,8 @@ export function CalculatorClient({
                       </b>
                     </span>
                   ) : null}
-                  <select className={selectClass} value={row.materialId} onChange={(e) => pickMaterial(row.key, e.target.value)}>
+                  <label className="text-xs">{ka?"გამოსავლიანობა %":"Yield %"}<Input type="number" min="1" max="100" placeholder={yieldPct} value={row.componentYield ?? ""} onChange={e=>updateRow(row.key,{componentYield:e.target.value})}/></label>
+                  <select id={"material-"+row.key} className={selectClass} value={row.materialId} onChange={(e) => pickMaterial(row.key, e.target.value)}>
                     <option value="">{t("costing.selectMaterial")}</option>
                     {materialOptions.map((o) => (
                       <option key={o.id} value={o.id}>
@@ -717,7 +783,7 @@ export function CalculatorClient({
                 </div>
                 <div className="flex flex-col gap-1">
                   <span className="text-xs text-[var(--color-muted-foreground)]">{t("costing.areaShare")}</span>
-                  <Input type="number" step="1" min="0" max="100" value={row.sharePercent} onChange={(e) => updateRow(row.key, { sharePercent: e.target.value })} />
+                  <Input type="number" step="any" min="0" max="100" value={row.sharePercent} onChange={(e) => updateRow(row.key, { sharePercent: e.target.value })} />
                 </div>
                 <label className="flex items-center gap-2 self-end text-xs">
                   <input type="checkbox" checked={row.isMetal} onChange={(e) => updateRow(row.key, { isMetal: e.target.checked })} />
@@ -882,6 +948,7 @@ export function CalculatorClient({
             </div>
             <div className="text-right text-sm text-[var(--color-muted-foreground)]">
               <p>{t("costing.pricePerM2")}: <b className="text-[var(--color-foreground)]">{money(result.pricePerM2)}</b></p>
+              <p>{ka?"საერთო მარჟა":"Gross margin"}: {(100*rates.marginPercent/(100+rates.marginPercent)).toFixed(2)}%</p>
               <p>{t("costing.productionCost")}: {money(result.productionCost)}</p>
               <p>{t("costing.cutMinutes")}: {result.cutMinutes}</p>
             </div>
@@ -896,6 +963,22 @@ export function CalculatorClient({
             ))}
           </div>
 
+          {!valid ? <p role="alert">{ka?"შეამოწმეთ ფართობი, დეტალები, გამოსავლიანობა და მასალების ფასები.":"Check area, pieces, yield and material prices."}</p> : <>
+            <div className="grid gap-2 border-t pt-3">
+              <b>{ka?"შეკვეთის შეფასება":"Order estimate"}</b>
+              <select className={selectClass} value={byArea?"area":"tiles"} onChange={e=>{setByArea(e.target.value==="area");setTarget("");setVariants([])}}>
+                <option value="area">m²</option><option value="tiles">{ka?"ფილები":"Tiles"}</option>
+              </select>
+              <Input aria-label={ka?"რაოდენობა":"Quantity"} type="number" min="0" step={byArea?"any":1} value={target} onChange={e=>{setTarget(e.target.value);setVariants([])}}/>
+              {Number.isSafeInteger(quantity)&&quantity>0 && <>
+                <strong>{quantity} × {unitArea} m² = {+(quantity*unitArea).toFixed(8)} m² · {money(String(total))}</strong>
+                <small>{ka?"მომზადება ერთხელ, შრომის ტარიფით. შეთავაზებაში ინახება ფილის ფასი მომზადების გარეშე.":"Includes setup once at labor rate. Saved quote is per tile excluding setup."}</small>
+                <Button type="button" variant="secondary" onClick={()=>setVariants([...variants,{name:materials.map(m=>m.name).join(" / "),price:total,quantity,area}])}>{ka?"შედარებაში დამატება":"Add to comparison"}</Button>
+                {variants.map((v,i)=><p key={i}>{v.name} · {v.quantity} × {v.area} m² · {money(String(v.price))} · Δ {money(String(total-v.price))}</p>)}
+                {!!variants.length && <button type="button" onClick={()=>setVariants([])}>{ka?"გასუფთავება":"Clear comparison"}</button>}
+              </>}
+            </div>
+          </>}
           {result.warnings.length > 0 ? (
             <ul className="mt-3 list-inside list-disc text-sm text-[var(--color-warning)]">
               {result.warnings.map((w) => (
@@ -962,7 +1045,7 @@ export function CalculatorClient({
                   ))}
                 </select>
               </div>
-              <Button type="submit" disabled={savingQuote || !savableDesign}>{t("costing.saveQuote")}</Button>
+              <Button type="submit" disabled={savingQuote || !valid}>{t("costing.saveQuote")}</Button>
             </form>
 
             {canSavePattern ? (

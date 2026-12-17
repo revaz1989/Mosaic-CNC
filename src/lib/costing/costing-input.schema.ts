@@ -23,12 +23,15 @@ export const costingMaterialSchema = z.object({
   materialId: z.string().optional().nullable(),
   name: z.string().default(""),
   costPerM2: z.coerce.number().nonnegative().default(0),
+  yieldPercent: z.number().positive().max(100).optional(),
   sharePercent: z.coerce.number().min(0).max(100).default(0),
   isMetal: z.boolean().default(false),
 });
 export type CostingMaterial = z.infer<typeof costingMaterialSchema>;
 
 export const costingDesignSchema = z.object({
+  coverageM2: z.number().positive().optional(),
+  pierceCount: z.number().int().nonnegative().optional(),
   figureAreaM2: z.coerce.number().nonnegative().default(0),
   cutLengthMm: z.coerce.number().nonnegative().default(0),
   pieceCount: z.coerce.number().int().nonnegative().default(0),

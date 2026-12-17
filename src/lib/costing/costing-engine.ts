@@ -54,7 +54,7 @@ export function computeCosting(input: CostingInput): CostingBreakdown {
     for (const m of materials) {
       const fraction = new Decimal(m.sharePercent).div(shareTotal);
       const materialArea = areaM2.mul(fraction);
-      const consumed = materialArea.div(yieldFraction);
+      const consumed = materialArea.div(m.yieldPercent ? new Decimal(m.yieldPercent).div(100) : yieldFraction);
       materialCost = materialCost.add(consumed.mul(m.costPerM2));
     }
     if (shareTotal.minus(100).abs().greaterThan(new Decimal("0.5"))) {
@@ -69,7 +69,7 @@ export function computeCosting(input: CostingInput): CostingBreakdown {
   const cutMinutes = cutSpeed.greaterThan(0)
     ? new Decimal(design.cutLengthMm).div(cutSpeed)
     : new Decimal(0);
-  const pierceMinutes = new Decimal(design.pieceCount)
+  const pierceMinutes = new Decimal(design.pierceCount ?? design.pieceCount)
     .mul(design.pierceSeconds ?? rates.pierceSeconds)
     .div(60);
   const consumableMinutes = cutMinutes.add(pierceMinutes);
@@ -110,8 +110,9 @@ export function computeCosting(input: CostingInput): CostingBreakdown {
   const marginPercent = new Decimal(rates.marginPercent);
   const marginAmount = productionCost.mul(marginPercent.div(100));
   const quotedPrice = productionCost.add(marginAmount);
-  const pricePerM2 = areaM2.greaterThan(0)
-    ? quotedPrice.div(areaM2)
+  const coverage = new Decimal(design.coverageM2 ?? areaM2);
+  const pricePerM2 = coverage.greaterThan(0)
+    ? quotedPrice.div(coverage)
     : new Decimal(0);
 
   if (areaM2.lessThanOrEqualTo(0)) warnings.push("costing.warnNoArea");

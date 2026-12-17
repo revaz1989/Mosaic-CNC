@@ -10,6 +10,8 @@ export interface DxfLayerArea {
 }
 
 export interface DxfMeasurement {
+  pierceCount: number;
+  drawing: { viewBox: string; paths: { layer: string; d: string }[] };
   areaM2: string;
   cutLengthMm: string;
   pieceCount: number;
@@ -81,6 +83,28 @@ export function measureDxf(text: string): DxfMeasurement {
   const entities = denormalise(parsed);
   const { polylines, bbox } = toPolylines(parsed);
 
+  type Point = [number, number];
+  const near = (a: Point, b: Point) => distance(a,b)*scale < 0.01;
+  const chains = polylines.map((p,i)=>({
+    layer: entities[i]?.layer ?? "0", v: [...p.vertices] as Point[]
+  })).filter(c=>c.v.length>1);
+  // Extend only unambiguous open ends on the same layer.
+  for (const chain of chains) {
+    const v = chain.v;
+    for (let side=0; side<2 && v.length; side++) {
+      while (!near(v[0],v[v.length-1])) {
+        const end=v[v.length-1];
+        const matches=chains.filter(c=>c!==chain && c.layer===chain.layer && c.v.length &&
+          !near(c.v[0],c.v[c.v.length-1]) && (near(end,c.v[0]) || near(end,c.v[c.v.length-1])));
+        if(matches.length!==1) break;
+        const next=matches[0].v;
+        if(!near(end,next[0])) next.reverse();
+        for(let j=1;j<next.length;j++) v.push(next[j]);
+        next.length=0;
+      }
+      v.reverse();
+    }
+  }
   let cutLenMm = new Decimal(0);
   let count = 0;
   // Closed loops collected for even-odd area netting (see below).
@@ -90,8 +114,7 @@ export function measureDxf(text: string): DxfMeasurement {
     abs: number;
   }> = [];
 
-  for (let i = 0; i < polylines.length; i++) {
-    const v = polylines[i].vertices;
+  for (const {layer,v} of chains) {
     if (!v || v.length < 2) continue;
     count++;
 
@@ -99,7 +122,7 @@ export function measureDxf(text: string): DxfMeasurement {
     for (let j = 0; j < v.length - 1; j++) len += distance(v[j], v[j + 1]);
     cutLenMm = cutLenMm.add(len);
 
-    const closed = distance(v[0], v[v.length - 1]) < 0.01;
+    const closed = near(v[0], v[v.length - 1]);
     if (closed) {
       let shoelace = 0;
       for (let j = 0; j < v.length; j++) {
@@ -108,7 +131,7 @@ export function measureDxf(text: string): DxfMeasurement {
         shoelace += p[0] * q[1] - q[0] * p[1];
       }
       loops.push({
-        layer: entities[i]?.layer ?? "0",
+        layer,
         verts: v as Array<[number, number]>,
         abs: Math.abs(shoelace) / 2,
       });
@@ -123,14 +146,16 @@ export function measureDxf(text: string): DxfMeasurement {
   // number of *same-layer* loops is a hole, so its area is subtracted (a part
   // with a cut-out bills only the solid stone). Loops on different layers still
   // sum — they are different materials (e.g. a brass inlay set into marble).
+  let holes = 0;
   const layerAreaMm2 = new Map<string, Decimal>();
   for (let b = 0; b < loops.length; b++) {
     const loop = loops[b];
     let depth = 0;
     for (let a = 0; a < loops.length; a++) {
       if (a === b || loops[a].layer !== loop.layer) continue;
-      if (pointInPolygon(loop.verts[0], loops[a].verts)) depth++;
+      if (loops[a].abs > loop.abs && pointInPolygon(loop.verts[0], loops[a].verts)) depth++;
     }
+    if (depth % 2) holes++;
     const signed = depth % 2 === 0 ? loop.abs : -loop.abs;
     layerAreaMm2.set(
       loop.layer,
@@ -159,16 +184,22 @@ export function measureDxf(text: string): DxfMeasurement {
     .sort((a, b) => b.aScaled.comparedTo(a.aScaled))
     .map(({ name, aScaled }) => ({
       name,
-      areaM2: aScaled.div(1_000_000).toDecimalPlaces(4).toString(),
+      areaM2: aScaled.div(1_000_000).toDecimalPlaces(10).toString(),
       areaPercent: areaMm2.greaterThan(0)
-        ? aScaled.div(areaMm2).mul(100).toDecimalPlaces(1).toString()
+        ? aScaled.div(areaMm2).mul(100).toDecimalPlaces(8).toString()
         : "0",
     }));
 
   return {
-    areaM2: areaMm2.div(1_000_000).toDecimalPlaces(4).toString(),
+    areaM2: areaMm2.div(1_000_000).toDecimalPlaces(10).toString(),
     cutLengthMm: cutLenMm.toDecimalPlaces(2).toString(),
-    pieceCount: count,
+    pieceCount: count - holes,
+    pierceCount: count,
+    drawing: {
+      viewBox: [bbox.min.x,-bbox.max.y,rawW,rawH].join(" "),
+      paths: layers.map(({name})=>({layer:name,d:loops.filter(l=>l.layer===name)
+        .map(l=>"M"+l.verts.map(([x,y])=>x+","+(-y)).join("L")+"Z").join("")})),
+    },
     widthMm: widthMm.toDecimalPlaces(2).toString(),
     heightMm: heightMm.toDecimalPlaces(2).toString(),
     svg: toSVG(parsed),
