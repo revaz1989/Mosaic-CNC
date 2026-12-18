@@ -23,9 +23,11 @@ export interface ThreadMessage {
 }
 
 /** Active users the current user can start a chat with (everyone but themselves). */
-export async function messageableUsers(userId: string): Promise<MessagePerson[]> {
+export async function messageableUsers(
+  userId: string,
+): Promise<MessagePerson[]> {
   return prisma.user.findMany({
-    where: { isActive: true, id: { not: userId } },
+    where: { role: { not: "CLIENT" }, isActive: true, id: { not: userId } },
     select: { id: true, name: true, role: true },
     orderBy: { name: "asc" },
   });
@@ -43,7 +45,7 @@ export async function getOrCreateDirectConversation(
     throw new AppError("VALIDATION_ERROR", "errors.validationError", 422);
   }
   const other = await prisma.user.findUnique({
-    where: { id: otherUserId },
+    where: { id: otherUserId, role: { not: "CLIENT" } },
     select: { id: true, isActive: true },
   });
   if (!other || !other.isActive) throw new NotFoundError();
@@ -68,7 +70,9 @@ export async function getOrCreateDirectConversation(
 }
 
 /** The current user's conversations, newest first, with the other person + unread count. */
-export async function listConversations(userId: string): Promise<ConversationSummary[]> {
+export async function listConversations(
+  userId: string,
+): Promise<ConversationSummary[]> {
   const parts = await prisma.conversationParticipant.findMany({
     where: { userId },
     select: { conversationId: true, lastReadAt: true },
@@ -82,7 +86,10 @@ export async function listConversations(userId: string): Promise<ConversationSum
     select: {
       id: true,
       participants: {
-        select: { userId: true, user: { select: { id: true, name: true, role: true } } },
+        select: {
+          userId: true,
+          user: { select: { id: true, name: true, role: true } },
+        },
       },
       messages: {
         orderBy: { createdAt: "desc" },
@@ -107,7 +114,11 @@ export async function listConversations(userId: string): Promise<ConversationSum
       id: c.id,
       other,
       lastMessage: last
-        ? { body: last.body, createdAt: last.createdAt.toISOString(), fromMe: last.senderId === userId }
+        ? {
+            body: last.body,
+            createdAt: last.createdAt.toISOString(),
+            fromMe: last.senderId === userId,
+          }
         : null,
       unread,
     });
@@ -131,7 +142,10 @@ export async function getConversation(conversationId: string, userId: string) {
     select: {
       id: true,
       participants: {
-        select: { userId: true, user: { select: { id: true, name: true, role: true } } },
+        select: {
+          userId: true,
+          user: { select: { id: true, name: true, role: true } },
+        },
       },
       messages: {
         orderBy: { createdAt: "asc" },
@@ -146,7 +160,8 @@ export async function getConversation(conversationId: string, userId: string) {
     data: { lastReadAt: new Date() },
   });
 
-  const other = convo.participants.find((p) => p.userId !== userId)?.user ?? null;
+  const other =
+    convo.participants.find((p) => p.userId !== userId)?.user ?? null;
   const messages: ThreadMessage[] = convo.messages.map((m) => ({
     id: m.id,
     body: m.body,
@@ -185,7 +200,11 @@ export async function getThreadMessages(
 }
 
 /** Post a message to a conversation the user belongs to; bumps the conversation. */
-export async function sendMessage(conversationId: string, senderId: string, body: string) {
+export async function sendMessage(
+  conversationId: string,
+  senderId: string,
+  body: string,
+) {
   const membership = await prisma.conversationParticipant.findUnique({
     where: { conversationId_userId: { conversationId, userId: senderId } },
     select: { id: true },
@@ -195,7 +214,10 @@ export async function sendMessage(conversationId: string, senderId: string, body
   const now = new Date();
   const [message] = await prisma.$transaction([
     prisma.message.create({ data: { conversationId, senderId, body } }),
-    prisma.conversation.update({ where: { id: conversationId }, data: { lastMessageAt: now } }),
+    prisma.conversation.update({
+      where: { id: conversationId },
+      data: { lastMessageAt: now },
+    }),
     prisma.conversationParticipant.update({
       where: { conversationId_userId: { conversationId, userId: senderId } },
       data: { lastReadAt: now },

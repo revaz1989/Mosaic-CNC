@@ -77,7 +77,9 @@ export async function createCustomerAction(
       metadata: { displayName: parsed.data.displayName },
     });
   } catch (error) {
-    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+    return {
+      error: isAppError(error) ? error.messageKey : "errors.internalError",
+    };
   }
   revalidatePath(`/${locale}/customers`);
   redirect(`/${locale}/customers/${customerId}`);
@@ -114,7 +116,9 @@ export async function updateCustomerAction(
       },
     });
   } catch (error) {
-    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+    return {
+      error: isAppError(error) ? error.messageKey : "errors.internalError",
+    };
   }
   revalidatePath(`/${locale}/customers`);
   revalidatePath(`/${locale}/customers/${id}`);
@@ -141,7 +145,9 @@ export async function deleteCustomerAction(
       metadata: { displayName: customer.displayName },
     });
   } catch (error) {
-    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+    return {
+      error: isAppError(error) ? error.messageKey : "errors.internalError",
+    };
   }
   revalidatePath(`/${locale}/customers`);
   revalidatePath(`/${locale}/customers/${id}`);
@@ -161,7 +167,9 @@ export async function updateQuoteStatusAction(
   const id = String(formData.get("id") ?? "");
   try {
     const actor = await requirePermission("QUOTES_ACCEPT");
-    const parsed = updateQuoteStatusSchema.safeParse({ status: formData.get("status") });
+    const parsed = updateQuoteStatusSchema.safeParse({
+      status: formData.get("status"),
+    });
     if (!parsed.success || !id) return { error: "errors.validationError" };
     await updateQuoteStatus(id, parsed.data.status);
     await recordAudit({
@@ -172,7 +180,9 @@ export async function updateQuoteStatusAction(
       metadata: { status: parsed.data.status },
     });
   } catch (error) {
-    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+    return {
+      error: isAppError(error) ? error.messageKey : "errors.internalError",
+    };
   }
   revalidatePath(`/${locale}/quotes/${id}`);
   revalidatePath(`/${locale}/quotes`);
@@ -189,7 +199,7 @@ export async function acceptQuoteAction(
   try {
     const actor = await requirePermission("QUOTES_ACCEPT");
     if (!id) return { error: "errors.validationError" };
-    const order = await acceptQuoteCreateOrder(id);
+    const order = await acceptQuoteCreateOrder(id, actor.id);
     orderId = order.id;
     await recordAudit({
       actorId: actor.id,
@@ -199,7 +209,9 @@ export async function acceptQuoteAction(
       metadata: { orderId: order.id, orderNumber: order.orderNumber },
     });
   } catch (error) {
-    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+    return {
+      error: isAppError(error) ? error.messageKey : "errors.internalError",
+    };
   }
   revalidatePath(`/${locale}/quotes/${id}`);
   revalidatePath(`/${locale}/orders`);
@@ -214,7 +226,9 @@ export async function updateOrderStatusAction(
   const id = String(formData.get("id") ?? "");
   try {
     const actor = await requirePermission("QUOTES_ACCEPT");
-    const parsed = updateOrderStatusSchema.safeParse({ status: formData.get("status") });
+    const parsed = updateOrderStatusSchema.safeParse({
+      status: formData.get("status"),
+    });
     if (!parsed.success || !id) return { error: "errors.validationError" };
     await updateOrderStatus(id, parsed.data.status);
     await recordAudit({
@@ -225,7 +239,9 @@ export async function updateOrderStatusAction(
       metadata: { status: parsed.data.status },
     });
   } catch (error) {
-    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+    return {
+      error: isAppError(error) ? error.messageKey : "errors.internalError",
+    };
   }
   revalidatePath(`/${locale}/orders/${id}`);
   revalidatePath(`/${locale}/orders`);
@@ -245,7 +261,9 @@ export async function createJobFromOrderAction(
     const job = await createJobForOrder(orderId);
     jobId = job.id;
   } catch (error) {
-    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+    return {
+      error: isAppError(error) ? error.messageKey : "errors.internalError",
+    };
   }
   revalidatePath(`/${locale}/orders/${orderId}`);
   redirect(`/${locale}/production/jobs/${jobId}`);

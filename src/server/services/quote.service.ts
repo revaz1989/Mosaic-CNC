@@ -1,3 +1,4 @@
+import { latestQuote } from "./revisions";
 import { prisma } from "@/lib/db";
 import { nextQuoteNumber } from "@/lib/codes";
 import { computeCosting } from "@/lib/costing/costing-engine";
@@ -26,13 +27,21 @@ export function assertQuoteStatusTransition({
   }
   if (TERMINAL_QUOTE_STATUSES.includes(current) || orderCount > 0) {
     if (next !== current) {
-      throw new AppError("VALIDATION_ERROR", "production.invalidTransition", 422);
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "production.invalidTransition",
+        422,
+      );
     }
   }
 }
 
 export async function createQuoteDraft(
-  args: { title?: string | null; customerId?: string | null; input: CostingInput },
+  args: {
+    title?: string | null;
+    customerId?: string | null;
+    input: CostingInput;
+  },
   actorId: string,
 ) {
   const output = computeCosting(args.input);
@@ -71,6 +80,8 @@ export async function listQuotes() {
       title: true,
       status: true,
       quotedPrice: true,
+      revision: true,
+      calculationOutput: true,
       currency: true,
       createdAt: true,
       customer: { select: { displayName: true } },
@@ -96,23 +107,73 @@ export async function getQuote(id: string) {
   });
   if (!quote) return null;
 
-  const orderCount = await prisma.order.count({ where: { quoteId: id } });
-  return { ...quote, orderCount };
-}
-
-export async function updateQuoteStatus(id: string, status: QuoteStatus) {
-  const quote = await prisma.quote.findUnique({
-    where: { id },
-    select: { id: true, status: true },
+  const order = await prisma.order.findFirst({
+    where: quote.amendmentOrderId
+      ? { id: quote.amendmentOrderId }
+      : {
+          OR: [
+            { quoteId: id },
+            {
+              quoteId: {
+                in: (
+                  await prisma.quote.findMany({
+                    where: { seriesId: quote.seriesId ?? id },
+                    select: { id: true },
+                  })
+                ).map((q) => q.id),
+              },
+            },
+          ],
+        },
+    select: {
+      id: true,
+      quoteId: true,
+      status: true,
+      jobs: { select: { id: true }, take: 1 },
+    },
   });
-  if (!quote) throw new NotFoundError();
-
-  const orderCount = await prisma.order.count({ where: { quoteId: id } });
-  assertQuoteStatusTransition({ current: quote.status, next: status, orderCount });
-
-  return prisma.quote.update({
-    where: { id },
-    data: { status },
-    select: { id: true, status: true },
+  const nextQuote = await prisma.quote.findUnique({
+    where: { previousQuoteId: id },
+    select: { id: true, status: true, revision: true },
+  });
+  const history = await prisma.quote.findMany({
+    where: {
+      OR: [{ id: quote.seriesId ?? id }, { seriesId: quote.seriesId ?? id }],
+    },
+    orderBy: { revision: "asc" },
+    select: {
+      id: true,
+      quoteNumber: true,
+      status: true,
+      revision: true,
+      currency: true,
+      quotedPrice: true,
+      calculationOutput: true,
+    },
+  });
+  return {
+    ...quote,
+    history,
+    nextQuote,
+    orderCount: order?.quoteId === id ? 1 : 0,
+    orderId: order?.id,
+    orderStatus: order?.status,
+    orderJobId: order?.jobs[0]?.id,
+  };
+}
+export async function updateQuoteStatus(id: string, status: QuoteStatus) {
+  return prisma.$transaction(async (tx) => {
+    const quote = await latestQuote(tx, id);
+    const orderCount = await tx.order.count({ where: { quoteId: id } });
+    assertQuoteStatusTransition({
+      current: quote.status,
+      next: status,
+      orderCount,
+    });
+    return tx.quote.update({
+      where: { id },
+      data: { status },
+      select: { id: true, status: true },
+    });
   });
 }

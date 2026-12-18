@@ -169,6 +169,7 @@
     "completedThisMonth": "Completed this month"
   },
   "roles": {
+    "CLIENT": "Client",
     "ADMIN": "Administrator",
     "IT": "IT",
     "SHOP_SALES": "Sales",

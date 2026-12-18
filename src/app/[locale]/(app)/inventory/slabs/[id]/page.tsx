@@ -2,9 +2,9 @@ import { notFound } from "next/navigation";
 import { setRequestLocale, getTranslations } from "next-intl/server";
 import { ArrowLeft, Printer } from "lucide-react";
 import { Link } from "@/i18n/navigation";
-import { getCurrentUser } from "@/lib/auth/current-user";
+import { inventoryUser } from "../../access";
 import { hasPermission } from "@/lib/permissions";
-import { getSlab } from "@/server/services/inventory.service";
+import { getSlab, isReserved } from "@/server/services/inventory.service";
 import { deleteSlabAction } from "@/server/actions/inventory";
 import {
   materialOptions,
@@ -48,17 +48,20 @@ export default async function SlabDetailPage({
 }) {
   const { locale, id } = await params;
   setRequestLocale(locale);
+  const user = await inventoryUser(locale);
 
-  const [t, user, slab] = await Promise.all([
-    getTranslations(),
-    getCurrentUser(),
-    getSlab(id),
-  ]);
+  const [t, slab] = await Promise.all([getTranslations(), getSlab(id)]);
 
   if (!slab) notFound();
 
-  const canEdit = user ? hasPermission(user.role, "SLABS_EDIT") : false;
-  const canConsume = user ? hasPermission(user.role, "SLABS_CONSUME") : false;
+  const reserved = isReserved(slab);
+  const status = reserved ? "RESERVED" : slab.status;
+  const canViewCosts = hasPermission(user.role, "STOCK_COSTS_VIEW");
+  const canEdit = !reserved && hasPermission(user.role, "SLABS_EDIT");
+  const canConsume =
+    (status === "IN_STOCK" || status === "PARTLY_USED") &&
+    Number(slab.remainingUsableAreaM2) > 0 &&
+    hasPermission(user.role, "SLABS_CONSUME");
 
   const [materials, suppliers, groups] = canEdit
     ? await Promise.all([materialOptions(), supplierOptions(), groupOptions()])
@@ -67,7 +70,7 @@ export default async function SlabDetailPage({
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Button asChild variant="ghost" size="sm">
             <Link href="/inventory/slabs">
               <ArrowLeft className="size-4" />
@@ -75,10 +78,7 @@ export default async function SlabDetailPage({
             </Link>
           </Button>
           <h1 className="font-mono text-2xl font-bold">{slab.slabCode}</h1>
-          <SlabStatusBadge
-            status={slab.status}
-            label={t(`slabStatus.${slab.status}`)}
-          />
+          <SlabStatusBadge status={status} label={t(`slabStatus.${status}`)} />
           {slab.parentSlab ? (
             <Link
               href={`/inventory/slabs/${slab.parentSlab.id}`}
@@ -107,6 +107,22 @@ export default async function SlabDetailPage({
         </div>
       </div>
 
+      {reserved && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+          {locale === "ka"
+            ? "ფილა დაჯავშნილია. მისი გამოყენება ან გათავისუფლება მხოლოდ წარმოების პროექტიდან შეიძლება."
+            : "Reserved for production. Use or release this slab from its project."}
+          {slab.reservedJobId && hasPermission(user.role, "JOBS_VIEW") && (
+            <Link
+              href={`/production/jobs/${slab.reservedJobId}`}
+              className="font-medium underline"
+            >
+              {locale === "ka" ? "პროექტის ნახვა" : "View project"}
+            </Link>
+          )}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
@@ -114,11 +130,26 @@ export default async function SlabDetailPage({
           </CardHeader>
           <CardContent>
             <dl className="grid grid-cols-2 gap-4 md:grid-cols-3">
-              <Detail label={t("inventory.material")} value={slab.material.name} />
-              <Detail label={t("inventory.color")} value={slab.material.color} />
-              <Detail label={t("inventory.finish")} value={slab.material.finish} />
-              <Detail label={t("inventory.supplier")} value={slab.supplier?.name} />
-              <Detail label={t("inventory.group")} value={slab.group?.groupCode} />
+              <Detail
+                label={t("inventory.material")}
+                value={slab.material.name}
+              />
+              <Detail
+                label={t("inventory.color")}
+                value={slab.material.color}
+              />
+              <Detail
+                label={t("inventory.finish")}
+                value={slab.material.finish}
+              />
+              <Detail
+                label={t("inventory.supplier")}
+                value={slab.supplier?.name}
+              />
+              <Detail
+                label={t("inventory.group")}
+                value={slab.group?.groupCode}
+              />
               <Detail label={t("inventory.batch")} value={slab.batchCode} />
               <Detail
                 label={t("inventory.dimensions")}
@@ -132,14 +163,26 @@ export default async function SlabDetailPage({
                 label={t("inventory.remainingArea")}
                 value={`${formatNumber(slab.remainingUsableAreaM2.toString(), locale)} m²`}
               />
-              <Detail
-                label={t("inventory.cost")}
-                value={formatCurrency(slab.costAmount.toString(), slab.currency, locale)}
-              />
-              <Detail
-                label={t("inventory.costPerM2")}
-                value={formatCurrency(slab.costPerM2.toString(), slab.currency, locale)}
-              />
+              {canViewCosts && (
+                <>
+                  <Detail
+                    label={t("inventory.cost")}
+                    value={formatCurrency(
+                      slab.costAmount.toString(),
+                      slab.currency,
+                      locale,
+                    )}
+                  />
+                  <Detail
+                    label={t("inventory.costPerM2")}
+                    value={formatCurrency(
+                      slab.costPerM2.toString(),
+                      slab.currency,
+                      locale,
+                    )}
+                  />
+                </>
+              )}
               <Detail label={t("inventory.location")} value={slab.location} />
               {slab.parentSlab ? (
                 <Detail
@@ -159,7 +202,10 @@ export default async function SlabDetailPage({
             {slab.veiningNotes || slab.notes ? (
               <div className="mt-4 flex flex-col gap-2 border-t border-[var(--color-border)] pt-4">
                 {slab.veiningNotes ? (
-                  <Detail label={t("inventory.veiningNotes")} value={slab.veiningNotes} />
+                  <Detail
+                    label={t("inventory.veiningNotes")}
+                    value={slab.veiningNotes}
+                  />
                 ) : null}
                 {slab.notes ? (
                   <Detail label={t("common.notes")} value={slab.notes} />
@@ -211,7 +257,11 @@ export default async function SlabDetailPage({
               <CardTitle>{t("inventory.consume")}</CardTitle>
             </CardHeader>
             <CardContent>
-              <ConsumeForm id={slab.id} version={slab.version} locale={locale} />
+              <ConsumeForm
+                id={slab.id}
+                version={slab.version}
+                locale={locale}
+              />
             </CardContent>
           </Card>
           <Card>
@@ -266,9 +316,15 @@ export default async function SlabDetailPage({
               <TableRow>
                 <TableHead>{t("common.createdAt")}</TableHead>
                 <TableHead>{t("common.status")}</TableHead>
-                <TableHead className="text-right">{t("inventory.areaBefore")}</TableHead>
-                <TableHead className="text-right">{t("inventory.areaChange")}</TableHead>
-                <TableHead className="text-right">{t("inventory.areaAfter")}</TableHead>
+                <TableHead className="text-right">
+                  {t("inventory.areaBefore")}
+                </TableHead>
+                <TableHead className="text-right">
+                  {t("inventory.areaChange")}
+                </TableHead>
+                <TableHead className="text-right">
+                  {t("inventory.areaAfter")}
+                </TableHead>
                 <TableHead>{t("inventory.reason")}</TableHead>
               </TableRow>
             </TableHeader>

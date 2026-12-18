@@ -1,3 +1,5 @@
+import { RevisionTrail, Specification } from "@/components/crm/specification";
+import { payable, publicDesign } from "@/lib/commercial";
 import { notFound, redirect } from "next/navigation";
 import { setRequestLocale, getTranslations } from "next-intl/server";
 import { ArrowLeft, Printer } from "lucide-react";
@@ -5,7 +7,7 @@ import { Link } from "@/i18n/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
 import { getQuote } from "@/server/services/quote.service";
-import {snapshotInfo} from "@/lib/studio/price";
+import { snapshotInfo } from "@/lib/studio/price";
 import {
   QuoteStatusControls,
   AcceptQuoteButton,
@@ -30,11 +32,24 @@ export default async function QuoteDetailPage({
 
   const [t, quote] = await Promise.all([getTranslations(), getQuote(id)]);
   if (!quote) notFound();
-  const studio=snapshotInfo(quote.calculationInput);
+  const studio = snapshotInfo(quote.calculationInput);
 
-  const canManage = hasPermission(user.role, "QUOTES_ACCEPT");
+  const ka = locale === "ka";
+  const canManage =
+    hasPermission(user.role, "QUOTES_ACCEPT") &&
+    !quote.nextQuote &&
+    !(
+      quote.orderStatus &&
+      ["COMPLETED", "CANCELLED"].includes(quote.orderStatus)
+    );
+  const totals = payable(quote);
+  const margin =
+    totals.net > 0
+      ? (100 * (totals.net - Number(quote.productionCost))) / totals.net
+      : 0;
   const canChangeQuoteStatus =
-    (quote.status === "DRAFT" || quote.status === "SENT") && quote.orderCount === 0;
+    (quote.status === "DRAFT" || quote.status === "SENT") &&
+    quote.orderCount === 0;
   const canAcceptQuote = quote.status === "DRAFT" || quote.status === "SENT";
   const money = (v: unknown) =>
     formatCurrency(String(v ?? "0"), quote.currency, locale);
@@ -46,12 +61,15 @@ export default async function QuoteDetailPage({
     { key: "consumablesCost", val: quote.consumablesCost },
     { key: "overheadCost", val: quote.overheadCost },
     { key: "productionCost", val: quote.productionCost },
-    { key: "marginAmount", val: Number(quote.quotedPrice) - Number(quote.productionCost) },
+    {
+      key: "marginAmount",
+      val: Number(quote.quotedPrice) - Number(quote.productionCost),
+    },
   ];
 
   return (
     <div className="flex max-w-3xl flex-col gap-6">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Button asChild variant="ghost" size="sm">
           <Link href="/quotes">
             <ArrowLeft className="size-4" />
@@ -69,7 +87,11 @@ export default async function QuoteDetailPage({
           </Link>
         ) : null}
         <Button asChild variant="outline" size="sm" className="ml-auto">
-          <a href={`/${locale}/quotes/${quote.id}/print`} target="_blank" rel="noreferrer">
+          <a
+            href={`/${locale}/quotes/${quote.id}/print`}
+            target="_blank"
+            rel="noreferrer"
+          >
             <Printer className="size-4" />
             {t("crm.printDocument")}
           </a>
@@ -77,23 +99,91 @@ export default async function QuoteDetailPage({
       </div>
 
       {quote.title ? <p className="text-lg">{quote.title}</p> : null}
-      {studio && <div className="rounded-lg border p-4">
-        <b>Design Studio · {studio.quantity} × {studio.config.mm} mm · {studio.actual.toFixed(4)} m²</b>
-        <p>{studio.materials.join(" · ")}</p>
-        {hasPermission(user.role,"QUOTES_CREATE")&&<Link className="underline" href={"/calculator?quote="+quote.id}>{locale==="ka"?"მიმდინარე ფასებით გადათვლა":"Recalculate at current prices"}</Link>}
-      </div>}
+      <Card>
+        <CardContent className="space-y-4 pt-5">
+          <Specification
+            design={publicDesign(
+              quote.calculationInput,
+              quote.calculationOutput,
+            )}
+            locale={locale}
+            currency={quote.currency}
+          />
+          <RevisionTrail
+            history={quote.history}
+            selected={quote.id}
+            locale={locale}
+          />
+          <div className="flex flex-wrap gap-3">
+            {quote.orderId && (
+              <Button asChild>
+                <Link href={"/orders/" + quote.orderId}>
+                  {ka ? "შეკვეთის ბარათი" : "Order card"}
+                </Link>
+              </Button>
+            )}
+            {studio &&
+              canManage &&
+              (["DRAFT", "SENT", "ACCEPTED"].includes(quote.status) ||
+                quote.amendmentOrderId) && (
+                <Button variant="outline" asChild>
+                  <Link href={"/calculator?quote=" + quote.id}>
+                    {ka
+                      ? "ახალი ვერსია · გადათვლა"
+                      : "Revise at current prices"}
+                  </Link>
+                </Button>
+              )}
+            {studio && hasPermission(user.role, "QUOTES_CREATE") && (
+              <Button asChild variant="outline">
+                <Link href={"/calculator?copy=" + quote.id}>
+                  {ka ? "ასლი ახალი შეკვეთისთვის" : "Copy for new order"}
+                </Link>
+              </Button>
+            )}
+          </div>
+          {quote.nextQuote && (
+            <p className="text-sm">
+              {ka
+                ? "ამ ვერსიას მოჰყვა ახალი შეთავაზება"
+                : "Superseded by a newer quotation"}{" "}
+              · V{quote.nextQuote.revision}
+            </p>
+          )}
+          {quote.amendmentOrderId &&
+            !quote.nextQuote &&
+            quote.status !== "ACCEPTED" && (
+              <p className="text-sm">
+                {ka
+                  ? "წარმოება შეჩერებულია. დამტკიცება განაახლებს ამავე პროექტს მომზადების ეტაპიდან. წინა ხარჯები და ისტორია შენარჩუნდება."
+                  : "Production on hold. Approval restarts preparation on this project and retains previous consumption and history."}
+              </p>
+            )}
+        </CardContent>
+      </Card>
 
       {canManage && (canChangeQuoteStatus || canAcceptQuote) ? (
         <Card>
           <CardHeader>
             <CardTitle>{t("crm.quoteActions")}</CardTitle>
           </CardHeader>
-          <CardContent id="accept" className="flex flex-wrap items-center gap-4">
+          <CardContent
+            id="accept"
+            className="flex flex-wrap items-center gap-4"
+          >
             {canChangeQuoteStatus ? (
-              <QuoteStatusControls id={quote.id} locale={locale} current={quote.status} />
+              <QuoteStatusControls
+                id={quote.id}
+                locale={locale}
+                current={quote.status}
+              />
             ) : null}
             {canAcceptQuote ? (
-              <AcceptQuoteButton id={quote.id} locale={locale} />
+              <AcceptQuoteButton
+                id={quote.id}
+                locale={locale}
+                amendment={!!quote.amendmentOrderId}
+              />
             ) : null}
           </CardContent>
         </Card>
@@ -117,14 +207,29 @@ export default async function QuoteDetailPage({
               </div>
             ))}
             <div className="flex justify-between pt-2 text-lg font-bold">
-              <dt>{t("costing.price")}</dt>
+              <dt>{ka ? "დღგ-ის გარეშე" : "Net price"}</dt>
               <dd className="text-[var(--color-primary)]">
                 {money(quote.quotedPrice)}
               </dd>
             </div>
+            {studio && (
+              <>
+                <div className="flex justify-between text-sm">
+                  <dt>
+                    {ka ? "დღგ" : "VAT"} · {studio.vat}%
+                  </dt>
+                  <dd>{money(totals.vat)}</dd>
+                </div>
+                <div className="flex justify-between text-lg font-bold">
+                  <dt>{ka ? "გადასახდელი" : "Total payable"}</dt>
+                  <dd>{money(totals.total)}</dd>
+                </div>
+              </>
+            )}
           </dl>
           <p className="mt-3 text-sm text-[var(--color-muted-foreground)]">
-            {t("costing.marginPercent")}: {quote.markupPercent.toString()}%
+            {ka ? "ფასნამატი" : "Markup"} {quote.markupPercent.toString()}% ·{" "}
+            {ka ? "მარჟა" : "Gross margin"} {margin.toFixed(2)}%
           </p>
         </CardContent>
       </Card>

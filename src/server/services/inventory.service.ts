@@ -12,11 +12,41 @@ import type {
 import type { Prisma, SlabStatus } from "@/generated/prisma";
 import type { SlabCsvRow } from "@/lib/csv/slabs";
 
+// Reservations belong to production. Check both representations while reading
+// older records, and repeat the check atomically on every inventory write.
+export const RESERVED_STOCK = {
+  OR: [{ status: "RESERVED" }, { reservedJobId: { not: null } }],
+} satisfies Prisma.SlabWhereInput;
+
+const UNRESERVED_STOCK = {
+  reservedJobId: null,
+  status: { not: "RESERVED" },
+} satisfies Prisma.SlabWhereInput;
+
+export const AVAILABLE_STOCK = {
+  reservedJobId: null,
+  status: { in: ["IN_STOCK", "PARTLY_USED"] },
+  remainingUsableAreaM2: { gt: 0 },
+} satisfies Prisma.SlabWhereInput;
+
+type Reservation = { status: SlabStatus; reservedJobId: string | null };
+
+export function isReserved(slab: Reservation) {
+  return slab.reservedJobId != null || slab.status === "RESERVED";
+}
+
+function assertUnreserved(slab: Reservation) {
+  if (isReserved(slab)) throw new ConflictError("slabStatus.RESERVED");
+}
+
 function statusForRemaining(remaining: Decimal): SlabStatus {
   return remaining.lessThanOrEqualTo(0) ? "CONSUMED" : "PARTLY_USED";
 }
 
-function isPrismaError(error: unknown, code: string): error is { code: string } {
+function isPrismaError(
+  error: unknown,
+  code: string,
+): error is { code: string } {
   return (
     typeof error === "object" &&
     error !== null &&
@@ -58,7 +88,8 @@ export async function createSlab(
         groupId: input.groupId ?? null,
         widthMm: input.widthMm.toString(),
         heightMm: input.heightMm.toString(),
-        thicknessMm: input.thicknessMm != null ? input.thicknessMm.toString() : null,
+        thicknessMm:
+          input.thicknessMm != null ? input.thicknessMm.toString() : null,
         originalAreaM2: originalArea.toString(),
         remainingUsableAreaM2: originalArea.toString(),
         costAmount: cost.toString(),
@@ -108,9 +139,10 @@ export async function updateSlab(
   return prisma.$transaction(async (tx) => {
     const current = await tx.slab.findUnique({ where: { id } });
     if (!current) throw new NotFoundError();
+    assertUnreserved(current);
 
     const result = await tx.slab.updateMany({
-      where: { id, version: input.version },
+      where: { id, version: input.version, ...UNRESERVED_STOCK },
       data: {
         materialId: input.materialId,
         supplierId: input.supplierId ?? null,
@@ -171,6 +203,7 @@ export async function consumeArea(
   return prisma.$transaction(async (tx) => {
     const slab = await tx.slab.findUnique({ where: { id } });
     if (!slab) throw new NotFoundError();
+    assertUnreserved(slab);
 
     const remaining = new Decimal(slab.remainingUsableAreaM2.toString());
     const requested = area(input.areaUsedM2);
@@ -183,7 +216,7 @@ export async function consumeArea(
     const newStatus = statusForRemaining(newRemaining);
 
     const result = await tx.slab.updateMany({
-      where: { id, version: input.version },
+      where: { id, version: input.version, ...AVAILABLE_STOCK },
       data: {
         remainingUsableAreaM2: newRemaining.toString(),
         status: newStatus,
@@ -230,6 +263,7 @@ export async function splitOffcut(
   return prisma.$transaction(async (tx) => {
     const parent = await tx.slab.findUnique({ where: { id } });
     if (!parent) throw new NotFoundError();
+    assertUnreserved(parent);
 
     const remaining = new Decimal(parent.remainingUsableAreaM2.toString());
     if (offcutArea.greaterThan(remaining)) {
@@ -238,7 +272,7 @@ export async function splitOffcut(
 
     const newParentRemaining = remaining.minus(offcutArea);
     const result = await tx.slab.updateMany({
-      where: { id, version: input.version },
+      where: { id, version: input.version, ...AVAILABLE_STOCK },
       data: {
         remainingUsableAreaM2: newParentRemaining.toString(),
         status: statusForRemaining(newParentRemaining),
@@ -253,7 +287,11 @@ export async function splitOffcut(
     const perM2 = new Decimal(parent.costPerM2.toString()); // 2dp, for display only
     const parentOrigArea = new Decimal(parent.originalAreaM2.toString());
     const childCost = parentOrigArea.greaterThan(0)
-      ? money(new Decimal(parent.costAmount.toString()).mul(offcutArea).div(parentOrigArea))
+      ? money(
+          new Decimal(parent.costAmount.toString())
+            .mul(offcutArea)
+            .div(parentOrigArea),
+        )
       : new Decimal(0);
     const childCode = await nextSlabCode(tx);
 
@@ -325,16 +363,23 @@ export async function deleteSlab(id: string) {
         select: {
           id: true,
           slabCode: true,
+          reservedJobId: true,
+          status: true,
+          version: true,
           _count: { select: { consumptions: true, offcuts: true } },
         },
       });
       if (!slab) throw new NotFoundError();
+      assertUnreserved(slab);
       if (slab._count.consumptions > 0 || slab._count.offcuts > 0) {
         throw new AppError("CONFLICT", "errors.deleteBlocked", 409);
       }
 
       await tx.stockMovement.deleteMany({ where: { slabId: id } });
-      await tx.slab.delete({ where: { id } });
+      const result = await tx.slab.deleteMany({
+        where: { id, version: slab.version, ...UNRESERVED_STOCK },
+      });
+      if (!result.count) throw new ConflictError();
       return slab;
     });
   } catch (error) {
@@ -348,7 +393,11 @@ export async function deleteSlab(id: string) {
 
 function buildWhere(filter: SlabFilterInput): Prisma.SlabWhereInput {
   const where: Prisma.SlabWhereInput = {};
-  if (filter.status) where.status = filter.status;
+  if (filter.status === "RESERVED") where.AND = [RESERVED_STOCK];
+  else if (filter.status) {
+    where.reservedJobId = null;
+    where.status = filter.status;
+  }
   // Remnants (offcuts) are slabs with a parent; purchased slabs have none.
   if (filter.kind === "remnant") where.parentSlabId = { not: null };
   else if (filter.kind === "purchased") where.parentSlabId = null;
@@ -414,7 +463,9 @@ export async function getSlabImage(slabId: string) {
   });
 }
 
-export async function getSlabIdByBarcode(barcode: string): Promise<string | null> {
+export async function getSlabIdByBarcode(
+  barcode: string,
+): Promise<string | null> {
   const slab = await prisma.slab.findFirst({
     where: {
       OR: [{ barcodeValue: barcode }, { slabCode: barcode }],
@@ -427,7 +478,14 @@ export async function getSlabIdByBarcode(barcode: string): Promise<string | null
 export async function getSlabsForLabels(ids: string[] | null) {
   return prisma.slab.findMany({
     where: ids && ids.length > 0 ? { id: { in: ids } } : undefined,
-    include: { material: { select: { name: true, color: true, finish: true } } },
+    select: {
+      id: true,
+      slabCode: true,
+      barcodeValue: true,
+      heightMm: true,
+      widthMm: true,
+      material: { select: { name: true, color: true, finish: true } },
+    },
     orderBy: { createdAt: "desc" },
     take: ids && ids.length > 0 ? ids.length : 30,
   });
@@ -451,7 +509,7 @@ export async function getSlabsForExport(
     finish: s.material.finish ?? "",
     supplier: s.supplier?.name ?? "",
     group: s.group?.groupCode ?? "",
-    status: s.status,
+    status: isReserved(s) ? "RESERVED" : s.status,
     widthMm: s.widthMm.toString(),
     heightMm: s.heightMm.toString(),
     thicknessMm: s.thicknessMm?.toString() ?? "",
@@ -465,4 +523,34 @@ export async function getSlabsForExport(
     notes: s.notes ?? "",
     createdAt: s.createdAt.toISOString(),
   }));
+}
+
+export async function getStockSummary() {
+  const totals = {
+    _sum: { remainingUsableAreaM2: true },
+    _count: true,
+  } as const;
+  const [available, reserved, remnants] = await Promise.all([
+    prisma.slab.aggregate({ where: AVAILABLE_STOCK, ...totals }),
+    prisma.slab.aggregate({ where: RESERVED_STOCK, ...totals }),
+    prisma.slab.aggregate({
+      where: { ...AVAILABLE_STOCK, parentSlabId: { not: null } },
+      ...totals,
+    }),
+  ]);
+  return { available, reserved, remnants };
+}
+
+export async function getLatestMovements() {
+  return prisma.stockMovement.findMany({
+    orderBy: { createdAt: "desc" },
+    take: 10,
+    select: {
+      id: true,
+      createdAt: true,
+      movementType: true,
+      areaAfterM2: true,
+      slab: { select: { id: true, slabCode: true } },
+    },
+  });
 }

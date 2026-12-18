@@ -1,5 +1,5 @@
 import { setRequestLocale, getTranslations } from "next-intl/server";
-import { getCurrentUser } from "@/lib/auth/current-user";
+import { inventoryUser } from "../access";
 import { hasPermission } from "@/lib/permissions";
 import { listMaterials } from "@/server/services/catalog.service";
 import { deleteMaterialAction } from "@/server/actions/catalog";
@@ -22,14 +22,14 @@ export default async function MaterialsPage({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
+  const user = await inventoryUser(locale);
 
-  const [t, user, materials] = await Promise.all([
+  const [t, materials] = await Promise.all([
     getTranslations(),
-    getCurrentUser(),
     listMaterials(),
   ]);
-  const canCreate = user ? hasPermission(user.role, "SLABS_CREATE") : false;
-  const canDelete = user ? hasPermission(user.role, "SLABS_EDIT") : false;
+  const canCreate = hasPermission(user.role, "SLABS_CREATE");
+  const canDelete = hasPermission(user.role, "SLABS_EDIT");
 
   return (
     <div className="flex flex-col gap-6">
@@ -62,7 +62,9 @@ export default async function MaterialsPage({
                   <TableHead>{t("inventory.finish")}</TableHead>
                   <TableHead>{t("inventory.isMetal")}</TableHead>
                   {canDelete ? (
-                    <TableHead className="text-right">{t("common.actions")}</TableHead>
+                    <TableHead className="text-right">
+                      {t("common.actions")}
+                    </TableHead>
                   ) : null}
                 </TableRow>
               </TableHeader>
@@ -73,7 +75,9 @@ export default async function MaterialsPage({
                     <TableCell className="font-medium">{m.name}</TableCell>
                     <TableCell>{m.color ?? "—"}</TableCell>
                     <TableCell>{m.finish ?? "—"}</TableCell>
-                    <TableCell>{m.isMetal ? t("common.yes") : t("common.no")}</TableCell>
+                    <TableCell>
+                      {m.isMetal ? t("common.yes") : t("common.no")}
+                    </TableCell>
                     {canDelete ? (
                       <TableCell className="text-right">
                         <DeleteButton

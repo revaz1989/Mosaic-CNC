@@ -4,7 +4,11 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { hashPassword, verifyPassword, MIN_PASSWORD_LENGTH } from "@/lib/auth/password";
+import {
+  hashPassword,
+  verifyPassword,
+  MIN_PASSWORD_LENGTH,
+} from "@/lib/auth/password";
 import {
   createSession,
   invalidateAllUserSessions,
@@ -53,7 +57,9 @@ export async function loginAction(
 ): Promise<LoginState> {
   const locale = normalizeLocale(formData.get("locale"));
   const parsed = loginSchema.safeParse({
-    email: String(formData.get("email") ?? "").trim().toLowerCase(),
+    email: String(formData.get("email") ?? "")
+      .trim()
+      .toLowerCase(),
     password: String(formData.get("password") ?? ""),
   });
 
@@ -101,7 +107,9 @@ export async function loginAction(
   redirect(
     user.mustChangePassword
       ? `/${locale}/change-password`
-      : `/${locale}/dashboard`,
+      : user.role === "CLIENT"
+        ? "/" + locale + "/portal"
+        : "/" + locale + "/dashboard",
   );
 }
 
@@ -162,10 +170,18 @@ export async function changePasswordAction(
   const parsed = changePasswordSchema.safeParse(raw);
   if (!parsed.success) {
     const issue = parsed.error.issues[0]?.message;
-    return { error: issue === "auth.passwordsDoNotMatch" ? issue : "auth.passwordsDoNotMatch" };
+    return {
+      error:
+        issue === "auth.passwordsDoNotMatch"
+          ? issue
+          : "auth.passwordsDoNotMatch",
+    };
   }
 
-  const valid = await verifyPassword(user.passwordHash, parsed.data.currentPassword);
+  const valid = await verifyPassword(
+    user.passwordHash,
+    parsed.data.currentPassword,
+  );
   if (!valid) {
     return { error: "auth.invalidCredentials" };
   }
@@ -185,5 +201,9 @@ export async function changePasswordAction(
   });
   await setSessionCookie(token, expiresAt);
 
-  redirect(`/${locale}/dashboard`);
+  redirect(
+    user.role === "CLIENT"
+      ? "/" + locale + "/portal"
+      : "/" + locale + "/dashboard",
+  );
 }

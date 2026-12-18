@@ -2,19 +2,36 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { reference, standard, type Catalog } from "@/lib/studio/model";
 import { costingRatesSchema } from "@/lib/costing/costing-input.schema";
 import { DEFAULT_MACHINE_PROFILE } from "@/lib/costing/machine";
-import { quoteStudio, saveStudioBoard } from "@/server/actions/studio";
+import {
+  quoteStudio,
+  saveStudioBoard,
+  previewStudio,
+  inspectStudio,
+} from "@/server/actions/studio";
 import { matchesStudioQuote } from "@/lib/studio/price";
-import { clientBoard } from "./studio.service";
+import {
+  clientBoard,
+  previewDraft,
+  boards,
+  canReviseStudioQuote,
+} from "./studio.service";
 
 const f = vi.hoisted(() => ({
   permission: vi.fn(),
   findBoard: vi.fn(),
   saveBoard: vi.fn(),
+  updateBoard: vi.fn(),
+  listBoards: vi.fn(),
+  preview: vi.fn(),
+  source: vi.fn(),
+  link: vi.fn(),
   quote: vi.fn(),
   stones: vi.fn(),
 }));
 vi.mock("@/lib/auth/current-user", () => ({ requirePermission: f.permission }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("./quote.service", () => ({ getQuote: f.source }));
+vi.mock("./revisions", () => ({ linkRevision: f.link }));
 vi.mock("./catalog.service", () => ({ consumableOptions: async () => [] }));
 vi.mock("./settings.service", () => ({
   getCostingRates: async () => costingRatesSchema.parse({}),
@@ -27,7 +44,13 @@ vi.mock("@/lib/db", () => ({
     material: { findMany: f.stones },
     appSetting: { findMany: async () => [] },
     pattern: { findMany: async () => [] },
-    studioBoard: { findFirst: f.findBoard, create: f.saveBoard },
+    studioBoard: {
+      findFirst: f.findBoard,
+      create: f.saveBoard,
+      update: f.updateBoard,
+      findMany: f.listBoards,
+      upsert: f.preview,
+    },
     $transaction: async (fn: (t: object) => Promise<unknown>) =>
       fn({ pattern: { upsert: vi.fn() }, quote: { create: f.quote } }),
   },
@@ -100,5 +123,115 @@ describe("studio server boundary", () => {
     expect(await quoteStudio(config, "", "ka", total)).toBeNull();
     expect(f.quote).toHaveBeenCalledTimes(1);
     expect(stored.calculationInput.materials[0].cost).toBe(100);
+  });
+  it("previews use a single owner-only slot, apart from named drafts", async () => {
+    const total = (await clientBoard("agent", "board"))!.options[0].total;
+    const first = await previewStudio(data, [total]);
+    const second = await previewStudio(data, [total]);
+    expect(first).not.toBe(second);
+    expect(f.preview.mock.calls[0][0].where).toEqual(
+      f.preview.mock.calls[1][0].where,
+    );
+    expect(f.saveBoard).not.toHaveBeenCalled();
+    const saved = f.preview.mock.calls[1][0].create;
+    f.findBoard.mockResolvedValue(saved);
+    expect(await clientBoard("agent", first!)).toBeNull();
+    expect(await previewDraft("agent", second!)).toEqual(data);
+    const shown = await clientBoard("agent", second!);
+    expect(shown?.options[0].total).toBe(total);
+    expect(JSON.stringify(shown)).not.toMatch(
+      /price|cost|draft|profile|yield|profit|discount|stock/i,
+    );
+    expect(f.findBoard).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: { ownerId: "agent", id: saved.id } }),
+    );
+    f.listBoards.mockResolvedValueOnce([]);
+    await boards("agent");
+    expect(f.listBoards).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { ownerId: "agent", id: { not: saved.id } },
+      }),
+    );
+    expect(await previewStudio(data, [total + 1])).toBeNull();
+    expect(f.preview).toHaveBeenCalledTimes(2);
+    await expect(saveStudioBoard("forged", data, saved.id)).rejects.toThrow();
+    f.updateBoard.mockResolvedValue({ id: "mine" });
+    await saveStudioBoard("mine", data, "mine");
+    expect(f.updateBoard).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { ownerId: "agent", id: "mine" } }),
+    );
+  });
+  it("links only revisions and includes a reservation solely for the originating job", async () => {
+    const total = (await clientBoard("agent", "board"))!.options[0].total;
+    const slabQuery = () => f.stones.mock.calls.at(-1)![0].select.slabs.where;
+    expect(slabQuery()).toMatchObject({
+      reservedJobId: null,
+      status: { in: ["IN_STOCK", "PARTLY_USED"] },
+    });
+    await quoteStudio(config, "buyer", "en", total);
+    expect(f.link).not.toHaveBeenCalled();
+    f.source.mockResolvedValue({
+      status: "ACCEPTED",
+      orderJobId: "own-job",
+      nextQuote: null,
+    });
+    await quoteStudio(config, "buyer", "en", total, "Q0");
+    expect(slabQuery()).not.toHaveProperty("status");
+    expect(slabQuery().OR).toEqual([
+      { reservedJobId: null, status: { in: ["IN_STOCK", "PARTLY_USED"] } },
+      { reservedJobId: "own-job", status: "RESERVED" },
+    ]);
+    expect(f.link).toHaveBeenCalledWith(expect.any(Object), "Q0", "Q1");
+    expect(f.link.mock.invocationCallOrder[0]).toBeGreaterThan(
+      f.quote.mock.invocationCallOrder[1],
+    );
+    await previewStudio(data, [total], "Q0");
+    expect(slabQuery().OR).toEqual([
+      { reservedJobId: null, status: { in: ["IN_STOCK", "PARTLY_USED"] } },
+      { reservedJobId: "own-job", status: "RESERVED" },
+    ]);
+    f.source.mockResolvedValueOnce({ status: "SENT", nextQuote: { id: "Q2" } });
+    await expect(
+      quoteStudio(config, "buyer", "en", total, "Q1"),
+    ).rejects.toThrow();
+    expect(f.quote).toHaveBeenCalledTimes(2);
+  });
+  it("continues a declined amendment without reopening an unrelated lost deal", () => {
+    for (const status of ["REJECTED", "CANCELLED", "EXPIRED"]) {
+      expect(
+        canReviseStudioQuote({
+          status,
+          nextQuote: null,
+          amendmentOrderId: "order",
+        }),
+      ).toBe(true);
+      expect(
+        canReviseStudioQuote({
+          status,
+          nextQuote: null,
+          amendmentOrderId: null,
+        }),
+      ).toBe(false);
+      expect(
+        canReviseStudioQuote({
+          status,
+          nextQuote: { id: "Q2" },
+          amendmentOrderId: "order",
+        }),
+      ).toBe(false);
+    }
+  });
+  it("rejects new manual geometry at the server boundary", async () => {
+    await expect(
+      inspectStudio({
+        kind: "manual",
+        width: 100,
+        height: 100,
+        area: 0.01,
+        count: 1,
+        cut: 400,
+        pierces: 1,
+      }),
+    ).rejects.toThrow();
   });
 });

@@ -48,23 +48,31 @@ export interface AuditListResult {
 export async function listAuditLogs(
   page = 1,
   pageSize = 50,
+  technicalOnly = false,
 ): Promise<AuditListResult> {
+  const where = technicalOnly
+    ? { entityType: { in: ["User", "Session", "System", "Settings"] } }
+    : {};
   const [logs, total] = await Promise.all([
     prisma.auditLog.findMany({
+      where,
       orderBy: { createdAt: "desc" },
       skip: (page - 1) * pageSize,
       take: pageSize,
     }),
-    prisma.auditLog.count(),
+    prisma.auditLog.count({ where }),
   ]);
 
-  const actorIds = [...new Set(logs.map((l) => l.actorId).filter(Boolean))] as string[];
-  const actors = actorIds.length
-    ? await prisma.user.findMany({
-        where: { id: { in: actorIds } },
-        select: { id: true, email: true },
-      })
-    : [];
+  const actorIds = [
+    ...new Set(logs.map((l) => l.actorId).filter(Boolean)),
+  ] as string[];
+  const actors =
+    !technicalOnly && actorIds.length
+      ? await prisma.user.findMany({
+          where: { id: { in: actorIds } },
+          select: { id: true, email: true },
+        })
+      : [];
   const emailById = new Map(actors.map((a) => [a.id, a.email]));
 
   return {
@@ -75,7 +83,7 @@ export async function listAuditLogs(
       entityId: l.entityId,
       actorId: l.actorId,
       actorEmail: l.actorId ? (emailById.get(l.actorId) ?? null) : null,
-      metadata: l.metadata,
+      metadata: technicalOnly ? null : l.metadata,
       createdAt: l.createdAt,
     })),
     total,

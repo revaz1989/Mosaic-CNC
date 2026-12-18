@@ -1,57 +1,59 @@
 import { prisma } from "@/lib/db";
-import { snapshotInfo } from "@/lib/studio/price";
+import {
+  snapshotInfo,
+  matchesStudioQuote,
+  type Price,
+} from "@/lib/studio/price";
+import type { Design } from "@/lib/studio/model";
 import { Decimal, area } from "@/lib/decimal";
 import { nextJobNumber } from "@/lib/codes";
 import { AppError, ConflictError, NotFoundError } from "@/lib/errors";
+import { assertPermission } from "@/lib/permissions";
 import {
-  areProjectStagesResolved,
-  canUpdateStageInOrder,
-  canTransition,
-  isTerminalJobStatus,
+  PROJECT_STAGE_KINDS,
   type CreateJobInput,
-  type JobConsumeInput,
-  type JobStatus,
-  type UpdateJobStatusInput,
-  type UpdateProjectStageInput,
+  type WorkflowCommand,
 } from "@/lib/validation/production";
-import type { Prisma, SlabStatus } from "@/generated/prisma";
+import { block, checkCommand, readWorkflow } from "@/lib/production/workflow";
+import type {
+  Prisma,
+  ProjectStageKind,
+  ProductionJob,
+  Quote,
+  User,
+} from "@/generated/prisma";
+import { reserveJob, releaseJob, reservedForJob } from "./reservations";
 
-function statusForRemaining(remaining: Decimal): SlabStatus {
-  return remaining.lessThanOrEqualTo(0) ? "CONSUMED" : "PARTLY_USED";
+type Tx = Prisma.TransactionClient;
+type Actor = Pick<User, "id" | "role">;
+
+function hoursToMinutes(hours?: number) {
+  return hours === undefined ? undefined : Math.round(hours * 60);
 }
 
-function hoursToMinutes(hours: number | null | undefined): number | null {
-  if (hours == null || !Number.isFinite(hours) || hours <= 0) return null;
-  return Math.round(hours * 60);
-}
-
-// Default project lifecycle (1.8 / 1.11), seeded in order on every new project.
-const DEFAULT_PROJECT_STAGES = [
-  "TEMPLATES",
-  "MATERIALS",
-  "SIZE_DXF_ADJUST",
-  "CUTTING",
-  "ASSEMBLY",
-  "GLUE_CURING",
-  "PACKAGING",
-  "DELIVERY",
-  "INSTALLATION",
-] as const;
-
-/** Seed the default lifecycle stages for a project (idempotent via @@unique). */
-export async function seedProjectStages(
-  tx: Prisma.TransactionClient,
-  jobId: string,
-) {
+export async function seedProjectStages(tx: Tx, jobId: string) {
   await tx.projectStage.createMany({
-    data: DEFAULT_PROJECT_STAGES.map((kind, i) => ({ jobId, kind, sortOrder: i })),
+    data: PROJECT_STAGE_KINDS.map((kind, sortOrder) => ({
+      jobId,
+      kind,
+      sortOrder,
+    })),
     skipDuplicates: true,
   });
 }
 
-/** One production project per order, with seeded stages (idempotent). */
+function studioSnapshot(
+  quote: Pick<Quote, "calculationInput" | "calculationOutput"> | null,
+) {
+  const studio = snapshotInfo(quote?.calculationInput);
+  if (!studio || !quote) return null;
+  const { design } = quote.calculationInput as unknown as { design: Design };
+  const price = quote.calculationOutput as unknown as Price;
+  return { studio, design, price };
+}
+
 export async function createProjectForOrder(
-  tx: Prisma.TransactionClient,
+  tx: Tx,
   args: { orderId: string; quoteId?: string | null },
 ): Promise<{ id: string }> {
   const existing = await tx.productionJob.findFirst({
@@ -59,16 +61,33 @@ export async function createProjectForOrder(
     select: { id: true },
   });
   if (existing) return existing;
-  const jobNumber = await nextJobNumber(tx);
-  const snapshot = args.quoteId ? snapshotInfo((await tx.quote.findUnique({
-    where: {id:args.quoteId},select:{calculationInput:true}
-  }))?.calculationInput) : null;
+  const snapshot = args.quoteId
+    ? studioSnapshot(
+        await tx.quote.findUnique({
+          where: { id: args.quoteId },
+          select: { calculationInput: true, calculationOutput: true },
+        }),
+      )
+    : null;
+  const minutes =
+    snapshot &&
+    Math.ceil(
+      snapshot.price.machineMinutes +
+        snapshot.price.assemblyMinutes +
+        snapshot.studio.config.setup,
+    );
   const job = await tx.productionJob.create({
     data: {
-      jobNumber,
+      jobNumber: await nextJobNumber(tx),
       orderId: args.orderId,
       quoteId: args.quoteId ?? null,
-      ...(snapshot ? {tileQuantity:snapshot.quantity,patternId:snapshot.patternId??null} : {}),
+      approvedAt: args.quoteId ? new Date() : null,
+      tileQuantity: snapshot?.studio.quantity,
+      patternId: snapshot?.studio.patternId,
+      plannedDurationMinutes:
+        minutes && Number.isSafeInteger(minutes) && minutes <= 2147483647
+          ? minutes
+          : null,
       status: "PLANNED",
     },
     select: { id: true },
@@ -77,28 +96,40 @@ export async function createProjectForOrder(
   return job;
 }
 
-export async function createJob(input: CreateJobInput, _actorId: string) {
-  if (input.quoteId) {
-    const quote = await prisma.quote.findUnique({
-      where: { id: input.quoteId },
-      select: { id: true },
-    });
-    if (!quote) throw new NotFoundError();
-  }
+// Standalone work may select a pattern, but cannot attach an arbitrary quote.
+// The only entry point for quoted work is accepting the offer.
+export async function createJob(input: CreateJobInput, actorId: string) {
   return prisma.$transaction(async (tx) => {
-    const jobNumber = await nextJobNumber(tx);
+    if (input.patternId) await requireDesign(tx, input.patternId);
     const job = await tx.productionJob.create({
       data: {
-        jobNumber,
-        quoteId: input.quoteId ?? null,
+        jobNumber: await nextJobNumber(tx),
+        patternId: input.patternId,
+        tileQuantity: input.tileQuantity,
         status: "PLANNED",
         plannedDurationMinutes: hoursToMinutes(input.plannedDurationHours),
         notes: input.notes ?? null,
       },
     });
     await seedProjectStages(tx, job.id);
+    await tx.auditLog.create({
+      data: {
+        actorId,
+        action: "job.create",
+        entityType: "ProductionJob",
+        entityId: job.id,
+      },
+    });
     return job;
   });
+}
+
+async function requireDesign(tx: Tx, id: string) {
+  const pattern = await tx.pattern.findFirst({
+    where: { id, isActive: true },
+    select: { id: true },
+  });
+  if (!pattern) throw new NotFoundError();
 }
 
 export async function listJobs() {
@@ -106,244 +137,409 @@ export async function listJobs() {
     orderBy: { createdAt: "desc" },
     take: 100,
     include: {
-      _count: { select: { consumptions: true } },
-      stages: { select: { kind: true, status: true, sortOrder: true } },
+      pattern: { select: { code: true, name: true } },
+      order: { select: { orderNumber: true } },
     },
   });
+}
+
+function validQuote(job: ProductionJob, quote: Quote | null) {
+  if (!job.quoteId) return true;
+  if (!quote || quote.status !== "ACCEPTED" || !matchesStudioQuote(quote))
+    return false;
+  const snapshot = studioSnapshot(quote);
+  if (!snapshot) return true;
+  const { studio, design, price } = snapshot;
+  return (
+    studio.quantity === job.tileQuantity &&
+    studio.patternId === job.patternId &&
+    design?.id === job.patternId &&
+    design?.version === studio.version &&
+    design.parts?.length > 0 &&
+    price.details?.length === design.parts.length &&
+    price.details.every(
+      (part, i) =>
+        part.id === studio.config.items[i]?.id &&
+        part.key === design.parts[i].key,
+    ) &&
+    price.consumption?.length > 0
+  );
 }
 
 export async function getJob(id: string) {
   const job = await prisma.productionJob.findUnique({
     where: { id },
     include: {
+      order: { select: { orderNumber: true, status: true, quoteId: true } },
       consumptions: {
         orderBy: { createdAt: "desc" },
-        include: { slab: { select: { slabCode: true, material: { select: { name: true } } } } },
+        include: {
+          slab: {
+            select: {
+              slabCode: true,
+              materialId: true,
+              material: { select: { name: true } },
+            },
+          },
+        },
       },
       stages: { orderBy: { sortOrder: "asc" } },
       pattern: {
-        select: {
-          id: true,
-          code: true,
-          name: true,
-          figureAreaM2: true,
-          cutLengthMm: true,
-          pieceCount: true,
-          geometry: true,
-        },
+        select: { code: true, name: true, geometry: true, pieceCount: true },
       },
     },
   });
   if (!job) return null;
-
   const quote = job.quoteId
-    ? await prisma.quote.findUnique({
-        where: { id: job.quoteId },
-        select: { quoteNumber: true, title: true, quotedPrice: true, currency: true, calculationInput:true },
-      })
+    ? await prisma.quote.findUnique({ where: { id: job.quoteId } })
     : null;
-
-  return { ...job, quote:quote?{quoteNumber:quote.quoteNumber,title:quote.title,quotedPrice:quote.quotedPrice,currency:quote.currency,studioQuantity:snapshotInfo(quote.calculationInput)?.quantity}:null };
+  const approved =
+    validQuote(job, quote) && (!job.order || job.order.quoteId === job.quoteId);
+  const snapshot = approved ? studioSnapshot(quote) : null;
+  const checkStock =
+    snapshot &&
+    job.quoteId &&
+    ["PLANNED", "STOCK_CONFIRMED", "CUTTING", "CUTTING_STOPPED"].includes(
+      job.status,
+    );
+  const [stockReady, reserved] = await Promise.all([
+    checkStock && job.quoteId
+      ? reservedForJob(prisma, job.id, job.quoteId)
+      : true,
+    prisma.slab.findMany({
+      where: { reservedJobId: id },
+      orderBy: { slabCode: "asc" },
+      select: {
+        slabCode: true,
+        materialId: true,
+        location: true,
+        thicknessMm: true,
+        remainingUsableAreaM2: true,
+        material: { select: { name: true } },
+      },
+    }),
+  ]);
+  return { ...job, quote, approved, snapshot, stockReady, reserved };
 }
 
-export async function updateJobStatus(
-  id: string,
-  input: UpdateJobStatusInput,
-  _actorId: string,
-) {
-  const job = await prisma.productionJob.findUnique({
-    where: { id },
-    include: { stages: { select: { status: true } } },
-  });
-  if (!job) throw new NotFoundError();
-
-  if (job.status !== input.status && !canTransition(job.status as JobStatus, input.status)) {
-    throw new AppError("VALIDATION_ERROR", "production.invalidTransition", 422);
-  }
-  if (input.status === "COMPLETED" && !areProjectStagesResolved(job.stages)) {
-    throw new AppError("VALIDATION_ERROR", "production.stagesIncomplete", 422);
-  }
-
-  const result = await prisma.productionJob.updateMany({
-    where: { id, version: input.version },
-    data: { status: input.status, version: { increment: 1 } },
-  });
-  if (result.count === 0) throw new ConflictError();
-
-  return prisma.productionJob.findUniqueOrThrow({ where: { id } });
-}
-
-/** Consume slab area against a job: updates slab, writes CONSUMED_BY_JOB movement + JobConsumption. */
-export async function consumeForJob(
-  jobId: string,
-  input: JobConsumeInput,
+async function consume(
+  tx: Tx,
+  job: ProductionJob,
   actorId: string,
+  input: Extract<WorkflowCommand, { action: "consume" }>,
+  snapshot: ReturnType<typeof studioSnapshot>,
 ) {
-  return prisma.$transaction(async (tx) => {
-    const job = await tx.productionJob.findUnique({ where: { id: jobId } });
-    if (!job) throw new NotFoundError();
-    if (isTerminalJobStatus(job.status as JobStatus)) {
-      throw new AppError("VALIDATION_ERROR", "production.jobClosed", 422);
-    }
-
-    const slab = await tx.slab.findUnique({ where: { id: input.slabId } });
-    if (!slab) throw new NotFoundError();
-
-    const remaining = new Decimal(slab.remainingUsableAreaM2.toString());
-    const requested = area(input.areaUsedM2);
-    if (requested.greaterThan(remaining)) {
-      throw new AppError("VALIDATION_ERROR", "errors.notEnoughArea", 422);
-    }
-
-    const newRemaining = remaining.minus(requested);
-    const updated = await tx.slab.updateMany({
-      where: { id: input.slabId, version: input.slabVersion },
-      data: {
-        remainingUsableAreaM2: newRemaining.toString(),
-        status: statusForRemaining(newRemaining),
-        version: { increment: 1 },
-      },
-    });
-    if (updated.count === 0) throw new ConflictError();
-
-    const costImpact = new Decimal(slab.costPerM2.toString()).mul(requested);
-    await tx.stockMovement.create({
-      data: {
-        movementType: "CONSUMED_BY_JOB",
-        slabId: input.slabId,
-        jobId,
-        actorId,
-        areaBeforeM2: remaining.toString(),
-        areaChangeM2: requested.negated().toString(),
-        areaAfterM2: newRemaining.toString(),
-        costImpact: costImpact.negated().toDecimalPlaces(2).toString(),
-        reason: `Consumed by job ${job.jobNumber}`,
-      },
-    });
-
-    await tx.jobConsumption.create({
-      data: {
-        jobId,
-        slabId: input.slabId,
-        areaUsedM2: requested.toString(),
-        notes: input.notes ?? null,
-      },
-    });
-
-    return tx.slab.findUniqueOrThrow({ where: { id: input.slabId } });
-  });
-}
-
-export interface RemnantMatch {
-  id: string;
-  slabCode: string;
-  materialName: string;
-  remainingUsableAreaM2: string;
-  leftoverM2: string;
-}
-
-/** Find in-stock slabs/offcuts that can supply a required area (least leftover first). */
-export async function findRemnantMatches(params: {
-  materialId?: string | null;
-  requiredAreaM2: number;
-  wasteFactorPercent?: number;
-}): Promise<RemnantMatch[]> {
-  const waste = new Decimal(params.wasteFactorPercent ?? 0).div(100).add(1);
-  const required = area(params.requiredAreaM2).mul(waste);
-
-  const slabs = await prisma.slab.findMany({
+  const slab = await tx.slab.findFirst({
     where: {
-      status: { in: ["IN_STOCK", "PARTLY_USED"] },
-      ...(params.materialId ? { materialId: params.materialId } : {}),
-      remainingUsableAreaM2: { gte: required.toString() },
+      OR: [{ barcodeValue: input.slabCode }, { slabCode: input.slabCode }],
     },
-    select: {
-      id: true,
-      slabCode: true,
-      remainingUsableAreaM2: true,
-      material: { select: { name: true } },
-    },
-    orderBy: { remainingUsableAreaM2: "asc" },
-    take: 10,
   });
-
-  return slabs.map((s) => {
-    const remaining = new Decimal(s.remainingUsableAreaM2.toString());
-    return {
-      id: s.id,
-      slabCode: s.slabCode,
-      materialName: s.material.name,
-      remainingUsableAreaM2: remaining.toString(),
-      leftoverM2: remaining.minus(required).toDecimalPlaces(4).toString(),
-    };
+  if (!slab) throw new NotFoundError("inventory.scanNotFound");
+  if (snapshot) {
+    if (
+      slab.status !== "RESERVED" ||
+      slab.reservedJobId !== job.id ||
+      !snapshot.price.consumption.some((s) => s.id === slab.materialId)
+    )
+      block("material");
+  } else if (
+    slab.reservedJobId !== null ||
+    !["IN_STOCK", "PARTLY_USED"].includes(slab.status)
+  ) {
+    block("material");
+  }
+  const remaining = new Decimal(slab.remainingUsableAreaM2.toString());
+  const requested = area(input.areaUsedM2);
+  if (!requested.gt(0) || requested.gt(remaining)) {
+    throw new AppError("VALIDATION_ERROR", "errors.notEnoughArea", 422);
+  }
+  const left = remaining.minus(requested);
+  const update = await tx.slab.updateMany({
+    where: {
+      id: slab.id,
+      version: slab.version,
+      reservedJobId: slab.reservedJobId,
+      status: slab.status,
+    },
+    data: {
+      remainingUsableAreaM2: left.toString(),
+      status: left.isZero()
+        ? "CONSUMED"
+        : snapshot
+          ? "RESERVED"
+          : "PARTLY_USED",
+      reservedJobId: left.isZero() ? null : slab.reservedJobId,
+      version: { increment: 1 },
+    },
+  });
+  if (!update.count) throw new ConflictError();
+  await tx.stockMovement.create({
+    data: {
+      movementType: "CONSUMED_BY_JOB",
+      slabId: slab.id,
+      jobId: job.id,
+      actorId,
+      areaBeforeM2: remaining.toString(),
+      areaChangeM2: requested.negated().toString(),
+      areaAfterM2: left.toString(),
+      costImpact: requested
+        .mul(slab.costPerM2.toString())
+        .negated()
+        .toDecimalPlaces(2)
+        .toString(),
+      reason: "Consumed by job " + job.jobNumber,
+    },
+  });
+  await tx.jobConsumption.create({
+    data: {
+      jobId: job.id,
+      slabId: slab.id,
+      areaUsedM2: requested.toString(),
+      notes: input.notes,
+    },
   });
 }
 
-/** Advance a project stage (sets started/completed timestamps; optimistic lock). */
-export async function advanceStage(
-  stageId: string,
-  input: UpdateProjectStageInput,
-  _actorId: string,
-) {
-  const stage = await prisma.projectStage.findUnique({
-    where: { id: stageId },
-    include: { job: { select: { status: true } } },
-  });
-  if (!stage) throw new NotFoundError();
-  if (isTerminalJobStatus(stage.job.status as JobStatus)) {
-    throw new AppError("VALIDATION_ERROR", "production.jobClosed", 422);
-  }
-
-  const stages = await prisma.projectStage.findMany({
-    where: { jobId: stage.jobId },
-    select: { id: true, sortOrder: true, status: true },
-  });
-  if (!canUpdateStageInOrder(stages, stageId, input.status)) {
-    throw new AppError("VALIDATION_ERROR", "production.invalidStageOrder", 422);
-  }
-
-  const now = new Date();
-  const data: Prisma.ProjectStageUpdateManyMutationInput = {
-    status: input.status,
-    version: { increment: 1 },
-  };
-  if (input.quantity !== undefined) data.quantity = input.quantity;
-  if (input.notes !== undefined) data.notes = input.notes ?? null;
-  if (input.status === "IN_PROGRESS" && !stage.startedAt) data.startedAt = now;
-  if (input.status === "DONE") {
-    data.completedAt = now;
-    if (!stage.startedAt) data.startedAt = now;
-  }
-
-  const result = await prisma.projectStage.updateMany({
-    where: { id: stageId, version: input.version },
-    data,
-  });
-  if (result.count === 0) throw new ConflictError();
-  return prisma.projectStage.findUniqueOrThrow({ where: { id: stageId } });
-}
-
-/** Set a project's tile quantity and/or linked design pattern. */
-export async function updateProject(
+// Lock order then job, in the same sequence as customer amendments. No command can
+// overlap an offer change, duplicate a scan, or commit half of a transition.
+export async function runJobCommand(
   id: string,
-  data: {
-    tileQuantity?: number | null;
-    patternId?: string | null;
-    plannedDurationMinutes?: number | null;
-  },
+  input: WorkflowCommand,
+  actor: Actor,
 ) {
-  const job = await prisma.productionJob.findUnique({
-    where: { id },
-    select: { status: true },
-  });
-  if (!job) throw new NotFoundError();
-  if (isTerminalJobStatus(job.status as JobStatus)) {
-    throw new AppError("VALIDATION_ERROR", "production.jobClosed", 422);
-  }
-
-  return prisma.productionJob.update({
-    where: { id },
-    data,
-    select: { id: true },
-  });
+  assertPermission(actor.role, "JOBS_MANAGE");
+  if (input.action === "consume") assertPermission(actor.role, "SLABS_CONSUME");
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT o.id FROM "Order" o JOIN "ProductionJob" j ON j."orderId"=o.id WHERE j.id=${id} FOR UPDATE OF o`;
+      const claim = await tx.productionJob.updateMany({
+        where: {
+          id,
+          version: input.version,
+          pendingQuoteId: null,
+          status: { notIn: ["COMPLETED", "CANCELLED"] },
+        },
+        data: { version: { increment: 1 } },
+      });
+      if (!claim.count) throw new ConflictError();
+      const job = await tx.productionJob.findUniqueOrThrow({
+        where: { id },
+        include: {
+          order: { select: { status: true, quoteId: true } },
+          stages: true,
+        },
+      });
+      const flow = readWorkflow(job.workflow);
+      const now = new Date();
+      const stamp = now.toISOString();
+      checkCommand(job, flow, input, actor.role === "ADMIN", now);
+      const quote = job.quoteId
+        ? await tx.quote.findUnique({ where: { id: job.quoteId } })
+        : null;
+      if (
+        job.order &&
+        (job.order.quoteId !== job.quoteId ||
+          ["COMPLETED", "CANCELLED"].includes(job.order.status))
+      )
+        throw new ConflictError();
+      if (input.action !== "cancel" && !validQuote(job, quote))
+        block("mismatch");
+      const snapshot = studioSnapshot(quote);
+      if (job.stages.length < PROJECT_STAGE_KINDS.length)
+        await seedProjectStages(tx, id);
+      const data: Prisma.ProductionJobUncheckedUpdateInput = {};
+      async function stage(
+        kind: ProjectStageKind,
+        status: "IN_PROGRESS" | "DONE" | "SKIPPED",
+        quantity?: number,
+      ) {
+        const previous = job.stages.find((s) => s.kind === kind);
+        // Preserve the dates and notes on work already completed in the legacy UI.
+        if (previous?.status === "DONE") return;
+        await tx.projectStage.update({
+          where: { jobId_kind: { jobId: id, kind } },
+          data: {
+            status,
+            quantity,
+            startedAt:
+              status === "SKIPPED" ? undefined : (previous?.startedAt ?? now),
+            completedAt: status === "IN_PROGRESS" ? null : now,
+            version: { increment: 1 },
+          },
+        });
+      }
+      let orderStatus: string | undefined;
+      let shortage = false;
+      switch (input.action) {
+        case "reserve":
+          if (!job.quoteId || !snapshot) block("mismatch");
+          shortage = !(await reserveJob(tx, id, job.quoteId));
+          break;
+        case "prepare": {
+          const inAssembly = job.status === "ASSEMBLY";
+          if (
+            snapshot &&
+            job.quoteId &&
+            !inAssembly &&
+            !(await reserveJob(tx, id, job.quoteId))
+          ) {
+            // Keep available reservations even if the complete set isn't in stock.
+            shortage = true;
+            break;
+          }
+          if (input.patternId) await requireDesign(tx, input.patternId);
+          data.tileQuantity = input.tileQuantity;
+          data.patternId = input.patternId;
+          data.plannedDurationMinutes = hoursToMinutes(
+            input.plannedDurationHours,
+          );
+          flow.preparedAt = stamp;
+          flow.preparedQuoteId = job.quoteId;
+          flow.cam = input.cam;
+          flow.templates = input.templates;
+          flow.delivery = input.delivery === "on";
+          flow.installation = input.installation === "on";
+          await stage("TEMPLATES", "DONE", input.templates);
+          await stage("MATERIALS", "DONE");
+          await stage("SIZE_DXF_ADJUST", "DONE");
+          if (inAssembly) {
+            await stage("CUTTING", "DONE");
+            await stage("ASSEMBLY", "IN_PROGRESS");
+          } else if (
+            job.status === "CUTTING" ||
+            job.status === "CUTTING_STOPPED"
+          ) {
+            await stage("CUTTING", "IN_PROGRESS");
+          } else data.status = "STOCK_CONFIRMED";
+          orderStatus = "IN_PRODUCTION";
+          break;
+        }
+        case "cut":
+        case "resume":
+          if (
+            snapshot &&
+            job.quoteId &&
+            !(await reservedForJob(tx, id, job.quoteId))
+          )
+            block("shortage");
+          data.status = "CUTTING";
+          await stage("CUTTING", "IN_PROGRESS");
+          orderStatus = "IN_PRODUCTION";
+          break;
+        case "pause":
+          data.status = "CUTTING_STOPPED";
+          break;
+        case "consume":
+          await consume(tx, job, actor.id, input, snapshot);
+          break;
+        case "first": {
+          if (job.status === "CUTTING") {
+            const usage = await tx.jobConsumption.findMany({
+              where: {
+                jobId: id,
+                createdAt: job.approvedAt ? { gte: job.approvedAt } : undefined,
+              },
+              select: { slab: { select: { materialId: true } } },
+            });
+            const used = new Set(usage.map((u) => u.slab.materialId));
+            if (
+              !used.size ||
+              snapshot?.price.consumption.some((s) => !used.has(s.id))
+            )
+              block("usage");
+          }
+          flow.firstTileAt = stamp;
+          break;
+        }
+        case "assemble":
+          data.status = "ASSEMBLY";
+          await stage("CUTTING", "DONE");
+          await stage("ASSEMBLY", "IN_PROGRESS");
+          await releaseJob(tx, id);
+          break;
+        case "cure":
+          flow.cureHours = input.hours;
+          flow.cureUntil = new Date(
+            now.getTime() + input.hours * 3600000,
+          ).toISOString();
+          await stage("ASSEMBLY", "DONE");
+          await stage(
+            "GLUE_CURING",
+            input.hours > 0 ? "IN_PROGRESS" : "SKIPPED",
+          );
+          break;
+        case "pack":
+          flow.accepted = input.accepted;
+          flow.recuts = input.recuts;
+          flow.packedAt = stamp;
+          if (flow.cureHours) await stage("GLUE_CURING", "DONE");
+          await stage("PACKAGING", "DONE", input.accepted);
+          if (!flow.delivery) await stage("DELIVERY", "SKIPPED");
+          if (!flow.installation) await stage("INSTALLATION", "SKIPPED");
+          orderStatus = "READY";
+          break;
+        case "deliver":
+          flow.deliveredAt = stamp;
+          await stage("DELIVERY", "DONE");
+          break;
+        case "install":
+          flow.installedAt = stamp;
+          await stage("INSTALLATION", "DONE");
+          break;
+        case "handover":
+          data.status = "COMPLETED";
+          orderStatus = "COMPLETED";
+          await releaseJob(tx, id);
+          break;
+        case "cancel":
+          data.status = "CANCELLED";
+          orderStatus = "CANCELLED";
+          flow.cancellation = input.reason;
+          await releaseJob(tx, id);
+          break;
+      }
+      if (
+        orderStatus &&
+        job.order &&
+        job.orderId &&
+        job.order.status !== orderStatus
+      ) {
+        // A migrated job may already have an order marked ready. Never move it backwards.
+        if (
+          !(job.order.status === "READY" && orderStatus === "IN_PRODUCTION")
+        ) {
+          const changed = await tx.order.updateMany({
+            where: {
+              id: job.orderId,
+              status: job.order.status,
+              quoteId: job.quoteId,
+            },
+            data: { status: orderStatus },
+          });
+          if (!changed.count) throw new ConflictError();
+        }
+      }
+      if (
+        !shortage &&
+        input.action !== "reserve" &&
+        input.action !== "consume"
+      ) {
+        await tx.productionJob.update({
+          where: { id },
+          data: { ...data, workflow: flow },
+        });
+      }
+      await tx.auditLog.create({
+        data: {
+          actorId: actor.id,
+          entityType: "ProductionJob",
+          entityId: id,
+          action: "production." + (shortage ? "shortage" : input.action),
+          metadata: { ...input, quoteId: job.quoteId, orderId: job.orderId },
+        },
+      });
+      return { orderId: job.orderId, shortage };
+    },
+    { timeout: 15000 },
+  );
 }

@@ -1,4 +1,6 @@
 import type { Permission } from "@/config/permissions";
+import type { UserRole } from "@/generated/prisma";
+import { hasPermission } from "@/lib/permissions";
 
 export interface NavItem {
   /** Path without the locale prefix, e.g. "/dashboard". */
@@ -9,6 +11,7 @@ export interface NavItem {
   icon: string;
   /** Permission required to see this item. Undefined = any signed-in user. */
   permission?: Permission;
+  hiddenWith?: Permission;
 }
 
 export interface NavSection {
@@ -17,65 +20,152 @@ export interface NavSection {
   items: NavItem[];
 }
 
-// Routes that exist today. New sections (inventory, patterns, production, CRM)
-// are added as each phase ships so the sidebar never links to a page that 404s.
 export const NAV_SECTIONS: NavSection[] = [
   {
     items: [
-      { href: "/dashboard", labelKey: "nav.dashboard", icon: "LayoutDashboard" },
-      { href: "/messages", labelKey: "nav.messages", icon: "MessageSquare" },
-    ],
-  },
-  {
-    titleKey: "nav.inventory",
-    items: [
-      { href: "/inventory/slabs", labelKey: "nav.slabs", icon: "Layers", permission: "SLABS_VIEW" },
-      { href: "/inventory/scan", labelKey: "nav.scan", icon: "ScanLine", permission: "SLABS_VIEW" },
-      { href: "/inventory/labels", labelKey: "nav.labels", icon: "Tags", permission: "SLABS_VIEW" },
-      { href: "/inventory/groups", labelKey: "nav.groups", icon: "Boxes", permission: "SLABS_VIEW" },
-      { href: "/inventory/materials", labelKey: "nav.materials", icon: "Gem", permission: "SLABS_VIEW" },
-      { href: "/inventory/suppliers", labelKey: "nav.suppliers", icon: "Truck", permission: "SLABS_VIEW" },
-      { href: "/inventory/consumables", labelKey: "nav.consumables", icon: "Droplets", permission: "SLABS_VIEW" },
-    ],
-  },
-  {
-    titleKey: "nav.costing",
-    items: [
-      { href: "/calculator", labelKey: "nav.calculator", icon: "Calculator", permission: "QUOTES_CREATE" },
-      { href: "/quotes", labelKey: "nav.quotes", icon: "FileText", permission: "QUOTES_VIEW" },
-      { href: "/patterns", labelKey: "nav.patterns", icon: "Shapes", permission: "PATTERNS_VIEW" },
+      {
+        href: "/dashboard",
+        labelKey: "nav.dashboard",
+        icon: "LayoutDashboard",
+      },
+      {
+        href: "/calculator",
+        labelKey: "nav.calculator",
+        icon: "Calculator",
+        permission: "QUOTES_CREATE",
+      },
+      {
+        href: "/orders",
+        labelKey: "nav.orders",
+        icon: "ClipboardList",
+        permission: "QUOTES_VIEW",
+      },
+      {
+        href: "/production/jobs",
+        labelKey: "nav.production",
+        icon: "Factory",
+        permission: "JOBS_VIEW",
+      },
+      {
+        href: "/inventory/slabs",
+        labelKey: "nav.inventory",
+        icon: "Layers",
+        permission: "SLABS_VIEW",
+      },
+      // The Studio already includes the pattern library.
+      {
+        href: "/patterns",
+        labelKey: "nav.patterns",
+        icon: "Shapes",
+        permission: "PATTERNS_VIEW",
+        hiddenWith: "QUOTES_CREATE",
+      },
     ],
   },
   {
     titleKey: "nav.sales",
     items: [
-      { href: "/customers", labelKey: "nav.customers", icon: "Contact", permission: "CUSTOMERS_VIEW" },
-      { href: "/orders", labelKey: "nav.orders", icon: "ClipboardList", permission: "QUOTES_VIEW" },
+      {
+        href: "/quotes",
+        labelKey: "nav.quotes",
+        icon: "FileText",
+        permission: "QUOTES_VIEW",
+      },
+      {
+        href: "/customers",
+        labelKey: "nav.customers",
+        icon: "Contact",
+        permission: "CUSTOMERS_VIEW",
+      },
     ],
   },
   {
     titleKey: "nav.finance",
     items: [
-      { href: "/finance", labelKey: "nav.financeOverview", icon: "Wallet", permission: "FINANCE_VIEW" },
-      { href: "/finance/revenue", labelKey: "nav.revenue", icon: "TrendingUp", permission: "FINANCE_VIEW" },
-      { href: "/finance/expenses", labelKey: "nav.expenses", icon: "Receipt", permission: "FINANCE_VIEW" },
-      { href: "/finance/payroll", labelKey: "nav.payroll", icon: "Users", permission: "FINANCE_VIEW" },
-      { href: "/finance/dividends", labelKey: "nav.dividends", icon: "Coins", permission: "TAX_VIEW" },
-      { href: "/finance/assets", labelKey: "nav.assets", icon: "Building2", permission: "FINANCE_VIEW" },
-      { href: "/finance/accounts", labelKey: "nav.accounts", icon: "BookOpen", permission: "ACCOUNTING_VIEW" },
-      { href: "/finance/journal", labelKey: "nav.journal", icon: "BookMarked", permission: "ACCOUNTING_VIEW" },
-      { href: "/finance/opening-balances", labelKey: "nav.openingBalances", icon: "Scale", permission: "ACCOUNTING_VIEW" },
-      { href: "/finance/exchange-rates", labelKey: "nav.exchangeRates", icon: "RefreshCw", permission: "ACCOUNTING_VIEW" },
-      { href: "/finance/periods", labelKey: "nav.periods", icon: "CalendarDays", permission: "ACCOUNTING_VIEW" },
-      { href: "/finance/reports", labelKey: "nav.accountingReports", icon: "TableProperties", permission: "ACCOUNTING_VIEW" },
-      { href: "/finance/taxes", labelKey: "nav.taxReturns", icon: "Landmark", permission: "TAX_VIEW" },
-      { href: "/finance/summary", labelKey: "nav.summary", icon: "PieChart", permission: "TAX_VIEW" },
-    ],
-  },
-  {
-    titleKey: "nav.production",
-    items: [
-      { href: "/production/jobs", labelKey: "nav.jobs", icon: "Factory", permission: "JOBS_VIEW" },
+      {
+        href: "/finance",
+        labelKey: "nav.financeOverview",
+        icon: "Wallet",
+        permission: "FINANCE_VIEW",
+      },
+      {
+        href: "/finance/revenue",
+        labelKey: "nav.revenue",
+        icon: "TrendingUp",
+        permission: "FINANCE_VIEW",
+      },
+      {
+        href: "/finance/expenses",
+        labelKey: "nav.expenses",
+        icon: "Receipt",
+        permission: "FINANCE_VIEW",
+      },
+      {
+        href: "/finance/payroll",
+        labelKey: "nav.payroll",
+        icon: "Users",
+        permission: "FINANCE_VIEW",
+      },
+      {
+        href: "/finance/dividends",
+        labelKey: "nav.dividends",
+        icon: "Coins",
+        permission: "TAX_VIEW",
+      },
+      {
+        href: "/finance/assets",
+        labelKey: "nav.assets",
+        icon: "Building2",
+        permission: "FINANCE_VIEW",
+      },
+      {
+        href: "/finance/accounts",
+        labelKey: "nav.accounts",
+        icon: "BookOpen",
+        permission: "ACCOUNTING_VIEW",
+      },
+      {
+        href: "/finance/journal",
+        labelKey: "nav.journal",
+        icon: "BookMarked",
+        permission: "ACCOUNTING_VIEW",
+      },
+      {
+        href: "/finance/opening-balances",
+        labelKey: "nav.openingBalances",
+        icon: "Scale",
+        permission: "ACCOUNTING_VIEW",
+      },
+      {
+        href: "/finance/exchange-rates",
+        labelKey: "nav.exchangeRates",
+        icon: "RefreshCw",
+        permission: "ACCOUNTING_VIEW",
+      },
+      {
+        href: "/finance/periods",
+        labelKey: "nav.periods",
+        icon: "CalendarDays",
+        permission: "ACCOUNTING_VIEW",
+      },
+      {
+        href: "/finance/reports",
+        labelKey: "nav.accountingReports",
+        icon: "TableProperties",
+        permission: "ACCOUNTING_VIEW",
+      },
+      {
+        href: "/finance/taxes",
+        labelKey: "nav.taxReturns",
+        icon: "Landmark",
+        permission: "TAX_VIEW",
+      },
+      {
+        href: "/finance/summary",
+        labelKey: "nav.summary",
+        icon: "PieChart",
+        permission: "TAX_VIEW",
+      },
     ],
   },
   {
@@ -119,3 +209,21 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
 ];
+
+export function navigationForRole(role: UserRole): NavSection[] {
+  if (role === "CLIENT") return [];
+  return NAV_SECTIONS.map((section) => ({
+    ...section,
+    items: section.items
+      .filter(
+        ({ permission, hiddenWith }) =>
+          (!permission || hasPermission(role, permission)) &&
+          (!hiddenWith || !hasPermission(role, hiddenWith)),
+      )
+      .map((item) =>
+        item.href === "/settings/users" && !hasPermission(role, "USERS_MANAGE")
+          ? { ...item, labelKey: "settings.myAccount" }
+          : item,
+      ),
+  })).filter((section) => section.items.length > 0);
+}

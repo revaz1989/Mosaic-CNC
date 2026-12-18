@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { setRequestLocale, getTranslations } from "next-intl/server";
-import { getCurrentUser } from "@/lib/auth/current-user";
+import { inventoryUser } from "../../access";
 import { hasPermission } from "@/lib/permissions";
 import { CreateSupplierForm } from "@/components/inventory/catalog-forms";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,9 +12,9 @@ export default async function NewSupplierPage({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
+  const user = await inventoryUser(locale);
 
-  const user = await getCurrentUser();
-  if (!user || !hasPermission(user.role, "SLABS_CREATE")) {
+  if (!hasPermission(user.role, "SLABS_CREATE")) {
     redirect(`/${locale}/inventory/suppliers`);
   }
 

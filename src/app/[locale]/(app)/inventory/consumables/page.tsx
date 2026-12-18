@@ -1,6 +1,5 @@
-import { redirect } from "next/navigation";
 import { setRequestLocale, getTranslations } from "next-intl/server";
-import { getCurrentUser } from "@/lib/auth/current-user";
+import { inventoryUser } from "../access";
 import { hasPermission } from "@/lib/permissions";
 import { listConsumables } from "@/server/services/catalog.service";
 import { deleteConsumableAction } from "@/server/actions/catalog";
@@ -24,11 +23,9 @@ export default async function ConsumablesPage({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
+  const user = await inventoryUser(locale);
 
-  const user = await getCurrentUser();
-  if (!user || !hasPermission(user.role, "SLABS_VIEW")) {
-    redirect(`/${locale}/dashboard`);
-  }
+  const canViewCosts = hasPermission(user.role, "STOCK_COSTS_VIEW");
 
   const [t, consumables] = await Promise.all([
     getTranslations(),
@@ -69,11 +66,15 @@ export default async function ConsumablesPage({
                 <TableRow>
                   <TableHead>{t("inventory.name")}</TableHead>
                   <TableHead>{t("consumables.unit")}</TableHead>
-                  <TableHead className="text-right">
-                    {t("consumables.unitCost")}
-                  </TableHead>
+                  {canViewCosts && (
+                    <TableHead className="text-right">
+                      {t("consumables.unitCost")}
+                    </TableHead>
+                  )}
                   {canDelete ? (
-                    <TableHead className="text-right">{t("common.actions")}</TableHead>
+                    <TableHead className="text-right">
+                      {t("common.actions")}
+                    </TableHead>
                   ) : null}
                 </TableRow>
               </TableHeader>
@@ -82,9 +83,15 @@ export default async function ConsumablesPage({
                   <TableRow key={c.id}>
                     <TableCell className="font-medium">{c.name}</TableCell>
                     <TableCell>{t(`units.${c.unit}`)}</TableCell>
-                    <TableCell className="text-right">
-                      {formatCurrency(c.unitCost.toString(), c.currency, locale)}
-                    </TableCell>
+                    {canViewCosts && (
+                      <TableCell className="text-right">
+                        {formatCurrency(
+                          c.unitCost.toString(),
+                          c.currency,
+                          locale,
+                        )}
+                      </TableCell>
+                    )}
                     {canDelete ? (
                       <TableCell className="text-right">
                         <DeleteButton

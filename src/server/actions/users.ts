@@ -20,7 +20,16 @@ import { MIN_PASSWORD_LENGTH } from "@/lib/auth/password";
 const createUserSchema = z.object({
   name: z.string().trim().min(1),
   email: z.string().trim().toLowerCase().email(),
-  role: z.enum(["ADMIN", "IT", "SHOP_SALES", "WAREHOUSE", "OPERATOR", "ACCOUNTANT"]),
+  role: z.enum([
+    "ADMIN",
+    "IT",
+    "SHOP_SALES",
+    "WAREHOUSE",
+    "OPERATOR",
+    "ACCOUNTANT",
+    "CLIENT",
+  ]),
+  customerId: z.string().trim().min(1).optional(),
   password: z.string().min(MIN_PASSWORD_LENGTH),
 });
 
@@ -43,6 +52,10 @@ export async function createUserAction(
       name: formData.get("name"),
       email: formData.get("email"),
       role: formData.get("role"),
+      customerId:
+        formData.get("role") === "CLIENT"
+          ? formData.get("customerId")
+          : undefined,
       password: formData.get("password"),
     });
 
@@ -56,7 +69,11 @@ export async function createUserAction(
       action: "user.create",
       entityType: "User",
       entityId: created.id,
-      metadata: { email: parsed.data.email, role: parsed.data.role },
+      metadata: {
+        email: parsed.data.email,
+        role: parsed.data.role,
+        customerId: parsed.data.customerId ?? null,
+      },
     });
     revalidatePath(`/${locale}/settings/users`);
     return { success: true };
@@ -177,7 +194,9 @@ export async function updateOwnPasswordAction(
   }
 }
 
-export async function toggleUserActiveAction(formData: FormData): Promise<void> {
+export async function toggleUserActiveAction(
+  formData: FormData,
+): Promise<void> {
   const actor = await requirePermission("USERS_MANAGE");
   const locale = String(formData.get("locale") ?? "ka");
   const id = String(formData.get("id") ?? "");
@@ -229,7 +248,14 @@ export async function deleteUserAction(
 
 const updateRoleSchema = z.object({
   id: z.string().min(1),
-  role: z.enum(["ADMIN", "IT", "SHOP_SALES", "WAREHOUSE", "OPERATOR", "ACCOUNTANT"]),
+  role: z.enum([
+    "ADMIN",
+    "IT",
+    "SHOP_SALES",
+    "WAREHOUSE",
+    "OPERATOR",
+    "ACCOUNTANT",
+  ]),
 });
 
 export async function updateUserRoleAction(formData: FormData): Promise<void> {

@@ -12,6 +12,7 @@ export async function listUsers() {
       name: true,
       role: true,
       isActive: true,
+      portalCustomer: { select: { displayName: true } },
       lastLoginAt: true,
       createdAt: true,
     },
@@ -23,6 +24,7 @@ export interface CreateUserInput {
   name: string;
   role: UserRole;
   password: string;
+  customerId?: string;
 }
 
 export async function createUser(input: CreateUserInput) {
@@ -32,12 +34,22 @@ export async function createUser(input: CreateUserInput) {
     throw new ValidationError(undefined, "settings.emailTaken");
   }
 
+  if (
+    input.role === "CLIENT" &&
+    (!input.customerId ||
+      !(await prisma.customer.findUnique({
+        where: { id: input.customerId },
+        select: { id: true },
+      })))
+  )
+    throw new ValidationError();
   const passwordHash = await hashPassword(input.password);
   return prisma.user.create({
     data: {
       email,
       name: input.name.trim(),
       role: input.role,
+      customerId: input.role === "CLIENT" ? input.customerId : null,
       passwordHash,
       isActive: true,
       mustChangePassword: true,
@@ -111,18 +123,27 @@ export async function updateOwnPassword(
 }
 
 export async function setUserActive(id: string, isActive: boolean) {
-  return prisma.user.update({
-    where: { id },
-    data: { isActive },
-    select: { id: true, isActive: true },
+  return prisma.$transaction(async (tx) => {
+    const user = await tx.user.update({
+      where: { id },
+      data: { isActive },
+      select: { id: true, isActive: true },
+    });
+    if (!isActive) await tx.session.deleteMany({ where: { userId: id } });
+    return user;
   });
 }
 
 export async function setUserRole(id: string, role: UserRole) {
-  return prisma.user.update({
-    where: { id },
-    data: { role },
-    select: { id: true, role: true },
+  if (role === "CLIENT") throw new ValidationError();
+  return prisma.$transaction(async (tx) => {
+    const user = await tx.user.update({
+      where: { id, role: { not: "CLIENT" } },
+      data: { role },
+      select: { id: true, role: true },
+    });
+    await tx.session.deleteMany({ where: { userId: id } });
+    return user;
   });
 }
 

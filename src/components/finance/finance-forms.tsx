@@ -58,14 +58,22 @@ export function NewRevenueForm({
   };
 }) {
   const t = useTranslations();
-  const [state, formAction, pending] = useActionState<FinanceFormState, FormData>(
-    createRevenueAction,
-    {},
-  );
+  const [state, formAction, pending] = useActionState<
+    FinanceFormState,
+    FormData
+  >(createRevenueAction, {});
   const dateValue = formText(state.values, "date", today);
-  const netValue = formText(state.values, "netAmount", prefill?.netAmount ?? "");
-  const customerValue = formText(state.values, "customerId", prefill?.customerId ?? "");
-  const orderValue = formText(state.values, "orderId", prefill?.orderId ?? "");
+  const netValue = formText(
+    state.values,
+    "netAmount",
+    prefill?.netAmount ?? "",
+  );
+  const customerValue = formText(
+    state.values,
+    "customerId",
+    prefill?.customerId ?? "",
+  );
+
   const vatValue = formText(state.values, "vatRate", String(defaultVatRate));
   const descriptionValue = formText(state.values, "description");
   const exemptValue = formBool(state.values, "isVatExempt");
@@ -75,7 +83,13 @@ export function NewRevenueForm({
       <input type="hidden" name="locale" value={locale} />
       <div className="flex flex-col gap-2">
         <Label htmlFor="rev-date">{t("finance.date")}</Label>
-        <Input id="rev-date" name="date" type="date" defaultValue={dateValue} required />
+        <Input
+          id="rev-date"
+          name="date"
+          type="date"
+          defaultValue={dateValue}
+          required
+        />
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="rev-net">{t("finance.netAmount")}</Label>
@@ -107,12 +121,22 @@ export function NewRevenueForm({
         </select>
       </div>
       <div className="flex flex-col gap-2">
-        <Label htmlFor="rev-order">{t("finance.order")}</Label>
+        <Label htmlFor="rev-order">
+          {locale === "ka" ? "ინვოისი შეკვეთიდან ↗" : "Invoice from order ↗"}
+        </Label>
         <select
           id="rev-order"
-          key={`rev-order-${orderValue}`}
-          name="orderId"
-          defaultValue={orderValue}
+          defaultValue=""
+          onChange={(e) => {
+            if (e.target.value)
+              window.location.assign(
+                "/" +
+                  locale +
+                  "/orders/" +
+                  encodeURIComponent(e.target.value) +
+                  "#invoice",
+              );
+          }}
           className={selectClass}
         >
           <option value="">—</option>
@@ -137,7 +161,11 @@ export function NewRevenueForm({
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="rev-desc">{t("finance.description")}</Label>
-        <Input id="rev-desc" name="description" defaultValue={descriptionValue} />
+        <Input
+          id="rev-desc"
+          name="description"
+          defaultValue={descriptionValue}
+        />
       </div>
       <div className="flex flex-wrap items-center gap-4 md:col-span-2">
         <label className="flex items-center gap-2 text-sm">
@@ -160,7 +188,10 @@ export function NewRevenueForm({
         </label>
       </div>
       {state.error ? (
-        <p className="text-sm text-[var(--color-destructive)] md:col-span-2" role="alert">
+        <p
+          className="text-sm text-[var(--color-destructive)] md:col-span-2"
+          role="alert"
+        >
           {t(state.error)}
         </p>
       ) : null}
@@ -193,14 +224,26 @@ export function NewExpenseForm({
   };
 }) {
   const t = useTranslations();
-  const [state, formAction, pending] = useActionState<FinanceFormState, FormData>(
-    createExpenseAction,
-    {},
-  );
+  const [state, formAction, pending] = useActionState<
+    FinanceFormState,
+    FormData
+  >(createExpenseAction, {});
   const dateValue = formText(state.values, "date", today);
-  const netValue = formText(state.values, "netAmount", prefill?.netAmount ?? "");
-  const categoryValue = formText(state.values, "category", prefill?.category ?? "OTHER");
-  const supplierValue = formText(state.values, "supplierId", prefill?.supplierId ?? "");
+  const netValue = formText(
+    state.values,
+    "netAmount",
+    prefill?.netAmount ?? "",
+  );
+  const categoryValue = formText(
+    state.values,
+    "category",
+    prefill?.category ?? "OTHER",
+  );
+  const supplierValue = formText(
+    state.values,
+    "supplierId",
+    prefill?.supplierId ?? "",
+  );
   const vatValue = formText(state.values, "vatRate", String(defaultVatRate));
   const documentRefValue = formText(state.values, "documentRef");
   const descriptionValue = formText(
@@ -216,7 +259,8 @@ export function NewExpenseForm({
     formBool(state.values, "isBusinessRelated", true),
   );
   const [reverseCharge, setReverseCharge] = useState(
-    formBool(state.values, "reverseCharge") && categoryValue === "SERVICES_NONRES",
+    formBool(state.values, "reverseCharge") &&
+      categoryValue === "SERVICES_NONRES",
   );
   const canDeductVat = businessRelated;
   const canReverseCharge = category === "SERVICES_NONRES";
@@ -230,7 +274,13 @@ export function NewExpenseForm({
       ) : null}
       <div className="flex flex-col gap-2">
         <Label htmlFor="exp-date">{t("finance.date")}</Label>
-        <Input id="exp-date" name="date" type="date" defaultValue={dateValue} required />
+        <Input
+          id="exp-date"
+          name="date"
+          type="date"
+          defaultValue={dateValue}
+          required
+        />
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="exp-net">{t("finance.netAmount")}</Label>
@@ -296,7 +346,11 @@ export function NewExpenseForm({
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="exp-docref">{t("finance.documentRef")}</Label>
-        <Input id="exp-docref" name="documentRef" defaultValue={documentRefValue} />
+        <Input
+          id="exp-docref"
+          name="documentRef"
+          defaultValue={documentRefValue}
+        />
       </div>
       <div className="flex flex-col gap-2 md:col-span-2">
         <Label htmlFor="exp-desc">{t("finance.description")}</Label>
@@ -342,7 +396,10 @@ export function NewExpenseForm({
         </label>
       </div>
       {state.error ? (
-        <p className="text-sm text-[var(--color-destructive)] md:col-span-2" role="alert">
+        <p
+          className="text-sm text-[var(--color-destructive)] md:col-span-2"
+          role="alert"
+        >
           {t(state.error)}
         </p>
       ) : null}

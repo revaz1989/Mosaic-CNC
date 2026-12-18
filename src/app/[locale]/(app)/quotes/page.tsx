@@ -1,3 +1,4 @@
+import { payable } from "@/lib/commercial";
 import { redirect } from "next/navigation";
 import { setRequestLocale, getTranslations } from "next-intl/server";
 import { Plus } from "lucide-react";
@@ -68,7 +69,9 @@ export default async function QuotesPage({
                   <TableHead>{t("costing.quoteNumber")}</TableHead>
                   <TableHead>{t("costing.quoteTitle")}</TableHead>
                   <TableHead>{t("common.status")}</TableHead>
-                  <TableHead className="text-right">{t("costing.price")}</TableHead>
+                  <TableHead className="text-right">
+                    {t("costing.price")}
+                  </TableHead>
                   <TableHead>{t("common.createdAt")}</TableHead>
                 </TableRow>
               </TableHeader>
@@ -80,15 +83,21 @@ export default async function QuotesPage({
                         href={`/quotes/${q.id}`}
                         className="text-[var(--color-primary)] hover:underline"
                       >
-                        {q.quoteNumber}
+                        {q.quoteNumber} · V{q.revision}
                       </Link>
                     </TableCell>
                     <TableCell>{q.title ?? "—"}</TableCell>
                     <TableCell>
-                      <Badge variant="secondary">{t(`quoteStatus.${q.status}`)}</Badge>
+                      <Badge variant="secondary">
+                        {t(`quoteStatus.${q.status}`)}
+                      </Badge>
                     </TableCell>
                     <TableCell className="text-right">
-                      {formatCurrency(q.quotedPrice.toString(), q.currency, locale)}
+                      {formatCurrency(
+                        String(payable(q).total),
+                        q.currency,
+                        locale,
+                      )}
                     </TableCell>
                     <TableCell className="text-[var(--color-muted-foreground)]">
                       {formatDate(q.createdAt, locale)}

@@ -1,3 +1,4 @@
+import { payable } from "@/lib/commercial";
 import { notFound, redirect } from "next/navigation";
 import { setRequestLocale, getTranslations } from "next-intl/server";
 import { ArrowLeft } from "lucide-react";
@@ -47,6 +48,14 @@ export default async function CustomerDetailPage({
           </Link>
         </Button>
         <h1 className="text-2xl font-bold">{customer.displayName}</h1>
+        {user.role === "ADMIN" && (
+          <Link
+            className="text-sm underline"
+            href={"/portal?customer=" + customer.id}
+          >
+            {locale === "ka" ? "კლიენტის ხედის ნახვა" : "Preview client portal"}
+          </Link>
+        )}
         {customer.isEdited ? (
           <Badge variant="outline">{t("common.edited")}</Badge>
         ) : null}
@@ -95,23 +104,34 @@ export default async function CustomerDetailPage({
                   <TableHead>{t("costing.quoteNumber")}</TableHead>
                   <TableHead>{t("costing.quoteTitle")}</TableHead>
                   <TableHead>{t("common.status")}</TableHead>
-                  <TableHead className="text-right">{t("costing.price")}</TableHead>
+                  <TableHead className="text-right">
+                    {t("costing.price")}
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {customer.quotes.map((q) => (
                   <TableRow key={q.id}>
                     <TableCell className="font-mono">
-                      <Link href={`/quotes/${q.id}`} className="text-[var(--color-primary)] hover:underline">
-                        {q.quoteNumber}
+                      <Link
+                        href={`/quotes/${q.id}`}
+                        className="text-[var(--color-primary)] hover:underline"
+                      >
+                        {q.quoteNumber} · V{q.revision}
                       </Link>
                     </TableCell>
                     <TableCell>{q.title ?? "—"}</TableCell>
                     <TableCell>
-                      <Badge variant="secondary">{t(`quoteStatus.${q.status}`)}</Badge>
+                      <Badge variant="secondary">
+                        {t(`quoteStatus.${q.status}`)}
+                      </Badge>
                     </TableCell>
                     <TableCell className="text-right">
-                      {formatCurrency(q.quotedPrice.toString(), q.currency, locale)}
+                      {formatCurrency(
+                        String(payable(q).total),
+                        q.currency,
+                        locale,
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -143,12 +163,17 @@ export default async function CustomerDetailPage({
                 {customer.orders.map((o) => (
                   <TableRow key={o.id}>
                     <TableCell className="font-mono">
-                      <Link href={`/orders/${o.id}`} className="text-[var(--color-primary)] hover:underline">
+                      <Link
+                        href={`/orders/${o.id}`}
+                        className="text-[var(--color-primary)] hover:underline"
+                      >
                         {o.orderNumber}
                       </Link>
                     </TableCell>
                     <TableCell>
-                      <Badge variant="secondary">{t(`orderStatus.${o.status}`)}</Badge>
+                      <Badge variant="secondary">
+                        {t(`orderStatus.${o.status}`)}
+                      </Badge>
                     </TableCell>
                     <TableCell className="text-[var(--color-muted-foreground)]">
                       {formatDate(o.createdAt, locale)}

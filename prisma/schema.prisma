@@ -23,6 +23,7 @@ enum UserRole {
   OPERATOR
   ACCOUNTANT
   IT
+  CLIENT
 }
 
 enum SlabStatus {
@@ -77,6 +78,8 @@ model User {
   passwordHash     String
   passwordAlgo     String    @default("argon2id")
   role             UserRole
+  customerId       String?
+  portalCustomer   Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
   isActive         Boolean   @default(true)
   mustChangePassword Boolean @default(false)
   locale           String    @default("ka")
@@ -262,6 +265,8 @@ model SlabGroup {
 }
 
 model Slab {
+  reservedJobId String?
+  @@index([reservedJobId])
   id           String  @id @default(cuid())
   slabCode     String  @unique
   barcodeValue String  @unique
@@ -423,6 +428,7 @@ model PatternVariantMaterial {
 // ----------------------------------------------------------------------------
 
 model Customer {
+  portalUsers User[]
   id          String   @id @default(cuid())
   displayName String
   contactName String?
@@ -440,6 +446,11 @@ model Customer {
 }
 
 model Quote {
+  previousQuoteId String? @unique
+  revision Int @default(1)
+  seriesId String?
+  amendmentOrderId String?
+  @@index([seriesId])
   id          String      @id @default(cuid())
   quoteNumber String      @unique
   customerId  String?
@@ -485,6 +496,9 @@ model Order {
 }
 
 model ProductionJob {
+  pendingQuoteId String?
+  approvedAt DateTime?
+  workflow Json?
   id           String              @id @default(cuid())
   jobNumber    String              @unique
   orderId      String?

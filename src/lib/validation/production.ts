@@ -11,33 +11,90 @@ export const JOB_STATUSES = [
 ] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
 
-export const createJobSchema = z.object({
-  quoteId: z.string().min(1).nullish(),
-  plannedDurationHours: z.coerce.number().min(0.25).optional(),
+const hours = z.coerce.number().min(0.25).max(100000);
+const tileCount = z.coerce.number().int().positive().max(10_000_000);
+export const createJobSchema = z.strictObject({
+  patternId: z.string().trim().min(1).optional(),
+  tileQuantity: tileCount.optional(),
+  plannedDurationHours: hours.optional(),
   notes: z.string().max(2000).nullish(),
 });
 export type CreateJobInput = z.infer<typeof createJobSchema>;
 
-export const updateJobStatusSchema = z.object({
-  version: z.coerce.number().int().nonnegative(),
-  status: z.enum(JOB_STATUSES),
-});
-export type UpdateJobStatusInput = z.infer<typeof updateJobStatusSchema>;
+const checked = z.literal("on");
+const count = z
+  .union([z.string().trim().min(1), z.number()])
+  .transform(Number)
+  .pipe(z.number().int().min(0).max(10_000_000));
+const command = { version: z.coerce.number().int().positive() };
 
-export const jobConsumeSchema = z.object({
-  slabId: z.string().min(1),
-  slabVersion: z.coerce.number().int().nonnegative(),
-  areaUsedM2: z.coerce.number().positive(),
-  notes: z.string().max(500).nullish(),
-});
-export type JobConsumeInput = z.infer<typeof jobConsumeSchema>;
+// Every write has one narrowly scoped intent. There is no general status setter.
+export const workflowCommandSchema = z.discriminatedUnion("action", [
+  z.strictObject({
+    ...command,
+    action: z.literal("prepare"),
+    templates: count,
+    cam: z.string().trim().min(1).max(120),
+    verified: checked,
+    stock: checked,
+    tileQuantity: tileCount.optional(),
+    patternId: z.string().trim().min(1).optional(),
+    plannedDurationHours: hours.optional(),
+    delivery: checked.optional(),
+    installation: checked.optional(),
+  }),
+  z.strictObject({
+    ...command,
+    action: z.literal("consume"),
+    slabCode: z.string().trim().min(1).max(200),
+    areaUsedM2: z.coerce.number().min(0.0001).max(99_999_999.9999),
+    notes: z.string().trim().max(500).optional(),
+  }),
+  z.strictObject({ ...command, action: z.literal("first"), checked }),
+  z.strictObject({
+    ...command,
+    action: z.literal("cure"),
+    hours: z
+      .union([z.number(), z.string().trim().min(1)])
+      .transform(Number)
+      .pipe(z.number().min(0).max(8760)),
+    checked,
+  }),
+  z.strictObject({
+    ...command,
+    action: z.literal("pack"),
+    accepted: tileCount,
+    recuts: count,
+    inspected: checked,
+    packed: checked,
+  }),
+  z.strictObject({
+    ...command,
+    action: z.literal("cancel"),
+    reason: z.string().trim().min(1).max(500),
+  }),
+  z.strictObject({
+    ...command,
+    action: z.enum([
+      "reserve",
+      "cut",
+      "pause",
+      "resume",
+      "assemble",
+      "deliver",
+      "install",
+      "handover",
+    ]),
+  }),
+]);
+export type WorkflowCommand = z.infer<typeof workflowCommandSchema>;
 
 // Allowed status transitions. CANCELLED reachable from any non-terminal state.
 export const JOB_TRANSITIONS: Record<JobStatus, JobStatus[]> = {
   PLANNED: ["STOCK_CONFIRMED", "CANCELLED"],
   STOCK_CONFIRMED: ["CUTTING", "CANCELLED"],
   CUTTING: ["CUTTING_STOPPED", "ASSEMBLY", "CANCELLED"],
-  CUTTING_STOPPED: ["CUTTING", "ASSEMBLY", "CANCELLED"],
+  CUTTING_STOPPED: ["CUTTING", "CANCELLED"],
   ASSEMBLY: ["COMPLETED", "CANCELLED"],
   COMPLETED: [],
   CANCELLED: [],

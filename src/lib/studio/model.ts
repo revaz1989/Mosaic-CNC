@@ -51,7 +51,6 @@ export type Shape = {
   box: [number, number, number, number];
   legacy?: boolean;
   legacyImage?: string;
-  manual?: boolean;
   defaultYield?: number;
 };
 export type Design = Shape & { id: string; code: string; version: number };
@@ -163,6 +162,15 @@ export const configSchema = z
   })
   .refine((c) => c.method !== "margin" || c.percent < 100);
 export type Config = z.infer<typeof configSchema>;
+
+export function matchesDesign(config: Config, design: Design) {
+  return (
+    config.design === design.id &&
+    config.version === design.version &&
+    config.items.length === design.parts.length &&
+    design.thicknesses.includes(config.mm)
+  );
+}
 export const boardSchema = z
   .object({
     options: z.array(configSchema).min(1),
@@ -205,15 +213,6 @@ export const sourceSchema = z.discriminatedUnion("kind", [
     text: z.string().min(1).max(5000000),
     unit: z.enum(["auto", "mm", "cm", "m", "in", "ft", "dm"]),
     filename: label,
-  }),
-  z.object({
-    kind: z.literal("manual"),
-    area: positive,
-    cut: positive,
-    count: positive.int(),
-    width: positive,
-    height: positive,
-    pierces: positive.int(),
   }),
   z.object({ kind: z.literal("copy"), id: label }),
 ]);

@@ -1,3 +1,4 @@
+import { inventoryUser } from "../access";
 import { setRequestLocale, getTranslations } from "next-intl/server";
 import { ScanForm } from "@/components/inventory/scan-form";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,6 +10,7 @@ export default async function ScanPage({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
+  await inventoryUser(locale);
   const t = await getTranslations();
 
   return (

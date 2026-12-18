@@ -10,7 +10,12 @@ export function LogoutButton({ locale }: { locale: string }) {
   return (
     <form action={logoutAction}>
       <input type="hidden" name="locale" value={locale} />
-      <Button type="submit" variant="ghost" size="sm">
+      <Button
+        type="submit"
+        variant="ghost"
+        size="sm"
+        aria-label={t("auth.signOut")}
+      >
         <LogOut className="size-4" />
         <span className="hidden sm:inline">{t("auth.signOut")}</span>
       </Button>

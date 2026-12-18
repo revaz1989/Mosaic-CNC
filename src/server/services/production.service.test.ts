@@ -1,0 +1,337 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  createJobSchema,
+  workflowCommandSchema,
+  type WorkflowCommand,
+} from "@/lib/validation/production";
+import {
+  checkCommand,
+  nextStep,
+  type Workflow,
+} from "@/lib/production/workflow";
+import { runJobCommand } from "./production.service";
+
+const db = vi.hoisted(() => ({
+  $queryRaw: vi.fn(),
+  productionJob: {
+    updateMany: vi.fn(),
+    findUniqueOrThrow: vi.fn(),
+    update: vi.fn(),
+  },
+  projectStage: { createMany: vi.fn(), update: vi.fn() },
+  slab: { findFirst: vi.fn(), updateMany: vi.fn() },
+  jobConsumption: { findMany: vi.fn(), create: vi.fn() },
+  stockMovement: { create: vi.fn() },
+  order: { updateMany: vi.fn() },
+  quote: { findUnique: vi.fn() },
+  auditLog: { create: vi.fn() },
+  reserve: vi.fn(),
+  held: vi.fn(),
+  release: vi.fn(),
+}));
+vi.mock("@/lib/db", () => ({
+  prisma: { $transaction: (fn: (tx: typeof db) => unknown) => fn(db) },
+}));
+vi.mock("./reservations", () => ({
+  reserveJob: db.reserve,
+  reservedForJob: db.held,
+  releaseJob: db.release,
+}));
+
+const actor = { role: "OPERATOR", id: "operator" } as const;
+const approved = {
+  id: "job",
+  jobNumber: "J",
+  version: 1,
+  status: "PLANNED",
+  patternId: "p",
+  tileQuantity: 5,
+  quoteId: "q",
+  pendingQuoteId: null,
+  orderId: "o",
+  order: { status: "NEW", quoteId: "q" },
+  stages: [],
+} as const;
+const prepare = {
+  action: "prepare",
+  version: 1,
+  stock: "on",
+  verified: "on",
+  templates: 2,
+  cam: "file v1",
+} as const;
+const consume = {
+  action: "consume",
+  version: 1,
+  areaUsedM2: 0.3,
+  slabCode: "X",
+} as const;
+const pack = {
+  action: "pack",
+  version: 1,
+  accepted: 5,
+  recuts: 0,
+  inspected: "on",
+  packed: "on",
+} as const;
+const prepared = { preparedAt: "2026-01-01", preparedQuoteId: "q" };
+const first = { ...prepared, firstTileAt: "2026-01-01" };
+const oldDate = "2026-01-01T10:00:00.000Z";
+const stock = {
+  status: "RESERVED",
+  reservedJobId: "job",
+  materialId: "s",
+  slabCode: "X",
+  id: "slab",
+  version: 3,
+  remainingUsableAreaM2: 1,
+  costPerM2: 15,
+};
+const now = new Date("2026-01-01T09:00:00.000Z");
+const go = (input: WorkflowCommand) => runJobCommand("job", input, actor);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  db.productionJob.updateMany.mockResolvedValue({ count: 1 });
+  db.order.updateMany.mockResolvedValue({ count: 1 });
+  db.productionJob.findUniqueOrThrow.mockResolvedValue(approved);
+  db.quote.findUnique.mockResolvedValue({
+    status: "ACCEPTED",
+    quotedPrice: 100,
+    productionCost: 80,
+    currency: "GEL",
+    calculationInput: {
+      studio: {
+        quantity: 5,
+        version: 1,
+        patternId: "p",
+        vat: 18,
+        config: { items: [{ id: "s" }] },
+      },
+      design: { id: "p", version: 1, parts: [{ key: "A" }] },
+    },
+    calculationOutput: {
+      valid: true,
+      quantity: 5,
+      currency: "GEL",
+      order: { cost: 80, sale: 118 },
+      net: 100,
+      vat: 18,
+      details: [{ id: "s", key: "A" }],
+      consumption: [{ id: "s", required: 1 }],
+    },
+  });
+  db.reserve.mockResolvedValue(true);
+  db.held.mockResolvedValue(true);
+  db.slab.findFirst.mockResolvedValue(stock);
+  db.slab.updateMany.mockResolvedValue({ count: 1 });
+});
+
+describe("production commands", () => {
+  it("blocks manual linkage, status changes and unauthorized role access", async () => {
+    expect(createJobSchema.safeParse({ quoteId: "q" }).success).toBe(false);
+    expect(createJobSchema.safeParse({ orderId: "o" }).success).toBe(false);
+    expect(
+      workflowCommandSchema.safeParse({ ...prepare, status: "COMPLETED" })
+        .success,
+    ).toBe(false);
+    expect(
+      workflowCommandSchema.safeParse({ ...prepare, verified: undefined })
+        .success,
+    ).toBe(false);
+    await expect(
+      runJobCommand("job", prepare, { id: "s", role: "SHOP_SALES" }),
+    ).rejects.toThrow("errors.forbidden");
+    await expect(go({ ...prepare, patternId: "other" })).rejects.toThrow();
+    await expect(go({ ...prepare, tileQuantity: 55 })).rejects.toThrow();
+    expect(db.reserve).not.toHaveBeenCalled();
+  });
+  it("requires a current version and a clear revision hold before all writes", async () => {
+    db.productionJob.updateMany.mockResolvedValue({ count: 0 });
+    await expect(go(consume)).rejects.toThrow(
+      "errors.recordChangedReloadRequired",
+    );
+    expect(db.productionJob.updateMany.mock.calls[0][0].where).toMatchObject({
+      id: "job",
+      version: 1,
+      pendingQuoteId: null,
+    });
+    expect(db.slab.findFirst).not.toHaveBeenCalled();
+    expect(() =>
+      checkCommand(
+        { ...approved, pendingQuoteId: "revision" },
+        {},
+        prepare,
+        true,
+        now,
+      ),
+    ).toThrow();
+  });
+  it("leaves partial reservations in place without approving shortages", async () => {
+    db.reserve.mockResolvedValue(false);
+    await expect(go(prepare)).resolves.toMatchObject({ shortage: true });
+    expect(db.projectStage.update).not.toHaveBeenCalled();
+    expect(db.productionJob.update).not.toHaveBeenCalled();
+    expect(db.order.updateMany).not.toHaveBeenCalled();
+  });
+  it("synchronizes preparation and rechecks reservations before cutting", async () => {
+    await go(prepare);
+    expect(db.projectStage.update).toHaveBeenCalledTimes(3);
+    expect(db.productionJob.update.mock.calls[0][0].data).toMatchObject({
+      status: "STOCK_CONFIRMED",
+      workflow: { cam: "file v1", templates: 2 },
+    });
+    expect(db.order.updateMany.mock.calls[0][0].data).toEqual({
+      status: "IN_PRODUCTION",
+    });
+    db.productionJob.findUniqueOrThrow.mockResolvedValue({
+      ...approved,
+      status: "STOCK_CONFIRMED",
+      workflow: prepared,
+    });
+    db.held.mockResolvedValue(false);
+    await expect(go({ action: "cut", version: 1 })).rejects.toThrow();
+    expect(db.productionJob.update).toHaveBeenCalledTimes(1);
+  });
+  it("restricts usage to current cutting and the correct job's own stone", async () => {
+    await expect(go(consume)).rejects.toThrow();
+    db.productionJob.findUniqueOrThrow.mockResolvedValue({
+      ...approved,
+      status: "CUTTING_STOPPED",
+      workflow: prepared,
+    });
+    await expect(go(consume)).rejects.toThrow();
+    db.productionJob.findUniqueOrThrow.mockResolvedValue({
+      ...approved,
+      status: "CUTTING",
+      workflow: prepared,
+    });
+    db.slab.findFirst.mockResolvedValue({ ...stock, reservedJobId: "other" });
+    await expect(go(consume)).rejects.toThrow();
+    expect(db.slab.updateMany).not.toHaveBeenCalled();
+    db.slab.findFirst.mockResolvedValue(stock);
+    await go(consume);
+    expect(db.slab.updateMany.mock.calls[0][0].data).toMatchObject({
+      remainingUsableAreaM2: "0.7",
+      status: "RESERVED",
+      reservedJobId: "job",
+    });
+    expect(db.stockMovement.create.mock.calls[0][0].data).toMatchObject({
+      areaChangeM2: "-0.3",
+      jobId: "job",
+      actorId: "operator",
+    });
+    expect(db.jobConsumption.create).toHaveBeenCalledTimes(1);
+  });
+  it("requires first tile approval and a recorded scan for every stone", async () => {
+    db.productionJob.findUniqueOrThrow.mockResolvedValue({
+      ...approved,
+      status: "CUTTING",
+      workflow: prepared,
+    });
+    await expect(go({ action: "assemble", version: 1 })).rejects.toThrow();
+    db.jobConsumption.findMany.mockResolvedValue([]);
+    await expect(
+      go({ action: "first", checked: "on", version: 1 }),
+    ).rejects.toThrow();
+    db.jobConsumption.findMany.mockResolvedValue([
+      { slab: { materialId: "s" } },
+    ]);
+    await go({ action: "first", checked: "on", version: 1 });
+    db.productionJob.findUniqueOrThrow.mockResolvedValue({
+      ...approved,
+      status: "CUTTING",
+      workflow: first,
+    });
+    await go({ action: "assemble", version: 1 });
+    expect(db.release).toHaveBeenCalledWith(db, "job");
+  });
+  it("enforces curing even on direct submission and requires explicit zero-hour signoff", () => {
+    const job = { ...approved, status: "ASSEMBLY" } as const;
+    expect(
+      workflowCommandSchema.safeParse({ version: 1, action: "cure", hours: 0 })
+        .success,
+    ).toBe(false);
+    expect(
+      workflowCommandSchema.safeParse({
+        version: 1,
+        action: "cure",
+        hours: "",
+        checked: "on",
+      }).success,
+    ).toBe(false);
+    const flow = { ...first, cureUntil: oldDate };
+    expect(() => checkCommand(job, flow, pack, true, now)).toThrow();
+    expect(() =>
+      checkCommand(
+        job,
+        flow,
+        { ...pack, accepted: 4 },
+        true,
+        new Date(oldDate),
+      ),
+    ).toThrow();
+    expect(() =>
+      checkCommand(job, flow, pack, false, new Date(oldDate)),
+    ).not.toThrow();
+  });
+  it("makes the order ready at packing and closes only after selected services", async () => {
+    const flow: Workflow = {
+      ...first,
+      cureUntil: "2020-01-01",
+      delivery: true,
+      installation: true,
+    };
+    db.productionJob.findUniqueOrThrow.mockResolvedValue({
+      ...approved,
+      status: "ASSEMBLY",
+      workflow: flow,
+      order: { status: "IN_PRODUCTION", quoteId: "q" },
+    });
+    await go(pack);
+    expect(db.order.updateMany.mock.calls[0][0].data).toEqual({
+      status: "READY",
+    });
+    const packed = { ...flow, packedAt: oldDate };
+    expect(nextStep("ASSEMBLY", packed)).toBe("deliver");
+    expect(nextStep("ASSEMBLY", { ...packed, deliveredAt: oldDate })).toBe(
+      "install",
+    );
+    expect(
+      nextStep("ASSEMBLY", { ...packed, delivery: false, installation: false }),
+    ).toBe("handover");
+    db.productionJob.findUniqueOrThrow.mockResolvedValue({
+      ...approved,
+      status: "ASSEMBLY",
+      order: { status: "READY", quoteId: "q" },
+      workflow: { ...packed, installedAt: oldDate, deliveredAt: oldDate },
+    });
+    await go({ version: 1, action: "handover" });
+    expect(db.order.updateMany.mock.calls[1][0].data).toEqual({
+      status: "COMPLETED",
+    });
+    expect(db.release).toHaveBeenCalledWith(db, "job");
+  });
+  it("preserves an existing assembly job and allows only admin cancellation on linked work", async () => {
+    db.productionJob.findUniqueOrThrow.mockResolvedValue({
+      ...approved,
+      status: "ASSEMBLY",
+      stages: [{ kind: "CUTTING", status: "DONE" }],
+    });
+    await go(prepare);
+    expect(
+      db.projectStage.update.mock.calls.map((c) => c[0].where.jobId_kind.kind),
+    ).not.toContain("CUTTING");
+    expect(
+      db.productionJob.update.mock.calls[0][0].data.status,
+    ).toBeUndefined();
+    const cancel = {
+      action: "cancel",
+      reason: "Client request",
+      version: 1,
+    } as const;
+    await expect(go(cancel)).rejects.toThrow("errors.forbidden");
+    await runJobCommand("job", cancel, { role: "ADMIN", id: "admin" });
+    expect(db.release).toHaveBeenCalledWith(db, "job");
+  });
+});

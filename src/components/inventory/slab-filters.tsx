@@ -20,10 +20,11 @@ export interface SlabFilterValues {
   supplierId?: string;
   groupId?: string;
   kind?: string;
+  batch?: string;
 }
 
 const selectClass =
-  "h-10 rounded-md border border-[var(--color-input)] bg-[var(--color-background)] px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]";
+  "h-10 max-w-full rounded-md border border-[var(--color-input)] bg-[var(--color-background)] px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]";
 
 export function SlabFilters({
   materials,
@@ -43,6 +44,7 @@ export function SlabFilters({
 
   function buildQuery(next: SlabFilterValues): string {
     const params = new URLSearchParams();
+    if (next.batch) params.set("batch", next.batch);
     if (next.q) params.set("q", next.q);
     if (next.status) params.set("status", next.status);
     if (next.materialId) params.set("materialId", next.materialId);
@@ -53,7 +55,7 @@ export function SlabFilters({
   }
 
   function apply(overrides: SlabFilterValues) {
-    const merged = { q, ...current, ...overrides };
+    const merged = { ...current, q, ...overrides };
     const qs = buildQuery(merged);
     router.push(qs ? `${pathname}?${qs}` : pathname);
   }
@@ -67,13 +69,13 @@ export function SlabFilters({
           e.preventDefault();
           apply({ q });
         }}
-        className="flex items-end gap-2"
+        className="flex w-full items-end gap-2 sm:w-auto"
       >
         <Input
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder={t("inventory.searchPlaceholder")}
-          className="w-64"
+          className="min-w-0 flex-1 sm:w-64"
           aria-label={t("common.search")}
         />
         <Button type="submit" variant="secondary">

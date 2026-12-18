@@ -35,10 +35,13 @@ export default async function AuditPage({
     redirect(`/${locale}/dashboard`);
   }
 
-  const page = Math.max(1, Number(typeof sp.page === "string" ? sp.page : 1) || 1);
+  const page = Math.max(
+    1,
+    Number(typeof sp.page === "string" ? sp.page : 1) || 1,
+  );
   const [t, { rows, total, pageSize }] = await Promise.all([
     getTranslations(),
-    listAuditLogs(page, PAGE_SIZE),
+    listAuditLogs(page, PAGE_SIZE, user.role !== "ADMIN"),
   ]);
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -84,7 +87,10 @@ export default async function AuditPage({
                       <TableCell className="text-[var(--color-muted-foreground)]">
                         {r.entityType}
                         {r.entityId ? (
-                          <span className="font-mono"> · {r.entityId.slice(0, 8)}</span>
+                          <span className="font-mono">
+                            {" "}
+                            · {r.entityId.slice(0, 8)}
+                          </span>
                         ) : null}
                       </TableCell>
                       <TableCell className="max-w-xs truncate font-mono text-xs text-[var(--color-muted-foreground)]">
@@ -100,13 +106,27 @@ export default async function AuditPage({
                   {t("inventory.showing", { from, to, total })}
                 </span>
                 <div className="flex gap-2">
-                  <Button asChild variant="outline" size="sm" disabled={page <= 1}>
-                    <Link href={`/settings/audit?page=${Math.max(1, page - 1)}`}>
+                  <Button
+                    asChild
+                    variant="outline"
+                    size="sm"
+                    disabled={page <= 1}
+                  >
+                    <Link
+                      href={`/settings/audit?page=${Math.max(1, page - 1)}`}
+                    >
                       {t("common.previous")}
                     </Link>
                   </Button>
-                  <Button asChild variant="outline" size="sm" disabled={page >= totalPages}>
-                    <Link href={`/settings/audit?page=${Math.min(totalPages, page + 1)}`}>
+                  <Button
+                    asChild
+                    variant="outline"
+                    size="sm"
+                    disabled={page >= totalPages}
+                  >
+                    <Link
+                      href={`/settings/audit?page=${Math.min(totalPages, page + 1)}`}
+                    >
                       {t("common.next")}
                     </Link>
                   </Button>

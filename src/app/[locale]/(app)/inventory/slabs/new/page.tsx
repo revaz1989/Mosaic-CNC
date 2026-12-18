@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { setRequestLocale, getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
-import { getCurrentUser } from "@/lib/auth/current-user";
+import { inventoryUser } from "../../access";
 import { hasPermission } from "@/lib/permissions";
 import {
   materialOptions,
@@ -19,9 +19,9 @@ export default async function NewSlabPage({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
+  const user = await inventoryUser(locale);
 
-  const user = await getCurrentUser();
-  if (!user || !hasPermission(user.role, "SLABS_CREATE")) {
+  if (!hasPermission(user.role, "SLABS_CREATE")) {
     redirect(`/${locale}/inventory/slabs`);
   }
 
@@ -41,7 +41,9 @@ export default async function NewSlabPage({
           <CardContent className="flex flex-col items-start gap-3 pt-6">
             <p className="text-sm">{t("inventory.needMaterialFirst")}</p>
             <Button asChild>
-              <Link href="/inventory/materials">{t("inventory.addMaterial")}</Link>
+              <Link href="/inventory/materials">
+                {t("inventory.addMaterial")}
+              </Link>
             </Button>
           </CardContent>
         </Card>

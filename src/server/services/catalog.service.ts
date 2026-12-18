@@ -1,3 +1,4 @@
+import { AVAILABLE_STOCK } from "./inventory.service";
 import { prisma } from "@/lib/db";
 import { Decimal, money } from "@/lib/decimal";
 import { nextGroupCode } from "@/lib/codes";
@@ -10,7 +11,10 @@ import type {
   CreateConsumableInput,
 } from "@/lib/validation/catalog";
 
-function isPrismaError(error: unknown, code: string): error is { code: string } {
+function isPrismaError(
+  error: unknown,
+  code: string,
+): error is { code: string } {
   return (
     typeof error === "object" &&
     error !== null &&
@@ -30,7 +34,9 @@ function translateDeleteError(error: unknown): never {
 // --- Materials -------------------------------------------------------------
 
 export async function listMaterials() {
-  return prisma.material.findMany({ orderBy: [{ type: "asc" }, { name: "asc" }] });
+  return prisma.material.findMany({
+    orderBy: [{ type: "asc" }, { name: "asc" }],
+  });
 }
 
 export async function materialOptions() {
@@ -49,7 +55,7 @@ export async function materialOptionsWithCost() {
       type: true,
       isMetal: true,
       slabs: {
-        where: { status: { in: ["IN_STOCK", "PARTLY_USED", "RESERVED"] } },
+        where: AVAILABLE_STOCK,
         select: { costPerM2: true },
       },
     },
@@ -63,7 +69,11 @@ export async function materialOptionsWithCost() {
       .map((s) => new Decimal(s.costPerM2.toString()))
       .filter((c) => c.greaterThan(0));
     const avg = costs.length
-      ? money(costs.reduce((sum, c) => sum.add(c), new Decimal(0)).div(costs.length))
+      ? money(
+          costs
+            .reduce((sum, c) => sum.add(c), new Decimal(0))
+            .div(costs.length),
+        )
       : new Decimal(0);
     return {
       id: m.id,

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
+import { customerOptions } from "@/server/services/customer.service";
 import { listUsers } from "@/server/services/users.service";
 import {
   UpdateOwnEmailForm,
@@ -12,12 +13,7 @@ import { ToggleUserActiveButton } from "@/components/settings/toggle-user-active
 import { ChangeUserRoleForm } from "@/components/settings/change-user-role";
 import { deleteUserAction } from "@/server/actions/users";
 import { DeleteButton } from "@/components/shared/delete-button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -60,10 +56,7 @@ export default async function UsersPage({
               <h2 className="mb-4 text-sm font-semibold">
                 {t("settings.changeEmail")}
               </h2>
-              <UpdateOwnEmailForm
-                locale={locale}
-                email={currentUser.email}
-              />
+              <UpdateOwnEmailForm locale={locale} email={currentUser.email} />
             </div>
             <div>
               <h2 className="mb-4 text-sm font-semibold">
@@ -82,7 +75,10 @@ export default async function UsersPage({
               <CardTitle>{t("settings.newUser")}</CardTitle>
             </CardHeader>
             <CardContent>
-              <CreateUserForm locale={locale} />
+              <CreateUserForm
+                locale={locale}
+                customers={await customerOptions()}
+              />
             </CardContent>
           </Card>
 
@@ -111,8 +107,15 @@ export default async function UsersPage({
                           id={u.id}
                           role={u.role}
                           locale={locale}
-                          disabled={u.id === currentUser.id}
+                          disabled={
+                            u.id === currentUser.id || u.role === "CLIENT"
+                          }
                         />
+                        {u.portalCustomer && (
+                          <div className="text-xs">
+                            {u.portalCustomer.displayName}
+                          </div>
+                        )}
                       </TableCell>
                       <TableCell>
                         <Badge variant={u.isActive ? "success" : "outline"}>

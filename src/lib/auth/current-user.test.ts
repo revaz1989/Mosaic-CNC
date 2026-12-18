@@ -8,6 +8,7 @@ vi.mock("@/lib/auth/session", () => ({ validateSessionToken: vi.fn() }));
 function user(overrides: Partial<User> = {}): User {
   return {
     id: "user_1",
+    customerId: null,
     email: "qa@example.com",
     name: "QA",
     passwordHash: "hash",

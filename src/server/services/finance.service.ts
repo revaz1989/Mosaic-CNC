@@ -1,3 +1,4 @@
+import { snapshotInfo } from "@/lib/studio/price";
 import { prisma } from "@/lib/db";
 import { Decimal, money } from "@/lib/decimal";
 import { nextRevenueNumber, nextExpenseNumber } from "@/lib/codes";
@@ -61,6 +62,12 @@ async function createRevenueInTx(
   options: CreateRevenueOptions = {},
 ) {
   if (input.orderId) {
+    await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${input.orderId} FOR UPDATE`;
+    const blocked = await tx.productionJob.count({
+      where: { orderId: input.orderId, pendingQuoteId: { not: null } },
+    });
+    if (blocked)
+      throw new ValidationError(undefined, "production.invalidTransition");
     const existing = await tx.revenueEntry.findFirst({
       where: {
         orderId: input.orderId,
@@ -76,7 +83,9 @@ async function createRevenueInTx(
 
   const net = new Decimal(input.netAmount);
   const zeroRated = input.isVatExempt || input.isExport; // exempt (Art.170+) or export 0%
-  const vat = zeroRated ? new Decimal(0) : new Decimal(vatOnNet(net, input.vatRate));
+  const vat = zeroRated
+    ? new Decimal(0)
+    : new Decimal(vatOnNet(net, input.vatRate));
   const gross = net.add(vat);
   const docNumber = await nextRevenueNumber(tx);
   const entry = await tx.revenueEntry.create({
@@ -134,16 +143,20 @@ export async function createInvoiceFromOrder(
 ) {
   const settings = await getTaxSettings();
   return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Order" WHERE id=${input.orderId} FOR UPDATE`;
     const order = await tx.order.findUnique({
       where: { id: input.orderId },
       select: {
         id: true,
         orderNumber: true,
+        status: true,
         customerId: true,
         quoteId: true,
       },
     });
     if (!order) throw new NotFoundError();
+    if (order.status === "CANCELLED")
+      throw new ValidationError(undefined, "production.invalidTransition");
     if (!order.customerId) {
       throw new ValidationError(undefined, "invoice.customerRequired");
     }
@@ -153,7 +166,7 @@ export async function createInvoiceFromOrder(
 
     const quote = await tx.quote.findUnique({
       where: { id: order.quoteId },
-      select: { title: true, quotedPrice: true },
+      select: { title: true, quotedPrice: true, calculationInput: true },
     });
     if (!quote) throw new NotFoundError();
 
@@ -166,7 +179,7 @@ export async function createInvoiceFromOrder(
         date: input.date,
         quoteTitle: quote.title,
         quotedPrice: quote.quotedPrice.toString(),
-        vatRate: settings.vatRate,
+        vatRate: snapshotInfo(quote.calculationInput)?.vat ?? settings.vatRate,
       }),
       actorId,
       { idempotentByOrder: true },
@@ -358,12 +371,20 @@ export async function getProfitAndLoss(range?: {
 
   return {
     revenueNet: pl.revenueNet,
-    revenueGross: money(new Decimal(rev._sum.grossAmount?.toString() ?? "0")).toString(),
-    outputVat: money(new Decimal(rev._sum.vatAmount?.toString() ?? "0")).toString(),
+    revenueGross: money(
+      new Decimal(rev._sum.grossAmount?.toString() ?? "0"),
+    ).toString(),
+    outputVat: money(
+      new Decimal(rev._sum.vatAmount?.toString() ?? "0"),
+    ).toString(),
     expenseNetBusiness: pl.expenseNet,
     expenseNetTotal: money(expenseNetTotal).toString(),
-    expenseNetNonBusiness: money(expenseNetTotal.minus(expenseNetBusiness)).toString(),
-    inputVat: money(new Decimal(expAll._sum.inputVatAmount?.toString() ?? "0")).toString(),
+    expenseNetNonBusiness: money(
+      expenseNetTotal.minus(expenseNetBusiness),
+    ).toString(),
+    inputVat: money(
+      new Decimal(expAll._sum.inputVatAmount?.toString() ?? "0"),
+    ).toString(),
     grossProfit: pl.grossProfit,
     marginPercent: pl.marginPercent,
     revenueCount: rev._count,
@@ -427,7 +448,9 @@ export async function getVatThresholdStatus(): Promise<VatThresholdStatus> {
   // 11 months back, so the window spans the trailing 12 calendar months
   // (current month inclusive) rather than a day-precise 365-day slice.
   const now = new Date();
-  const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1));
+  const since = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1),
+  );
   const [agg, settings] = await Promise.all([
     prisma.revenueEntry.aggregate({
       // taxable turnover excludes VAT-exempt sales; zero-rated exports still count

@@ -16,13 +16,8 @@ import {
 } from "@/lib/studio/model";
 import { inspectStudio, importStudio } from "@/server/actions/studio";
 import { Num, Warnings } from "./controls";
-import {
-  DesignCanvas,
-  type DesignMeasure,
-} from "@/components/costing/design-canvas";
 import { Mosaic } from "./preview";
 type FileSource = Extract<Source, { kind: "dxf" }>;
-type Manual = Extract<Source, { kind: "manual" }>;
 function totals(parts: Component[]) {
   return parts.reduce((a, b) => a + b.area, 0);
 }
@@ -46,16 +41,6 @@ export function Importer({
   const [source, setSource] = useState<Source | undefined>(
     initial ? { kind: "copy", id: initial.id } : undefined,
   );
-  const [manual, setManual] = useState<Manual>({
-    kind: "manual",
-    width: 0,
-    height: 0,
-    area: 0,
-    cut: 0,
-    count: 1,
-    pierces: 1,
-  });
-  const [drawing, draw] = useState<DesignMeasure>();
   const [scan, setScan] = useState<Scan>();
   const [groups, assign] = useState<string[]>([]);
   const [selected, select] = useState(-1);
@@ -85,7 +70,7 @@ export function Importer({
     "Check units, groups, dimensions and contours. Use a layered DXF under 5 MB.",
     "შეამოწმე ერთეულები, ჯგუფები, ზომები და კონტურები. გამოიყენე 5 მბ-ზე მცირე ფენებიანი DXF.",
   );
-  async function parse(s: Manual | FileSource) {
+  async function parse(s: FileSource) {
     pending(true);
     fail("");
     confirmReview(false);
@@ -96,25 +81,14 @@ export function Importer({
     select(-1);
     repeat("");
     try {
-      if (s.kind === "dxf" && new Blob([s.text]).size > 5000000)
-        throw Error("size");
+      if (new Blob([s.text]).size > 5000000) throw Error("size");
       const data = await inspectStudio(s);
       const g = groupNames(data);
       setScan(data);
       assign(g);
       const parts = assemble(data.pieces, g);
       if (isChevron(parts)) repeat(reference().repeat!.join(", "));
-      if (s.kind === "dxf") setName(s.filename.replace(/\.dxf$/i, ""));
-      if (s.kind === "manual")
-        correct([
-          {
-            key: "A",
-            area: s.area,
-            cut: s.cut,
-            count: s.count,
-            pierces: s.pierces,
-          },
-        ]);
+      setName(s.filename.replace(/\.dxf$/i, ""));
     } catch {
       fail(message);
     } finally {
@@ -191,6 +165,12 @@ export function Importer({
         </header>
         {!initial && (
           <>
+            <p>
+              {t(
+                "Export closed contours from Rhino or Grasshopper in millimetres. Use a separate layer for each stone group.",
+                "Rhino-დან ან Grasshopper-იდან დახურული კონტურები მილიმეტრებში გაიტანე. ქვის თითოეული ჯგუფისთვის ცალკე ფენა გამოიყენე.",
+              )}
+            </p>
             <label className="ds-upload">
               {t("Upload a layered DXF · 5 MB", "ატვირთე ფენებიანი DXF · 5 მბ")}
               <input
@@ -210,69 +190,6 @@ export function Importer({
                 }}
               />
             </label>
-            <details>
-              <summary>
-                {t(
-                  "Draw or enter verified measurements",
-                  "ხატვა ან შემოწმებული ზომების შეტანა",
-                )}
-              </summary>
-              <DesignCanvas onMeasure={draw} />
-              <button
-                disabled={busy || !drawing?.pieceCount}
-                onClick={() =>
-                  drawing &&
-                  parse({
-                    kind: "dxf",
-                    text: drawing.dxf,
-                    unit: "mm",
-                    filename: "Sketch.dxf",
-                  })
-                }
-              >
-                {t("Use sketch", "ნახატის გამოყენება")}
-              </button>
-              <div className="ds-fields">
-                {(
-                  [
-                    "width",
-                    "height",
-                    "area",
-                    "cut",
-                    "count",
-                    "pierces",
-                  ] as const
-                ).map((k, i) => (
-                  <Num
-                    key={k}
-                    name={
-                      (ka
-                        ? [
-                            "სიგანე · mm",
-                            "სიმაღლე · mm",
-                            "ქვა · m²",
-                            "ჭრა · mm",
-                            "დეტალები",
-                            "გახვრეტები",
-                          ]
-                        : [
-                            "Width · mm",
-                            "Height · mm",
-                            "Stone · m²",
-                            "Cut · mm",
-                            "Pieces",
-                            "Piercings",
-                          ])[i]
-                    }
-                    value={manual[k]}
-                    set={(v) => setManual({ ...manual, [k]: v })}
-                  />
-                ))}
-              </div>
-              <button disabled={busy} onClick={() => parse(manual)}>
-                {t("Review measurements", "ზომების შემოწმება")}
-              </button>
-            </details>
           </>
         )}
         {source?.kind === "dxf" && (

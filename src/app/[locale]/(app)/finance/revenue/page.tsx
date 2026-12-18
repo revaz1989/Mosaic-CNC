@@ -4,10 +4,7 @@ import { ArrowLeft, Printer } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
-import {
-  listRevenue,
-  orderRevenuePrefill,
-} from "@/server/services/finance.service";
+import { listRevenue } from "@/server/services/finance.service";
 import { customerOptions } from "@/server/services/customer.service";
 import { listOrders } from "@/server/services/order.service";
 import { getTaxSettings } from "@/server/services/settings.service";
@@ -41,17 +38,10 @@ export default async function RevenuePage({
   }
   const canManage = hasPermission(user.role, "FINANCE_MANAGE");
 
-  let prefill:
-    | { customerId?: string | null; orderId?: string | null; netAmount?: string }
-    | undefined;
-  if (canManage && typeof sp.orderId === "string" && sp.orderId) {
-    try {
-      prefill = await orderRevenuePrefill(sp.orderId);
-    } catch {
-      prefill = undefined;
-    }
-  }
-
+  if (canManage && typeof sp.orderId === "string" && sp.orderId)
+    redirect(
+      "/" + locale + "/orders/" + encodeURIComponent(sp.orderId) + "#invoice",
+    );
   const [t, settings, customers, orders, entries] = await Promise.all([
     getTranslations(),
     getTaxSettings(),
@@ -84,9 +74,11 @@ export default async function RevenuePage({
               locale={locale}
               today={today}
               defaultVatRate={settings.vatRate}
-              customers={customers.map((c) => ({ id: c.id, label: c.displayName }))}
+              customers={customers.map((c) => ({
+                id: c.id,
+                label: c.displayName,
+              }))}
               orders={orders.map((o) => ({ id: o.id, label: o.orderNumber }))}
-              prefill={prefill}
             />
           </CardContent>
         </Card>
@@ -105,9 +97,15 @@ export default async function RevenuePage({
                   <TableHead>{t("finance.date")}</TableHead>
                   <TableHead>{t("finance.docNumber")}</TableHead>
                   <TableHead>{t("crm.customer")}</TableHead>
-                  <TableHead className="text-right">{t("finance.netAmount")}</TableHead>
-                  <TableHead className="text-right">{t("finance.vat")}</TableHead>
-                  <TableHead className="text-right">{t("finance.gross")}</TableHead>
+                  <TableHead className="text-right">
+                    {t("finance.netAmount")}
+                  </TableHead>
+                  <TableHead className="text-right">
+                    {t("finance.vat")}
+                  </TableHead>
+                  <TableHead className="text-right">
+                    {t("finance.gross")}
+                  </TableHead>
                   <TableHead />
                 </TableRow>
               </TableHeader>

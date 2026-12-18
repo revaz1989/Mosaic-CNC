@@ -1,8 +1,14 @@
 import { prisma } from "@/lib/db";
 import { AppError, NotFoundError } from "@/lib/errors";
-import type { CreateCustomerInput, UpdateCustomerInput } from "@/lib/validation/crm";
+import type {
+  CreateCustomerInput,
+  UpdateCustomerInput,
+} from "@/lib/validation/crm";
 
-function isPrismaError(error: unknown, code: string): error is { code: string } {
+function isPrismaError(
+  error: unknown,
+  code: string,
+): error is { code: string } {
   return (
     typeof error === "object" &&
     error !== null &&
@@ -110,6 +116,8 @@ export async function getCustomer(id: string) {
           title: true,
           status: true,
           quotedPrice: true,
+          revision: true,
+          calculationOutput: true,
           currency: true,
           createdAt: true,
         },

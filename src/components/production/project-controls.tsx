@@ -1,107 +1,123 @@
 "use client";
 
-import { Save } from "lucide-react";
+import { useActionState, useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { updateProjectAction } from "@/server/actions/production";
+import { Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { jobCommandAction } from "@/server/actions/production";
+import type { WorkflowCommand } from "@/lib/validation/production";
+import { issues } from "@/lib/production/workflow";
 
-const controlClass =
-  "h-9 rounded-md border border-[var(--color-input)] bg-[var(--color-background)] px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]";
-
-export function ProjectQuantityForm({
-  jobId,
-  locale,
-  quantity,
-  plannedDurationMinutes,
+export function Command({
+  id,
+  version,
+  ka,
+  action,
+  label,
+  children,
+  secondary,
 }: {
-  jobId: string;
-  locale: string;
-  quantity: number | null;
-  plannedDurationMinutes: number | null;
+  id: string;
+  version: number;
+  ka: boolean;
+  action: WorkflowCommand["action"];
+  label: string;
+  children?: ReactNode;
+  secondary?: boolean;
 }) {
   const t = useTranslations();
-  const plannedHours =
-    plannedDurationMinutes && plannedDurationMinutes > 0
-      ? String(plannedDurationMinutes / 60)
-      : "";
+  const [state, submit, pending] = useActionState(jobCommandAction, {});
   return (
-    <form action={updateProjectAction} className="grid gap-3 sm:grid-cols-[auto_auto_auto]">
-      <input type="hidden" name="id" value={jobId} />
-      <input type="hidden" name="locale" value={locale} />
-      <div className="flex flex-col gap-1">
-        <label htmlFor="tileQuantity" className="text-xs text-[var(--color-muted-foreground)]">
-          {t("project.tileQuantity")}
-        </label>
-        <input
-          key={`tq-${quantity ?? ""}`}
-          id="tileQuantity"
-          name="tileQuantity"
-          type="number"
-          min="0"
-          defaultValue={quantity ?? ""}
-          onBlur={(e) => e.currentTarget.form?.requestSubmit()}
-          className={`${controlClass} w-32`}
-        />
-      </div>
-      <div className="flex flex-col gap-1">
-        <label
-          htmlFor="plannedDurationHours"
-          className="text-xs text-[var(--color-muted-foreground)]"
-        >
-          {t("project.plannedTime")}
-        </label>
-        <input
-          key={`pd-${plannedDurationMinutes ?? ""}`}
-          id="plannedDurationHours"
-          name="plannedDurationHours"
-          type="number"
-          min="0.25"
-          step="0.25"
-          defaultValue={plannedHours}
-          placeholder={t("project.plannedTimePlaceholder")}
-          onBlur={(e) => e.currentTarget.form?.requestSubmit()}
-          className={`${controlClass} w-32`}
-        />
-      </div>
-      <Button type="submit" size="sm" variant="secondary" className="self-end">
-        <Save className="size-4" />
-        {t("common.save")}
+    <form action={submit} className="grid min-w-0 gap-3">
+      <input type="hidden" name="jobId" value={id} />
+      <input type="hidden" name="version" value={version} />
+      <input type="hidden" name="action" value={action} />
+      {children}
+      {state.error || state.issue ? (
+        <p role="alert" className="text-sm text-destructive">
+          {state.issue ? issues[state.issue][ka ? 1 : 0] : t(state.error!)}
+        </p>
+      ) : null}
+      {state.success && action === "consume" && (
+        <p role="status" className="text-sm text-success">
+          {t("production.consumptionRecorded")}
+        </p>
+      )}
+      <Button
+        variant={
+          action === "cancel"
+            ? "destructive"
+            : secondary
+              ? "outline"
+              : "default"
+        }
+        type="submit"
+        disabled={pending}
+        className="h-auto min-h-11 whitespace-normal py-2"
+      >
+        {pending ? "…" : label}
       </Button>
     </form>
   );
 }
 
-export function ProjectDesignForm({
-  jobId,
-  locale,
-  patternId,
-  patterns,
+export function CureGate({
+  until,
+  ka,
+  children,
 }: {
-  jobId: string;
-  locale: string;
-  patternId: string | null;
-  patterns: { id: string; code: string; name: string }[];
+  until: string;
+  ka: boolean;
+  children: ReactNode;
 }) {
-  const t = useTranslations();
+  const [minutes, setMinutes] = useState<number | null>(null);
+  useEffect(() => {
+    const tick = () =>
+      setMinutes(
+        Math.max(0, Math.ceil((Date.parse(until) - Date.now()) / 60000)),
+      );
+    const timer = setInterval(tick, 10000);
+    const first = setTimeout(tick, 0);
+    return () => {
+      clearInterval(timer);
+      clearTimeout(first);
+    };
+  }, [until]);
   return (
-    <form action={updateProjectAction}>
-      <input type="hidden" name="id" value={jobId} />
-      <input type="hidden" name="locale" value={locale} />
-      <select
-        key={patternId ?? "none"}
-        name="patternId"
-        defaultValue={patternId ?? ""}
-        aria-label={t("project.chooseDesign")}
-        onChange={(e) => e.currentTarget.form?.requestSubmit()}
-        className={`${controlClass} w-full`}
+    <>
+      <p className="rounded-lg bg-muted p-3 text-sm" role="status">
+        {ka ? "გაშრობის დასრულება" : "Curing ends"}{" "}
+        <time dateTime={until}>
+          {new Date(until).toLocaleString(ka ? "ka-GE" : "en-GB", {
+            timeZone: "Asia/Tbilisi",
+            dateStyle: "medium",
+            timeStyle: "short",
+          })}
+        </time>
+        {" · "}
+        {ka ? "თბილისი" : "Tbilisi"}
+        {minutes ? " · " + minutes + (ka ? " წთ" : " min") : ""}
+      </p>
+      <fieldset
+        disabled={minutes !== 0}
+        className="min-w-0 disabled:opacity-50"
       >
-        <option value="">{t("project.chooseDesign")}</option>
-        {patterns.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.code} · {p.name}
-          </option>
-        ))}
-      </select>
-    </form>
+        {children}
+      </fieldset>
+    </>
+  );
+}
+
+export function PrintSheet({ label }: { label: string }) {
+  return (
+    <Button
+      className="no-print"
+      variant="outline"
+      size="sm"
+      onClick={() => window.print()}
+    >
+      <Printer />
+      {label}
+    </Button>
   );
 }

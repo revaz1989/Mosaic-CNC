@@ -185,7 +185,7 @@
 .ds-card span {
   padding: 0 9px;
 }
-.ds-card button:last-child {
+.ds-card button + button {
   position: absolute;
   top: 6px;
   right: 6px;
@@ -509,7 +509,7 @@
     height: 80px;
     flex-shrink: 0;
   }
-  .ds-card button:last-child {
+  .ds-card button + button {
     top: 2px;
     right: 2px;
   }
@@ -573,6 +573,22 @@
   }
 }
 
+.ds-export {
+  border-left: 1px solid #ffffff57;
+  padding-left: 7px;
+  font-size: 11px;
+}
+.ds-revision {
+  margin-bottom: 12px;
+  gap: 5px;
+  border-left: 4px solid #618177;
+  font-variant-numeric: tabular-nums;
+}
+.ds-revision span,
+.ds-confirm .ds-change {
+  font-size: 13px;
+  color: #355a51;
+}
 .ds-live {
   position: sticky;
   top: 6px;

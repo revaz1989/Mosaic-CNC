@@ -58,25 +58,6 @@ function crossing(a: Point, b: Point, c: Point, d: Point) {
 const auxiliary =
   /(^|[ :_-])(jig|pocket|mesh|construction|guide|dimensions?|text|orientation|mark|qc|bounding|bbox|hatch|layout|nesting|annotation|reference|zero[ _-]?gap)([ :_-]|$)/i;
 export function scanDesign(source: Exclude<Source, { kind: "copy" }>): Scan {
-  if (source.kind === "manual") {
-    const { width, height, area, cut, count, pierces } = source;
-    return {
-      issues: [],
-      unit: "mm",
-      pieces: [
-        {
-          d: "",
-          box: [0, 0, width, height],
-          area,
-          cut,
-          pierces,
-          layer: "A",
-          issues: count > pierces ? ["pierces"] : [],
-          excluded: false,
-        },
-      ],
-    };
-  }
   const parsed = parseString(source.text);
   const code = Number(parsed.header?.insUnits ?? parsed.header?.["$INSUNITS"]);
   const unit = source.unit === "auto" ? units[code] : source.unit;
@@ -290,11 +271,7 @@ export function scanDesign(source: Exclude<Source, { kind: "copy" }>): Scan {
   return { unit: unit ?? "", pieces, issues: [...issues], conflicts };
 }
 
-export function finalize(
-  scan: Scan,
-  review: Review,
-  manualCount?: number,
-): Shape {
+export function finalize(scan: Scan, review: Review): Shape {
   if (
     !scan.unit ||
     review.groups.length !== scan.pieces.length ||
@@ -313,7 +290,6 @@ export function finalize(
   const box = boxOf(parts);
   if (!(box[2] > 0 && box[3] > 0)) throw Error("invalid");
   for (const p of parts) {
-    if (manualCount) p.count = manualCount;
     const c = review.corrections.find((c) => c.key === p.key);
     if (c) {
       p.area = c.area;
@@ -339,7 +315,6 @@ export function finalize(
     thicknesses: review.thicknesses,
     grout: review.grout,
     parts,
-    manual: !!manualCount,
     repeat: review.repeat,
   };
 }

@@ -1,7 +1,7 @@
 import { setRequestLocale, getTranslations } from "next-intl/server";
 import { Plus } from "lucide-react";
 import { Link } from "@/i18n/navigation";
-import { getCurrentUser } from "@/lib/auth/current-user";
+import { inventoryUser } from "../access";
 import { hasPermission } from "@/lib/permissions";
 import { listSuppliers } from "@/server/services/catalog.service";
 import { SupplierTable } from "@/components/inventory/supplier-table";
@@ -15,14 +15,14 @@ export default async function SuppliersPage({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
+  const user = await inventoryUser(locale);
 
-  const [t, user, suppliers] = await Promise.all([
+  const [t, suppliers] = await Promise.all([
     getTranslations(),
-    getCurrentUser(),
     listSuppliers(),
   ]);
-  const canCreate = user ? hasPermission(user.role, "SLABS_CREATE") : false;
-  const canEdit = user ? hasPermission(user.role, "SLABS_EDIT") : false;
+  const canCreate = hasPermission(user.role, "SLABS_CREATE");
+  const canEdit = hasPermission(user.role, "SLABS_EDIT");
   const supplierRows = suppliers.map((s) => ({
     id: s.id,
     name: s.name,

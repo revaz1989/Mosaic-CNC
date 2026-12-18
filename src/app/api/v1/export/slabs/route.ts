@@ -10,7 +10,10 @@ export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest) {
   const user = await getProtectedUser();
   if (!user) return new NextResponse("Unauthorized", { status: 401 });
-  if (!hasPermission(user.role, "SLABS_EXPORT")) {
+  if (
+    !hasPermission(user.role, "SLABS_EXPORT") ||
+    !hasPermission(user.role, "STOCK_COSTS_VIEW")
+  ) {
     return new NextResponse("Forbidden", { status: 403 });
   }
 
@@ -22,10 +25,11 @@ export async function GET(request: NextRequest) {
     groupId: sp.get("groupId") ?? undefined,
     status: sp.get("status") ?? undefined,
     batch: sp.get("batch") ?? undefined,
+    kind: sp.get("kind") ?? undefined,
   });
-  const filter = parsed.success
-    ? parsed.data
-    : slabFilterSchema.parse({});
+  if (!parsed.success)
+    return new NextResponse("Invalid filters", { status: 400 });
+  const filter = parsed.data;
 
   const rows = await getSlabsForExport(filter);
   const csv = slabsToCsv(rows);
@@ -33,6 +37,7 @@ export async function GET(request: NextRequest) {
 
   return new NextResponse(csv, {
     headers: {
+      "Cache-Control": "private, no-store",
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="slabs-${date}.csv"`,
     },

@@ -1,13 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import {
-  Grid2X2,
-  Copy,
-  Trash2,
-  Star,
-  ShoppingBag,
-  FilePlus2,
-} from "lucide-react";
+import { Grid2X2, Copy, Trash2, Star, FilePlus2 } from "lucide-react";
 import { formatCurrency } from "@/lib/format";
 import { resolveCutRate } from "@/lib/costing/machine";
 import {
@@ -41,7 +34,8 @@ type Props = {
   remove: () => void;
   mark: () => void;
   variant: () => void;
-  order: (next: boolean, total: number) => void;
+  quote: (total: number) => void;
+  isRevision: boolean;
   manage: boolean;
   edit: () => void;
 };
@@ -483,7 +477,8 @@ export function Option({
   remove,
   mark,
   variant,
-  order,
+  quote,
+  isRevision,
   manage,
   edit,
   onRecipe,
@@ -509,13 +504,14 @@ export function Option({
                   {t("Baseline", "საბაზო")}
                 </button>
               )}
-              <button
-                onClick={duplicate}
-                title={t("Duplicate and compare", "დუბლირება და შედარება")}
-              >
-                <Copy size={15} />
-                {!multi && t("Compare", "შედარება")}
-              </button>
+              {multi && (
+                <button
+                  onClick={duplicate}
+                  title={t("Duplicate and compare", "დუბლირება და შედარება")}
+                >
+                  <Copy size={15} />
+                </button>
+              )}
               {multi && (
                 <button
                   aria-label={t("Remove option", "ვარიანტის წაშლა")}
@@ -624,9 +620,14 @@ export function Option({
               </p>
             )}
             {manage && (
-              <button onClick={edit}>
-                {t("Edit a copy", "ასლის რედაქტირება")}
-              </button>
+              <div className="ds-tools">
+                <button onClick={edit}>
+                  {t("Edit a copy", "ასლის რედაქტირება")}
+                </button>
+                <button disabled={busy} onClick={variant}>
+                  {t("Save shared template", "საერთო შაბლონის შენახვა")}
+                </button>
+              </div>
             )}
           </details>
         </section>
@@ -813,25 +814,16 @@ export function Option({
             <b>{t("Incomplete estimate", "არასრული შეფასება")}</b>
           )}
           <div className="ds-tools">
-            <button type="button" disabled={busy} onClick={variant}>
-              {t("Save variant", "ვარიანტის შენახვა")}
-            </button>
             <button
               type="button"
               disabled={busy || !result.valid}
               className="ds-main"
-              onClick={() => result.valid && order(false, result.order.sale)}
+              onClick={() => result.valid && quote(result.order.sale)}
             >
               <FilePlus2 size={14} />
-              {t("Quote", "შეთავაზება")}
-            </button>
-            <button
-              type="button"
-              disabled={busy || !result.valid}
-              onClick={() => result.valid && order(true, result.order.sale)}
-            >
-              <ShoppingBag size={14} />
-              {t("Create order", "შეკვეთის შექმნა")}
+              {isRevision
+                ? t("Review revision", "ახალი ვერსიის გადამოწმება")
+                : t("Quote", "შეთავაზება")}
             </button>
           </div>
         </div>

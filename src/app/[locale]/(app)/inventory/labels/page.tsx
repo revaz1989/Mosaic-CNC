@@ -1,3 +1,4 @@
+import { inventoryUser } from "../access";
 import { setRequestLocale, getTranslations } from "next-intl/server";
 import { getSlabsForLabels } from "@/server/services/inventory.service";
 import { PrintButton } from "@/components/inventory/print-button";
@@ -12,6 +13,7 @@ export default async function LabelsPage({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
+  await inventoryUser(locale);
   const sp = await searchParams;
   const t = await getTranslations();
 
@@ -74,7 +76,9 @@ export default async function LabelsPage({
                       size="sm"
                     />
                   </div>
-                  <span className="font-mono text-sm font-bold">{s.slabCode}</span>
+                  <span className="font-mono text-sm font-bold">
+                    {s.slabCode}
+                  </span>
                   <span className="text-xs">
                     {s.material.name}
                     {s.material.color ? ` / ${s.material.color}` : ""}

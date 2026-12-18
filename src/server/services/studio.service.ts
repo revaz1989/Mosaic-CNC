@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/db";
+import { linkRevision } from "./revisions";
 import {
   getCompanyProfile,
   getCostingRates,
@@ -12,6 +14,7 @@ import {
   builtInId,
   configSchema,
   reference,
+  matchesDesign,
   standard,
   type Shape,
   type Catalog,
@@ -22,14 +25,26 @@ import {
   type Source,
   type Review,
 } from "@/lib/studio/model";
-import { calculate, presentation, type Price } from "@/lib/studio/price";
+import {
+  calculate,
+  presentation,
+  type Price,
+  type PublicOption,
+} from "@/lib/studio/price";
 import { scanDesign, finalize } from "@/lib/studio/import";
 import type { Prisma } from "@/generated/prisma";
 
 function json(value: unknown): Prisma.InputJsonValue {
   return JSON.parse(JSON.stringify(value));
 }
-export async function studioCatalog(): Promise<Catalog> {
+export async function studioCatalog(ownJobId?: string): Promise<Catalog> {
+  const available: Prisma.SlabWhereInput = {
+    reservedJobId: null,
+    status: { in: ["IN_STOCK", "PARTLY_USED"] },
+  };
+  const stock: Prisma.SlabWhereInput = ownJobId
+    ? { OR: [available, { status: "RESERVED", reservedJobId: ownJobId }] }
+    : available;
   const [rates, machine, company, supplies, stones] = await Promise.all([
     getCostingRates(),
     getMachineProfile(),
@@ -44,7 +59,7 @@ export async function studioCatalog(): Promise<Catalog> {
         color: true,
         slabs: {
           where: {
-            status: { in: ["IN_STOCK", "PARTLY_USED"] },
+            ...stock,
             remainingUsableAreaM2: { gt: 0 },
           },
           select: {
@@ -197,7 +212,7 @@ export async function variants(ds: Design[], catalog: Catalog) {
             ?.materialId ?? "";
       });
     }
-    if (config.version === d.version && config.items.length === d.parts.length)
+    if (matchesDesign(config, d))
       result.push({
         id: v.id,
         name: v.name,
@@ -208,7 +223,7 @@ export async function variants(ds: Design[], catalog: Catalog) {
 }
 export async function boards(ownerId: string) {
   const rows = await prisma.studioBoard.findMany({
-    where: { ownerId },
+    where: { ownerId, id: { not: previewSlot(ownerId) } },
     orderBy: { createdAt: "desc" },
   });
   return rows.flatMap((row) => {
@@ -270,12 +285,7 @@ export async function createDesign(source: Source, review: Review) {
       parts,
       legacy: false,
     };
-  } else
-    shape = finalize(
-      scanDesign(source),
-      review,
-      source.kind === "manual" ? source.count : undefined,
-    );
+  } else shape = finalize(scanDesign(source), review);
   const saved = await prisma.$transaction(async (tx) =>
     tx.pattern.create({
       data: patternData(shape, await nextPatternCode(tx), source),
@@ -285,13 +295,7 @@ export async function createDesign(source: Source, review: Review) {
 }
 export async function storeVariant(name: string, config: Config) {
   const d = (await designs([config.design]))[0];
-  if (
-    !d ||
-    d.version !== config.version ||
-    d.parts.length !== config.items.length ||
-    !d.thicknesses.includes(config.mm)
-  )
-    throw Error("stale");
+  if (!d || !matchesDesign(config, d)) throw Error("stale");
   return prisma.$transaction(async (tx) => {
     if (config.design === builtInId)
       await tx.pattern.upsert({
@@ -321,10 +325,10 @@ export async function storeVariant(name: string, config: Config) {
     return { id: variant.id, name, config: { ...config, title: name } };
   });
 }
-export async function resolveBoard(board: Board) {
+export async function resolveBoard(board: Board, ownJobId?: string) {
   const [ds, catalog] = await Promise.all([
     designs(board.options.map((c) => c.design)),
-    studioCatalog(),
+    studioCatalog(ownJobId),
   ]);
   return board.options.map((c) => {
     const d = ds.find((d) => d.id === c.design);
@@ -334,13 +338,81 @@ export async function resolveBoard(board: Board) {
     return { d, c, price, catalog };
   });
 }
-export async function storeBoard(ownerId: string, name: string, board: Board) {
-  const row = await prisma.studioBoard.create({
-    data: { ownerId, name, options: json(board) },
-  });
+export async function storeBoard(
+  ownerId: string,
+  name: string,
+  board: Board,
+  updateId?: string,
+) {
+  if (updateId === previewSlot(ownerId)) throw Error("invalid");
+  const data = { name, options: json(board) };
+  const row = updateId
+    ? await prisma.studioBoard.update({
+        where: { id: updateId, ownerId },
+        data,
+      })
+    : await prisma.studioBoard.create({ data: { ownerId, ...data } });
   return { id: row.id, name, board };
 }
+// One temporary slot per owner. A fresh token prevents an old presentation URL
+// from showing a different client's options after the next preview.
+const previewSlot = (ownerId: string) => "preview:" + ownerId;
+type Preview = {
+  token: string;
+  draft: Board;
+  presentation: { base: number; options: PublicOption[] };
+};
+export async function storePreview(
+  ownerId: string,
+  draft: Board,
+  expected: number[],
+  ownJobId?: string,
+) {
+  const rows = await resolveBoard(draft, ownJobId);
+  if (
+    expected.length !== rows.length ||
+    rows.some((r, i) => r.price.order.sale !== expected[i])
+  )
+    return null;
+  const id = previewSlot(ownerId);
+  const token = "preview-" + randomUUID();
+  const data: Preview = {
+    token,
+    draft,
+    presentation: {
+      base: draft.base,
+      options: rows.map((r) => presentation(r.d, r.c, r.price)),
+    },
+  };
+  const options = json(data);
+  await prisma.studioBoard.upsert({
+    where: { id, ownerId },
+    create: { id, ownerId, name: "Preview", options },
+    update: { options },
+  });
+  return token;
+}
+async function readPreview(ownerId: string, token: string) {
+  const row = await prisma.studioBoard.findFirst({
+    where: { ownerId, id: previewSlot(ownerId) },
+    select: { options: true },
+  });
+  const saved = row?.options as Preview | undefined;
+  return saved?.token === token ? saved : null;
+}
+export async function previewDraft(ownerId: string, token: string) {
+  const saved = await readPreview(ownerId, token);
+  const parsed = boardSchema.safeParse(saved?.draft);
+  return parsed.success ? parsed.data : null;
+}
 export async function clientBoard(ownerId: string, id: string) {
+  if (id.startsWith("preview-")) {
+    const saved = await readPreview(ownerId, id);
+    if (!saved) return null;
+    const { base, options } = saved.presentation;
+    return { base, options };
+  }
+  if (id === previewSlot(ownerId)) return null;
   const row = await prisma.studioBoard.findFirst({ where: { ownerId, id } });
   if (!row) return null;
   const board = boardSchema.parse(row.options);
@@ -350,6 +422,20 @@ export async function clientBoard(ownerId: string, id: string) {
     options: rows.map((r) => presentation(r.d, r.c, r.price)),
   };
 }
+export function canReviseStudioQuote(quote: {
+  status: string;
+  nextQuote: unknown;
+  amendmentOrderId: string | null;
+  orderStatus?: string;
+}) {
+  return (
+    !quote.nextQuote &&
+    !["COMPLETED", "CANCELLED"].includes(quote.orderStatus ?? "") &&
+    (["DRAFT", "SENT", "ACCEPTED"].includes(quote.status) ||
+      (!!quote.amendmentOrderId &&
+        ["REJECTED", "CANCELLED", "EXPIRED"].includes(quote.status)))
+  );
+}
 export async function studioQuote(
   userId: string,
   locale: string,
@@ -358,6 +444,7 @@ export async function studioQuote(
   c: Config,
   p: Price,
   catalog: Catalog,
+  previousQuoteId?: string,
 ) {
   return prisma.$transaction(async (tx) => {
     const quoteNumber = await nextQuoteNumber(tx);
@@ -403,6 +490,7 @@ export async function studioQuote(
         calculationOutput: json(p),
       },
     });
+    if (previousQuoteId) await linkRevision(tx, previousQuoteId, row.id);
     return row.id;
   });
 }

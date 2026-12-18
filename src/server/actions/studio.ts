@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requirePermission } from "@/lib/auth/current-user";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
+import { getQuote } from "@/server/services/quote.service";
 import { getCostingRates } from "@/server/services/settings.service";
 import {
   recipeSchema,
@@ -16,8 +17,10 @@ import {
   createDesign,
   storeVariant,
   storeBoard,
+  storePreview,
   resolveBoard,
   studioQuote,
+  canReviseStudioQuote,
 } from "@/server/services/studio.service";
 
 const name = z.string().trim().min(1).max(160);
@@ -43,22 +46,52 @@ export async function saveStudioVariant(title: string, value: unknown) {
 export async function saveStudioBoard(
   title: string,
   value: unknown,
-  present = false,
+  updateId?: string,
 ) {
   const user = await requirePermission("QUOTES_CREATE");
   const board = boardSchema.parse(value);
-  if (present) await resolveBoard(board);
-  return storeBoard(user.id, name.parse(title), board);
+  return storeBoard(
+    user.id,
+    name.parse(title),
+    board,
+    name.optional().parse(updateId),
+  );
+}
+
+async function revisionJob(previousQuoteId?: string) {
+  if (previousQuoteId === undefined) return undefined;
+  const old = await getQuote(name.parse(previousQuoteId));
+  if (!old || !canReviseStudioQuote(old)) throw Error("stale");
+  return old.orderJobId;
+}
+
+export async function previewStudio(
+  value: unknown,
+  expected: number[],
+  previousQuoteId?: string,
+) {
+  const user = await requirePermission("QUOTES_CREATE");
+  return storePreview(
+    user.id,
+    boardSchema.parse(value),
+    z.array(z.number().positive()).parse(expected),
+    await revisionJob(previousQuoteId),
+  );
 }
 export async function quoteStudio(
   value: unknown,
   customer: string,
   locale: string,
   expected: number,
+  previousQuoteId?: string,
 ) {
   const user = await requirePermission("QUOTES_CREATE");
   const config = configSchema.parse(value);
-  const [r] = await resolveBoard({ options: [config], base: 0, locked: false });
+  const previous = name.optional().parse(previousQuoteId);
+  const [r] = await resolveBoard(
+    { options: [config], base: 0, locked: false },
+    await revisionJob(previous),
+  );
   if (r.price.order.sale !== expected) return null;
   const id = await studioQuote(
     user.id,
@@ -68,6 +101,7 @@ export async function quoteStudio(
     r.c,
     r.price,
     r.catalog,
+    previous,
   );
   revalidatePath("/[locale]/quotes", "page");
   return id;

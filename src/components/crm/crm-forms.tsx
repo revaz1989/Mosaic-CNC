@@ -21,7 +21,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-const QUOTE_STATUS_ACTIONS = ["SENT", "REJECTED", "EXPIRED", "CANCELLED"] as const;
+const QUOTE_STATUS_ACTIONS = [
+  "SENT",
+  "REJECTED",
+  "EXPIRED",
+  "CANCELLED",
+] as const;
 const textareaClass =
   "flex min-h-20 w-full rounded-md border border-[var(--color-input)] bg-[var(--color-background)] px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]";
 
@@ -59,7 +64,10 @@ export function NewCustomerForm({ locale }: { locale: string }) {
         <Input id="notes" name="notes" />
       </div>
       {state.error ? (
-        <p className="text-sm text-[var(--color-destructive)] md:col-span-2" role="alert">
+        <p
+          className="text-sm text-[var(--color-destructive)] md:col-span-2"
+          role="alert"
+        >
           {t(state.error)}
         </p>
       ) : null}
@@ -119,7 +127,9 @@ export function EditCustomerForm({
         />
       </div>
       <div className="flex flex-col gap-2">
-        <Label htmlFor={`${idPrefix}-contactName`}>{t("crm.contactName")}</Label>
+        <Label htmlFor={`${idPrefix}-contactName`}>
+          {t("crm.contactName")}
+        </Label>
         <Input
           id={`${idPrefix}-contactName`}
           name="contactName"
@@ -170,7 +180,10 @@ export function EditCustomerForm({
         />
       </div>
       {state.error ? (
-        <p className="text-sm text-[var(--color-destructive)] md:col-span-2" role="alert">
+        <p
+          className="text-sm text-[var(--color-destructive)] md:col-span-2"
+          role="alert"
+        >
           {t(state.error)}
         </p>
       ) : null}
@@ -218,13 +231,23 @@ export function QuoteStatusControls({
         </Button>
       ))}
       {state.error ? (
-        <span className="text-sm text-[var(--color-destructive)]">{t(state.error)}</span>
+        <span className="text-sm text-[var(--color-destructive)]">
+          {t(state.error)}
+        </span>
       ) : null}
     </form>
   );
 }
 
-export function AcceptQuoteButton({ id, locale }: { id: string; locale: string }) {
+export function AcceptQuoteButton({
+  id,
+  locale,
+  amendment,
+}: {
+  id: string;
+  locale: string;
+  amendment?: boolean;
+}) {
   const t = useTranslations();
   const [state, formAction, pending] = useActionState<CrmFormState, FormData>(
     acceptQuoteAction,
@@ -235,10 +258,16 @@ export function AcceptQuoteButton({ id, locale }: { id: string; locale: string }
       <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="id" value={id} />
       <Button type="submit" disabled={pending}>
-        {t("crm.acceptCreateOrder")}
+        {amendment
+          ? locale === "ka"
+            ? "ვერსიის დამტკიცება"
+            : "Approve revision"
+          : t("crm.acceptCreateOrder")}
       </Button>
       {state.error ? (
-        <span className="ml-2 text-sm text-[var(--color-destructive)]">{t(state.error)}</span>
+        <span className="ml-2 text-sm text-[var(--color-destructive)]">
+          {t(state.error)}
+        </span>
       ) : null}
     </form>
   );
@@ -268,7 +297,10 @@ export function OrderStatusControls({
     return s === "CANCELLED" ? ("destructive" as const) : ("default" as const);
   }
   const visibleStatuses = current
-    ? [current, ...nextOrderStatuses(current as (typeof ORDER_STATUSES)[number])]
+    ? [
+        current,
+        ...nextOrderStatuses(current as (typeof ORDER_STATUSES)[number]),
+      ]
     : ORDER_STATUSES;
   return (
     <form action={formAction} className="flex flex-wrap items-center gap-2">
@@ -289,7 +321,9 @@ export function OrderStatusControls({
         </Button>
       ))}
       {state.error ? (
-        <span className="text-sm text-[var(--color-destructive)]">{t(state.error)}</span>
+        <span className="text-sm text-[var(--color-destructive)]">
+          {t(state.error)}
+        </span>
       ) : null}
     </form>
   );
@@ -315,7 +349,9 @@ export function CreateJobFromOrderButton({
         {t("crm.createJob")}
       </Button>
       {state.error ? (
-        <span className="ml-2 text-sm text-[var(--color-destructive)]">{t(state.error)}</span>
+        <span className="ml-2 text-sm text-[var(--color-destructive)]">
+          {t(state.error)}
+        </span>
       ) : null}
     </form>
   );
@@ -331,16 +367,19 @@ export function CreateInvoiceFromOrderForm({
   today: string;
 }) {
   const t = useTranslations();
-  const [state, formAction, pending] = useActionState<FinanceFormState, FormData>(
-    createInvoiceFromOrderAction,
-    {},
-  );
+  const [state, formAction, pending] = useActionState<
+    FinanceFormState,
+    FormData
+  >(createInvoiceFromOrderAction, {});
   return (
     <form action={formAction} className="flex flex-wrap items-end gap-3">
       <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="orderId" value={orderId} />
       <div className="flex flex-col gap-1">
-        <Label htmlFor="invoice-date" className="text-xs text-[var(--color-muted-foreground)]">
+        <Label
+          htmlFor="invoice-date"
+          className="text-xs text-[var(--color-muted-foreground)]"
+        >
           {t("invoice.date")}
         </Label>
         <Input

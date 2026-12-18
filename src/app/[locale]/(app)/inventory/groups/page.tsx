@@ -1,6 +1,6 @@
 import { setRequestLocale, getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
-import { getCurrentUser } from "@/lib/auth/current-user";
+import { inventoryUser } from "../access";
 import { hasPermission } from "@/lib/permissions";
 import {
   listGroups,
@@ -27,14 +27,11 @@ export default async function GroupsPage({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
+  const user = await inventoryUser(locale);
 
-  const [t, user, groups] = await Promise.all([
-    getTranslations(),
-    getCurrentUser(),
-    listGroups(),
-  ]);
-  const canCreate = user ? hasPermission(user.role, "SLABS_CREATE") : false;
-  const canDelete = user ? hasPermission(user.role, "SLABS_EDIT") : false;
+  const [t, groups] = await Promise.all([getTranslations(), listGroups()]);
+  const canCreate = hasPermission(user.role, "SLABS_CREATE");
+  const canDelete = hasPermission(user.role, "SLABS_EDIT");
   const [materials, suppliers] = canCreate
     ? await Promise.all([materialOptions(), supplierOptions()])
     : [[], []];
@@ -75,7 +72,9 @@ export default async function GroupsPage({
                     {t("inventory.slabsInGroup")}
                   </TableHead>
                   {canDelete ? (
-                    <TableHead className="text-right">{t("common.actions")}</TableHead>
+                    <TableHead className="text-right">
+                      {t("common.actions")}
+                    </TableHead>
                   ) : null}
                 </TableRow>
               </TableHeader>
@@ -92,7 +91,9 @@ export default async function GroupsPage({
                     </TableCell>
                     <TableCell>{g.name ?? "—"}</TableCell>
                     <TableCell>{g.batchCode ?? "—"}</TableCell>
-                    <TableCell className="text-right">{g._count.slabs}</TableCell>
+                    <TableCell className="text-right">
+                      {g._count.slabs}
+                    </TableCell>
                     {canDelete ? (
                       <TableCell className="text-right">
                         <DeleteButton

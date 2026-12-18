@@ -1,111 +1,99 @@
+import { redirect } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import {
-  TrendingUp,
-  Landmark,
-  FileText,
+  ArrowRight,
+  ClipboardList,
   Factory,
   Layers,
-  History,
+  Plus,
+  ScanLine,
+  Wallet,
+  type LucideIcon,
 } from "lucide-react";
-import { getCurrentUser } from "@/lib/auth/current-user";
-import { hasPermission } from "@/lib/permissions";
 import { Link } from "@/i18n/navigation";
-import {
-  getDashboardStats,
-  getLatestMovements,
-  getMoneyPulse,
-  getTaxAlerts,
-  getInventoryHealth,
-  getSalesPipeline,
-  getProductionSummary,
-  type MoneyPulse,
-  type TaxAlerts,
-  type InventoryHealth,
-  type SalesPipeline,
-  type ProductionSummary,
-} from "@/server/services/dashboard.service";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
-import { formatCurrency, formatDateTime, formatNumber } from "@/lib/format";
+import { getCurrentUser } from "@/lib/auth/current-user";
+import { formatDate, formatNumber } from "@/lib/format";
+import { hasPermission } from "@/lib/permissions";
+import { phase, phaseTitles } from "@/lib/production/workflow";
+import { getToday } from "@/server/services/dashboard.service";
 
-// Bounded, labelled panel with a coloured icon — gives each metric group a
-// clear visual identity instead of one long undifferentiated page.
-function Section({
-  icon,
-  iconClass,
-  headerClass,
+type Task = {
+  href: string;
+  label: string;
+  detail: string;
+  urgent?: boolean;
+};
+
+function WorkList({
   title,
-  link,
-  children,
+  rows,
+  more,
 }: {
-  icon: React.ReactNode;
-  iconClass: string;
-  headerClass?: string;
   title: string;
-  link?: { href: string; label: string };
-  children: React.ReactNode;
+  rows: Task[];
+  more: string;
 }) {
-  return (
-    <section
-      className="overflow-hidden rounded-xl border-[3px] bg-[var(--color-card)]"
-      style={{ borderColor: "#000" }}
-    >
-      <div
-        className={`flex items-center justify-between gap-2 border-b border-[var(--color-border)] px-4 py-2.5 ${headerClass ?? ""}`}
+  if (!rows.length) return null;
+  const items = rows.map(({ href, label, detail, urgent }) => (
+    <li key={href}>
+      <Link
+        href={href}
+        className="group flex items-center justify-between gap-4 rounded-md px-3 py-3 hover:bg-stone-50"
       >
-        <div className="flex items-center gap-2">
-          <span className={`flex size-7 items-center justify-center rounded-md ${iconClass}`}>
-            {icon}
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="break-words font-medium text-[#193b36] group-hover:underline">
+            {label}
           </span>
-          <h2 className="text-sm font-semibold">{title}</h2>
-        </div>
-        {link ? (
-          <Link
-            href={link.href}
-            className="text-xs font-medium text-[var(--color-primary)] hover:underline"
-          >
-            {link.label}
-          </Link>
-        ) : null}
-      </div>
-      <div className="p-4">{children}</div>
+          <span className={urgent ? "text-amber-900" : "text-slate-600"}>
+            {detail}
+          </span>
+        </span>
+        <ArrowRight
+          className="size-4 shrink-0 text-slate-500 group-hover:text-[#193b36]"
+          aria-hidden
+        />
+      </Link>
+    </li>
+  ));
+
+  return (
+    <section className="rounded-xl border bg-white p-2 text-sm">
+      <h2 className="px-3 py-2 font-semibold">{title}</h2>
+      <ul className="divide-y">{items.slice(0, 5)}</ul>
+      {items.length > 5 && (
+        <details>
+          <summary className="cursor-pointer px-3 py-2 font-medium text-[#193b36]">
+            {more} ({items.length - 5})
+          </summary>
+          <ul className="divide-y">{items.slice(5)}</ul>
+        </details>
+      )}
     </section>
   );
 }
 
-// Compact KPI tile (replaces the oversized Cards).
-function Metric({
+function Shortcut({
+  href,
   label,
   value,
-  tone,
-  hint,
+  icon: Icon,
 }: {
+  href: string;
   label: string;
-  value: string;
-  tone?: "positive" | "alert";
-  hint?: string;
+  value?: string;
+  icon: LucideIcon;
 }) {
-  const color =
-    tone === "positive"
-      ? "text-[var(--color-primary)]"
-      : tone === "alert"
-        ? "text-[var(--color-destructive)]"
-        : "";
   return (
-    <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2">
-      <p className="text-xs text-[var(--color-muted-foreground)]">{label}</p>
-      <p className={`text-lg font-semibold tabular-nums ${color}`}>{value}</p>
-      {hint ? (
-        <p className="text-[11px] text-[var(--color-muted-foreground)]">{hint}</p>
-      ) : null}
-    </div>
+    <Link
+      href={href}
+      className="flex flex-wrap items-center gap-2 px-4 py-3 text-sm hover:bg-stone-50"
+    >
+      <Icon className="size-4 text-[#193b36]" aria-hidden />
+      {label}
+      <span className="ml-auto font-semibold tabular-nums">
+        {value ?? <ArrowRight className="size-4" aria-hidden />}
+      </span>
+    </Link>
   );
 }
 
@@ -116,298 +104,270 @@ export default async function DashboardPage({
 }) {
   const { locale } = await params;
   setRequestLocale(locale);
-
-  const t = await getTranslations();
   const user = await getCurrentUser();
-  const canFinance = user ? hasPermission(user.role, "FINANCE_VIEW") : false;
-  const canTax = user ? hasPermission(user.role, "TAX_VIEW") : false;
-  const canSlabs = user ? hasPermission(user.role, "SLABS_VIEW") : false;
-  const canQuotes = user ? hasPermission(user.role, "QUOTES_VIEW") : false;
-  const canJobs = user ? hasPermission(user.role, "JOBS_VIEW") : false;
+  if (!user) redirect(`/${locale}/login`);
+  if (user.mustChangePassword) redirect(`/${locale}/change-password`);
+  if (user.role === "CLIENT") redirect(`/${locale}/portal`);
 
-  const [stats, movements, money, tax, health, sales, production] = await Promise.all([
-    getDashboardStats(),
-    getLatestMovements(),
-    canFinance ? getMoneyPulse() : Promise.resolve<MoneyPulse | null>(null),
-    canTax ? getTaxAlerts() : Promise.resolve<TaxAlerts | null>(null),
-    canSlabs ? getInventoryHealth() : Promise.resolve<InventoryHealth | null>(null),
-    canQuotes ? getSalesPipeline() : Promise.resolve<SalesPipeline | null>(null),
-    canJobs ? getProductionSummary() : Promise.resolve<ProductionSummary | null>(null),
+  const ka = locale === "ka";
+  const [t, { production, sales, stock, tax }] = await Promise.all([
+    getTranslations(),
+    getToday(user.role),
   ]);
-
-  const cur = (v: string, c: string) => formatCurrency(v, c, locale);
+  const canQuote = hasPermission(user.role, "QUOTES_CREATE");
+  const canReceive = hasPermission(user.role, "SLABS_CREATE");
+  const more = ka ? "სხვა ჩანაწერები" : "Show more";
+  const now = new Date();
+  const stalled: Task[] = (production?.stalled ?? []).map((job) => ({
+    href:
+      job.pendingQuoteId && sales
+        ? `/quotes/${job.pendingQuoteId}`
+        : `/production/jobs/${job.id}`,
+    label: job.jobNumber,
+    detail: job.pendingQuoteId
+      ? ka
+        ? "ცვლილება დამტკიცებას ელოდება"
+        : "Awaiting approval of a revised quote"
+      : t("jobStatus.CUTTING_STOPPED"),
+    urgent: true,
+  }));
+  const queue = production?.next ?? [];
+  for (const job of queue) {
+    if (job.shortage)
+      stalled.push({
+        href: `/production/jobs/${job.id}`,
+        label: job.jobNumber,
+        detail: ka
+          ? "დაჯავშნილი მასალა არასაკმარისია"
+          : "Insufficient reserved stock",
+        urgent: true,
+      });
+  }
+  function taskLabel(job: (typeof queue)[number]) {
+    if (job.step === "deliver") return t("projectStage.DELIVERY");
+    if (job.step === "install") return t("projectStage.INSTALLATION");
+    if (job.step === "handover") return ka ? "ჩაბარება" : "Handover";
+    if (job.step === "first")
+      return ka ? "პირველი ფილის შემოწმება" : "Check the first tile";
+    if (
+      job.step === "pack" &&
+      job.cureUntil &&
+      Date.parse(job.cureUntil) > now.getTime()
+    ) {
+      const until = new Intl.DateTimeFormat(ka ? "ka-GE" : "en-GB", {
+        timeZone: "Asia/Tbilisi",
+        day: "numeric",
+        month: "short",
+        hour: "numeric",
+        minute: "2-digit",
+      }).format(new Date(job.cureUntil));
+      return (ka ? "გაშრობის დასრულება · " : "Curing ends · ") + until;
+    }
+    return phaseTitles(ka)[phase(job.step)] ?? t(`jobStatus.${job.status}`);
+  }
+  const jobs: Task[] = queue
+    .filter((job) => !job.shortage)
+    .map((job) => ({
+      href: `/production/jobs/${job.id}`,
+      label: [job.jobNumber, job.order?.orderNumber]
+        .filter(Boolean)
+        .join(" · "),
+      detail: taskLabel(job),
+    }));
+  const ready: Task[] = (sales?.ready ?? []).map((order) => ({
+    href: `/orders/${order.id}`,
+    label: order.orderNumber,
+    detail: order.customer?.displayName ?? t("orderStatus.READY"),
+  }));
+  const unavailable: Task[] = (stock?.unavailable ?? []).map((item) => ({
+    href: `/inventory/slabs?materialId=${encodeURIComponent(item.id)}`,
+    label: item.name,
+    detail: ka ? "ხელმისაწვდომია 0 მ²" : "0 m² available",
+  }));
+  const empty =
+    !stalled.length && !jobs.length && !ready.length && !unavailable.length;
+  const today = new Intl.DateTimeFormat(ka ? "ka-GE" : "en-GB", {
+    timeZone: "Asia/Tbilisi",
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  }).format(now);
+  const day = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Tbilisi",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
 
   return (
-    <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-2xl font-bold">{t("dashboard.title")}</h1>
-        {user&&hasPermission(user.role,"QUOTES_CREATE")&&<Link className="mt-3 mb-2 inline-flex rounded-lg bg-[#193b36] px-4 py-2 text-sm font-semibold text-white" href="/calculator">Design Studio · {locale==="ka"?"კალკულატორი":"Calculator"} →</Link>}
-        {user ? (
-          <p className="text-sm text-[var(--color-muted-foreground)]">
-            {t("dashboard.welcome")}, {user.name}
-          </p>
-        ) : null}
-      </div>
+    <div className="mx-auto max-w-6xl space-y-6">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight text-[#193b36]">
+            {ka ? "დღეს" : "Today"}
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">{today}</p>
+        </div>
+        {(canQuote || canReceive) && (
+          <Link
+            href={canQuote ? "/calculator" : "/inventory/slabs/new"}
+            className="inline-flex items-center gap-2 rounded-lg bg-[#193b36] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#27584f]"
+          >
+            <Plus className="size-4" aria-hidden />
+            {canQuote ? t("costing.newQuote") : t("inventory.newSlab")}
+          </Link>
+        )}
+      </header>
 
-      {/* Money pulse — this month (FINANCE_VIEW) */}
-      {money ? (
-        <Section
-          icon={<TrendingUp className="size-4" />}
-          iconClass="bg-emerald-50 text-emerald-600"
-          headerClass="bg-emerald-50/60"
-          title={t("dashboard.moneyTitle")}
-          link={{ href: "/finance", label: t("dashboard.viewFinance") }}
-        >
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Metric
-              label={t("dashboard.revenue")}
-              value={cur(money.revenueNet, money.currency)}
-              hint={t("dashboard.entriesCount", { count: money.revenueCount })}
-            />
-            <Metric label={t("dashboard.expenses")} value={cur(money.expenseNet, money.currency)} />
-            <Metric
-              label={t("dashboard.profit")}
-              value={cur(money.grossProfit, money.currency)}
-              tone={Number(money.grossProfit) >= 0 ? "positive" : "alert"}
-            />
-            <Metric label={t("dashboard.margin")} value={`${money.marginPercent}%`} />
-          </div>
-        </Section>
-      ) : null}
-
-      {/* Tax & compliance (TAX_VIEW) */}
-      {tax ? (
-        <Section
-          icon={<Landmark className="size-4" />}
-          iconClass="bg-amber-50 text-amber-600"
-          headerClass="bg-amber-50/60"
-          title={t("dashboard.taxTitle")}
-          link={{ href: "/finance/taxes", label: t("dashboard.viewTaxes") }}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-background)] px-3 py-2">
-            <div>
-              <p className="text-sm font-medium">{t("dashboard.vatThreshold")}</p>
-              <p className="text-xs text-[var(--color-muted-foreground)]">
-                {cur(tax.threshold.turnover, tax.currency)} /{" "}
-                {cur(String(tax.threshold.threshold), tax.currency)} · {tax.threshold.percent}%
-              </p>
-            </div>
-            <Badge
-              variant={tax.threshold.status === "over" ? "destructive" : "secondary"}
-              className={tax.threshold.status === "near" ? "bg-[var(--color-warning)] text-white" : ""}
-            >
-              {t(`dashboard.vat_${tax.threshold.status}`)}
-            </Badge>
-          </div>
-
-          {tax.returns.length === 0 ? (
-            <p className="mt-3 text-sm text-[var(--color-muted-foreground)]">
-              {t("dashboard.noReturns")}
-            </p>
-          ) : (
-            <Table className="mt-2">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("dashboard.type")}</TableHead>
-                  <TableHead>{t("dashboard.period")}</TableHead>
-                  <TableHead>{t("dashboard.due")}</TableHead>
-                  <TableHead className="text-right">{t("dashboard.amount")}</TableHead>
-                  <TableHead>{t("common.status")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {tax.returns.map((r) => (
-                  <TableRow key={r.id}>
-                    <TableCell>
-                      <Badge variant="outline">{t(`taxReturnType.${r.type}`)}</Badge>
-                    </TableCell>
-                    <TableCell className="font-mono text-sm">{r.period}</TableCell>
-                    <TableCell
-                      className={`whitespace-nowrap text-sm ${
-                        r.overdue ? "font-medium text-[var(--color-destructive)]" : ""
-                      }`}
-                    >
-                      {formatDateTime(new Date(r.dueDate), locale)}
-                      {r.overdue ? ` · ${t("dashboard.overdue")}` : ""}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {cur(r.amountDue, tax.currency)}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="secondary">{t(`taxReturnStatus.${r.status}`)}</Badge>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(290px,35%)]">
+        <div className="space-y-4">
+          <WorkList
+            title={t("dashboard.needsAttention")}
+            rows={stalled}
+            more={more}
+          />
+          <WorkList
+            title={
+              ka
+                ? "მზადაა ჩასაბარებლად"
+                : "Orders ready for delivery or handover"
+            }
+            rows={ready}
+            more={more}
+          />
+          <WorkList
+            title={ka ? "წარმოების რიგი" : "Production queue"}
+            rows={jobs}
+            more={more}
+          />
+          <WorkList
+            title={
+              ka
+                ? "თავისუფალი ფილები არ არის"
+                : "Materials without available slabs"
+            }
+            rows={unavailable}
+            more={more}
+          />
+          {empty && (
+            <section className="space-y-3 rounded-xl border bg-white p-5 text-sm">
+              {hasPermission(user.role, "AUDIT_VIEW") && !stock ? (
+                <Link href="/settings/audit" className="font-medium underline">
+                  {t("nav.audit")}
+                </Link>
+              ) : (
+                <p>
+                  {ka
+                    ? "ამჟამად წარმოებისა და მარაგის რიგი ცარიელია."
+                    : "No production or stock tasks are waiting."}
+                </p>
+              )}
+              {hasPermission(user.role, "STAFF_MESSAGES") && (
+                <Link
+                  href="/messages"
+                  className="block text-[#193b36] underline"
+                >
+                  {t("nav.messages")}
+                </Link>
+              )}
+            </section>
           )}
-        </Section>
-      ) : null}
-
-      {/* Sales pipeline (QUOTES_VIEW) */}
-      {sales ? (
-        <Section
-          icon={<FileText className="size-4" />}
-          iconClass="bg-blue-50 text-blue-600"
-          headerClass="bg-blue-50/60"
-          title={t("dashboard.salesTitle")}
-          link={{ href: "/quotes", label: t("dashboard.viewQuotes") }}
-        >
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Metric label={t("dashboard.openQuotes")} value={formatNumber(sales.openQuotes, locale, 0)} />
-            <Metric label={t("dashboard.pipelineValue")} value={cur(sales.pipelineValue, sales.currency)} />
-            <Metric label={t("dashboard.acceptedThisMonth")} value={formatNumber(sales.acceptedThisMonth, locale, 0)} />
-            <Metric label={t("dashboard.openOrders")} value={formatNumber(sales.openOrders, locale, 0)} />
-          </div>
-          {sales.openOrders > 0 ? (
-            <div className="mt-3 flex flex-wrap gap-2">
-              {sales.ordersByStatus
-                .filter((s) => s.count > 0)
-                .map((s) => (
-                  <Badge key={s.status} variant="secondary">
-                    {t(`orderStatus.${s.status}`)}: {s.count}
-                  </Badge>
-                ))}
-            </div>
-          ) : null}
-        </Section>
-      ) : null}
-
-      {/* Production (JOBS_VIEW) */}
-      {production ? (
-        <Section
-          icon={<Factory className="size-4" />}
-          iconClass="bg-violet-50 text-violet-600"
-          headerClass="bg-violet-50/60"
-          title={t("dashboard.productionTitle")}
-          link={{ href: "/production/jobs", label: t("dashboard.viewProjects") }}
-        >
-          <div className="grid grid-cols-3 gap-3">
-            <Metric label={t("dashboard.activeJobs")} value={formatNumber(production.activeJobs, locale, 0)} />
-            <Metric
-              label={t("dashboard.needsAttention")}
-              value={formatNumber(production.needsAttention, locale, 0)}
-              tone={production.needsAttention > 0 ? "alert" : undefined}
-            />
-            <Metric label={t("dashboard.completedThisMonth")} value={formatNumber(production.completedThisMonth, locale, 0)} />
-          </div>
-          {production.byStatus.length > 0 ? (
-            <div className="mt-3 flex flex-wrap gap-2">
-              {production.byStatus.map((s) => (
-                <Badge key={s.status} variant="secondary">
-                  {t(`jobStatus.${s.status}`)}: {s.count}
-                </Badge>
-              ))}
-            </div>
-          ) : null}
-        </Section>
-      ) : null}
-
-      {/* Inventory (summary + health) */}
-      <Section
-        icon={<Layers className="size-4" />}
-        iconClass="bg-slate-100 text-slate-600"
-        headerClass="bg-slate-50"
-        title={t("nav.inventory")}
-        link={{ href: "/inventory/slabs", label: t("dashboard.viewSlabs") }}
-      >
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          <Metric label={t("dashboard.totalSlabs")} value={formatNumber(stats.totalSlabs, locale, 0)} />
-          <Metric label={t("dashboard.inStock")} value={formatNumber(stats.inStock, locale, 0)} />
-          <Metric label={t("dashboard.partlyUsed")} value={formatNumber(stats.partlyUsed, locale, 0)} />
-          <Metric label={t("dashboard.consumed")} value={formatNumber(stats.consumed, locale, 0)} />
-          <Metric label={t("dashboard.totalStockValue")} value={cur(stats.totalStockValue, stats.currency)} />
         </div>
 
-        {health ? (
-          <>
-            <p className="mb-2 mt-4 text-xs font-semibold uppercase tracking-wide text-[var(--color-muted-foreground)]">
-              {t("dashboard.inventoryHealth")}
-            </p>
-            <div className="grid grid-cols-3 gap-3">
-              <Metric
-                label={t("dashboard.remnantArea")}
-                value={`${formatNumber(health.remnantAreaM2, locale)} m²`}
-                hint={t("dashboard.remnantCount", { count: health.remnantCount })}
-              />
-              <Metric label={t("dashboard.reserved")} value={formatNumber(health.reservedCount, locale, 0)} />
-              <Metric
-                label={t("dashboard.outOfStock")}
-                value={formatNumber(health.outOfStockCount, locale, 0)}
-                tone={health.outOfStockCount > 0 ? "alert" : undefined}
-              />
+        {(production || sales || stock || tax) && (
+          <aside className="space-y-4">
+            <div className="divide-y overflow-hidden rounded-xl border bg-white">
+              {sales && (
+                <Shortcut
+                  icon={ClipboardList}
+                  href="/orders"
+                  label={t("dashboard.openOrders")}
+                  value={formatNumber(sales.count, locale)}
+                />
+              )}
+              {production && (
+                <Shortcut
+                  icon={Factory}
+                  href="/production/jobs"
+                  label={t("dashboard.activeJobs")}
+                  value={formatNumber(production.count, locale)}
+                />
+              )}
+              {stock && (
+                <>
+                  <Shortcut
+                    icon={Layers}
+                    href="/inventory/slabs"
+                    label={ka ? "ხელმისაწვდომი მარაგი" : "Available stock"}
+                    value={`${formatNumber(stock.available._sum.remainingUsableAreaM2?.toString() ?? 0, locale)} m²`}
+                  />
+                  <Shortcut
+                    icon={Layers}
+                    href="/inventory/slabs?status=RESERVED"
+                    label={t("dashboard.reserved")}
+                    value={`${formatNumber(stock.reserved._sum.remainingUsableAreaM2?.toString() ?? 0, locale)} m²`}
+                  />
+                  <Shortcut
+                    icon={ScanLine}
+                    href="/inventory/scan"
+                    label={t("inventory.scanSlab")}
+                  />
+                </>
+              )}
+              {hasPermission(user.role, "FINANCE_VIEW") && (
+                <Shortcut
+                  icon={Wallet}
+                  href="/finance"
+                  label={t("nav.finance")}
+                />
+              )}
             </div>
-
-            {health.lowStock.length > 0 ? (
-              <div className="mt-3">
-                <p className="mb-1 text-xs font-medium text-[var(--color-muted-foreground)]">
-                  {t("dashboard.lowStock")}
-                </p>
-                <ul className="divide-y divide-[var(--color-border)] text-sm">
-                  {health.lowStock.map((m) => {
-                    const out = Number(m.remainingM2) <= 0;
+            {tax &&
+              (tax.threshold.status !== "ok" || tax.returns.length > 0) && (
+                <section className="rounded-xl border bg-white p-4 text-sm">
+                  <h2 className="font-semibold">
+                    <Link className="hover:underline" href="/finance/taxes">
+                      {t("nav.taxReturns")}
+                    </Link>
+                  </h2>
+                  {tax.threshold.status !== "ok" && (
+                    <Link
+                      href="/finance/taxes"
+                      className="mt-3 block text-amber-900 hover:underline"
+                    >
+                      {t("dashboard.vatThreshold")} · {tax.threshold.percent}%
+                    </Link>
+                  )}
+                  {tax.returns.map((item) => {
+                    const overdue =
+                      item.dueDate.toISOString().slice(0, 10) < day;
                     return (
-                      <li key={m.id} className="flex items-center justify-between py-1.5">
-                        <span>{m.name}</span>
+                      <Link
+                        key={item.id}
+                        href="/finance/taxes"
+                        className="mt-3 block hover:underline"
+                      >
+                        {t(`taxReturnType.${item.type}`)} · {item.period}
                         <span
                           className={
-                            out
-                              ? "font-medium text-[var(--color-destructive)]"
-                              : "text-[var(--color-muted-foreground)]"
+                            overdue
+                              ? "block text-red-800"
+                              : "block text-slate-600"
                           }
                         >
-                          {out ? t("dashboard.outLabel") : `${formatNumber(m.remainingM2, locale)} m²`}
+                          {overdue
+                            ? t("dashboard.overdue")
+                            : t("dashboard.due")}{" "}
+                          · {formatDate(item.dueDate, locale)}
                         </span>
-                      </li>
+                      </Link>
                     );
                   })}
-                </ul>
-              </div>
-            ) : null}
-          </>
-        ) : null}
-      </Section>
-
-      {/* Latest movements */}
-      <Section
-        icon={<History className="size-4" />}
-        iconClass="bg-slate-100 text-slate-600"
-        headerClass="bg-slate-50"
-        title={t("dashboard.latestMovements")}
-      >
-        {movements.length === 0 ? (
-          <p className="text-sm text-[var(--color-muted-foreground)]">
-            {t("dashboard.noMovements")}
-          </p>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{t("common.createdAt")}</TableHead>
-                <TableHead>{t("inventory.slabCode")}</TableHead>
-                <TableHead>{t("common.status")}</TableHead>
-                <TableHead className="text-right">{t("inventory.remainingArea")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {movements.map((m) => (
-                <TableRow key={m.id}>
-                  <TableCell className="whitespace-nowrap text-[var(--color-muted-foreground)]">
-                    {formatDateTime(m.createdAt, locale)}
-                  </TableCell>
-                  <TableCell className="font-mono">{m.slabCode}</TableCell>
-                  <TableCell>
-                    <Badge variant="secondary">{t(`movementType.${m.movementType}`)}</Badge>
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {m.areaAfterM2 ? formatNumber(m.areaAfterM2, locale) : "—"}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+                </section>
+              )}
+          </aside>
         )}
-      </Section>
+      </div>
     </div>
   );
 }

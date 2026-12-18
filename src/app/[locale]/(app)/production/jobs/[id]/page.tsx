@@ -1,421 +1,391 @@
 import { notFound, redirect } from "next/navigation";
 import { setRequestLocale, getTranslations } from "next-intl/server";
-import { ArrowLeft, Shapes } from "lucide-react";
+import { ArrowLeft, Clock, PackageCheck, ShieldAlert } from "lucide-react";
 import { Link } from "@/i18n/navigation";
-import { getCurrentUser } from "@/lib/auth/current-user";
+import { getProtectedUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
+import { getJob } from "@/server/services/production.service";
 import {
-  getJob,
-  findRemnantMatches,
-} from "@/server/services/production.service";
-import { materialOptions } from "@/server/services/catalog.service";
-import { patternOptions } from "@/server/services/pattern.service";
-import {
-  areProjectStagesResolved,
-  JOB_TRANSITIONS,
-  isTerminalJobStatus,
-  type JobStatus,
-} from "@/lib/validation/production";
+  nextStep,
+  phase,
+  phaseTitles,
+  readWorkflow,
+} from "@/lib/production/workflow";
+import { isTerminalJobStatus } from "@/lib/validation/production";
+import { presentation } from "@/lib/studio/price";
+import type { Shape } from "@/lib/studio/model";
 import { JobStatusBadge } from "@/components/production/job-status-badge";
 import {
-  JobStatusControls,
-  JobConsumeForm,
-  RemnantFinder,
-} from "@/components/production/production-forms";
-import { ProjectStages } from "@/components/production/project-stages";
-import {
-  ProjectQuantityForm,
-  ProjectDesignForm,
-} from "@/components/production/project-controls";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { formatCurrency, formatDateTime, formatNumber } from "@/lib/format";
-import { Decimal } from "@/lib/decimal";
-import {
-  workingDays,
-  currentStageKind,
-} from "@/lib/production/schedule";
+  ProjectStages,
+  WorkshopActions,
+} from "@/components/production/project-stages";
+import { PrintSheet } from "@/components/production/project-controls";
+import { Mosaic } from "@/components/studio/preview";
+import "@/components/studio/studio.css";
+import { Card } from "@/components/ui/card";
+import { formatCurrency, formatNumber } from "@/lib/format";
 
 export default async function JobDetailPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ locale: string; id: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { locale, id } = await params;
   setRequestLocale(locale);
-  const sp = await searchParams;
-
-  const user = await getCurrentUser();
-  if (!user || !hasPermission(user.role, "JOBS_VIEW")) {
-    redirect(`/${locale}/dashboard`);
-  }
-
-  const [t, job, materials, patterns] = await Promise.all([
-    getTranslations(),
-    getJob(id),
-    materialOptions(),
-    patternOptions(),
-  ]);
+  const user = await getProtectedUser();
+  if (!user || !hasPermission(user.role, "JOBS_VIEW"))
+    redirect("/" + locale + "/dashboard");
+  const [t, job] = await Promise.all([getTranslations(), getJob(id)]);
   if (!job) notFound();
-
+  const ka = locale === "ka";
+  const l = (en: string, geo: string) => (ka ? geo : en);
+  const num = (value: number) => formatNumber(value, locale);
+  const date = (value: Date | string) =>
+    new Date(value).toLocaleString(ka ? "ka-GE" : "en-GB", {
+      timeZone: "Asia/Tbilisi",
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  const closed = isTerminalJobStatus(job.status);
   const canManage = hasPermission(user.role, "JOBS_MANAGE");
-  const isTerminal = isTerminalJobStatus(job.status as JobStatus);
-  const stagesResolved = areProjectStagesResolved(job.stages);
-  const allowedJobTransitions = JOB_TRANSITIONS[job.status as JobStatus].filter(
-    (status) => status !== "COMPLETED" || stagesResolved,
-  );
-  const reqArea = typeof sp.reqArea === "string" ? sp.reqArea : undefined;
-  const matId = typeof sp.matId === "string" ? sp.matId : undefined;
-  const remnants =
-    reqArea && Number(reqArea) > 0
-      ? await findRemnantMatches({
-          materialId: matId || null,
-          requiredAreaM2: Number(reqArea),
-        })
-      : [];
-
-  const tileQty = job.tileQuantity ?? 0;
-  const perTilePrice = job.quote?.quotedPrice
-    ? new Decimal(job.quote.quotedPrice.toString()).div(job.quote.studioQuantity??1).toString()
+  const canQuote = hasPermission(user.role, "QUOTES_VIEW");
+  const flow = readWorkflow(job.workflow);
+  const step = nextStep(job.status, flow);
+  const active = phase(step);
+  const snapshot = job.snapshot;
+  const option = snapshot
+    ? presentation(snapshot.design, snapshot.studio.config, snapshot.price)
     : null;
-  const currency = job.quote?.currency ?? "GEL";
-  const totalPrice =
-    job.quote?.studioQuantity ? job.quote.quotedPrice.toString() : perTilePrice && tileQty > 0
-      ? new Decimal(perTilePrice).mul(tileQty).toString()
-      : null;
-  const patternGeo = (job.pattern?.geometry ?? {}) as unknown as { svg?: string;studio?:import("@/lib/studio/model").Shape };
-
-  const currentStage = currentStageKind(job.stages);
-  const plannedMinutes = job.plannedDurationMinutes ?? null;
-  const plannedHours = plannedMinutes ? plannedMinutes / 60 : null;
-  const plannedDays = plannedMinutes ? workingDays(plannedMinutes) : null;
-
+  const geo = job.pattern?.geometry as unknown as {
+    studio?: Shape;
+    svg?: string;
+  } | null;
+  const count = job.tileQuantity;
+  const quote = job.quote;
+  const pending = !!job.pendingQuoteId;
+  const materialUsage = job.consumptions.filter(
+    (c) => !job.approvedAt || c.createdAt >= job.approvedAt,
+  );
+  const ready = !!flow.packedAt && !closed;
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <Button asChild variant="ghost" size="sm">
-          <Link href="/production/jobs">
-            <ArrowLeft className="size-4" />
-            {t("common.back")}
-          </Link>
-        </Button>
+    <div className="flex min-w-0 flex-col gap-4">
+      <header className="flex flex-wrap items-center gap-3">
+        <Link
+          className="no-print rounded-lg border p-2"
+          aria-label={t("common.back")}
+          href="/production/jobs"
+        >
+          <ArrowLeft className="size-4" />
+        </Link>
         <h1 className="font-mono text-2xl font-bold">{job.jobNumber}</h1>
-        <JobStatusBadge status={job.status} label={t(`jobStatus.${job.status}`)} />
-        {job.quote ? (
-          <span className="text-sm text-[var(--color-muted-foreground)]">
-            {t("production.fromQuote")}: {job.quote.quoteNumber}
-          </span>
-        ) : null}
-      </div>
-
-      {job.notes ? <p className="text-sm">{job.notes}</p> : null}
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("project.design")}</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <div className="flex items-start gap-4">
-              <div className="flex size-28 shrink-0 items-center justify-center overflow-hidden rounded-md border border-[var(--color-border)] bg-white p-2">
-                {patternGeo.studio?.parts?.length ? (
-                  <svg width="96" height="96" viewBox={patternGeo.studio.box.join(" ")}>
-                    {patternGeo.studio.parts.map((p,i)=><path key={i} fillRule="evenodd" fill={["#80604e","#30333a","#e6dfcf"][i%3]} d={p.paths.join(" ")}/>)}
-                  </svg>
-                ) : patternGeo.svg ? (
-                  <svg width="96" height="96"><image width="96" height="96" href={"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(patternGeo.svg)}/></svg>
-                ) : (
-                  <Shapes className="size-8 text-[var(--color-muted-foreground)]/40" />
-                )}
-              </div>
-              {job.pattern ? (
-                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-                  <dt className="text-[var(--color-muted-foreground)]">
-                    {t("costing.patternCode")}
-                  </dt>
-                  <dd className="font-mono">{job.pattern.code}</dd>
-                  <dt className="text-[var(--color-muted-foreground)]">
-                    {t("costing.patternName")}
-                  </dt>
-                  <dd>{job.pattern.name}</dd>
-                  <dt className="text-[var(--color-muted-foreground)]">
-                    {t("costing.figureArea")}
-                  </dt>
-                  <dd>
-                    {formatNumber(job.pattern.figureAreaM2?.toString() ?? "0", locale)} m²
-                  </dd>
-                  <dt className="text-[var(--color-muted-foreground)]">
-                    {t("costing.pieces")}
-                  </dt>
-                  <dd>{job.pattern.pieceCount}</dd>
-                </dl>
-              ) : (
-                <p className="text-sm text-[var(--color-muted-foreground)]">
-                  {t("project.noDesign")}
-                </p>
-              )}
-            </div>
-            {canManage && !isTerminal ? (
-              <ProjectDesignForm
-                jobId={job.id}
-                locale={locale}
-                patternId={job.patternId}
-                patterns={patterns.map((p) => ({
-                  id: p.id,
-                  code: p.code,
-                  name: p.name,
-                }))}
-              />
-            ) : null}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("project.pricing")}</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            {canManage && !isTerminal ? (
-              <ProjectQuantityForm
-                jobId={job.id}
-                locale={locale}
-                quantity={job.tileQuantity}
-                plannedDurationMinutes={job.plannedDurationMinutes}
-              />
-            ) : null}
-            {perTilePrice ? (
-              <dl className="grid grid-cols-2 gap-y-1 text-sm">
-                <dt className="text-[var(--color-muted-foreground)]">
-                  {t("project.perTile")}
-                </dt>
-                <dd className="text-right">
-                  {formatCurrency(perTilePrice, currency, locale)}
-                </dd>
-                <dt className="text-[var(--color-muted-foreground)]">
-                  {t("project.tileQuantity")}
-                </dt>
-                <dd className="text-right">{formatNumber(tileQty, locale, 0)}</dd>
-                <dt className="mt-1 border-t border-[var(--color-border)] pt-1 font-medium">
-                  {t("project.total")}
-                </dt>
-                <dd className="mt-1 border-t border-[var(--color-border)] pt-1 text-right font-medium">
-                  {totalPrice ? formatCurrency(totalPrice, currency, locale) : "—"}
-                </dd>
-              </dl>
-            ) : (
-              <p className="text-sm text-[var(--color-muted-foreground)]">
-                {t("project.noQuote")}
-              </p>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("project.stages")}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ProjectStages
-            jobId={job.id}
-            locale={locale}
-            canManage={canManage && !isTerminal}
-            stages={job.stages.map((s) => ({
-              id: s.id,
-              kind: s.kind,
-              status: s.status,
-              startedAt: s.startedAt ? s.startedAt.toISOString() : null,
-              completedAt: s.completedAt ? s.completedAt.toISOString() : null,
-              quantity: s.quantity,
-              version: s.version,
-            }))}
-          />
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("project.schedule")}</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
-            <div className="flex flex-col">
-              <dt className="text-[var(--color-muted-foreground)]">
-                {t("project.plannedTime")}
-              </dt>
-              <dd className="text-lg font-semibold">
-                {plannedHours == null
-                  ? t("project.notSet")
-                  : `${formatNumber(plannedHours, locale, 1)} ${t("project.hoursUnit")}`}
-              </dd>
-              <dd className="text-xs text-[var(--color-muted-foreground)]">
-                {t("project.userPlannedTime")}
-              </dd>
-            </div>
-            <div className="flex flex-col">
-              <dt className="text-[var(--color-muted-foreground)]">
-                {t("project.plannedWorkingDays")}
-              </dt>
-              <dd className="text-lg font-semibold">
-                {plannedDays == null
-                  ? t("project.notSet")
-                  : `${plannedDays} ${t("project.workingDays")}`}
-              </dd>
-              <dd className="text-xs text-[var(--color-muted-foreground)]">
-                {t("project.plannedWorkingDaysHint")}
-              </dd>
-            </div>
-            <div className="flex flex-col">
-              <dt className="text-[var(--color-muted-foreground)]">
-                {t("project.currentStage")}
-              </dt>
-              <dd className="text-lg font-semibold">
-                {job.stages.length === 0
-                  ? "—"
-                  : currentStage
-                    ? t(`projectStage.${currentStage}`)
-                    : t("project.completed")}
-              </dd>
-            </div>
-          </dl>
-          <p className="text-xs text-[var(--color-muted-foreground)]">
-            {t("project.scheduleNote")}
-          </p>
-        </CardContent>
-      </Card>
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("production.advanceStatus")}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {canManage ? (
-              <JobStatusControls
-                id={job.id}
-                version={job.version}
-                locale={locale}
-                allowed={allowedJobTransitions}
-              />
-            ) : (
-              <p className="text-sm text-[var(--color-muted-foreground)]">
-                {t("errors.forbidden")}
-              </p>
-            )}
-          </CardContent>
-        </Card>
-
-        {canManage && !isTerminal ? (
-          <Card>
-            <CardHeader>
-              <CardTitle>{t("production.recordConsumption")}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <JobConsumeForm jobId={job.id} locale={locale} />
-            </CardContent>
-          </Card>
-        ) : null}
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("production.remnantSuggestions")}</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <RemnantFinder
-            materials={materials.map((m) => ({ id: m.id, name: m.name }))}
-            current={{ matId, reqArea }}
-          />
-          {reqArea && Number(reqArea) > 0 ? (
-            remnants.length === 0 ? (
-              <p className="text-sm text-[var(--color-muted-foreground)]">
-                {t("production.noMatches")}
-              </p>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t("inventory.slabCode")}</TableHead>
-                    <TableHead>{t("inventory.material")}</TableHead>
-                    <TableHead className="text-right">{t("inventory.remainingArea")}</TableHead>
-                    <TableHead className="text-right">{t("production.leftover")}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {remnants.map((r) => (
-                    <TableRow key={r.id}>
-                      <TableCell className="font-mono">
-                        <Link href={`/inventory/slabs/${r.id}`} className="text-[var(--color-primary)] hover:underline">
-                          {r.slabCode}
-                        </Link>
-                      </TableCell>
-                      <TableCell>{r.materialName}</TableCell>
-                      <TableCell className="text-right">
-                        {formatNumber(r.remainingUsableAreaM2, locale)} m²
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {formatNumber(r.leftoverM2, locale)} m²
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )
-          ) : null}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("production.consumptions")}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {job.consumptions.length === 0 ? (
-            <p className="text-sm text-[var(--color-muted-foreground)]">
-              {t("production.noConsumptions")}
-            </p>
+        <JobStatusBadge
+          status={job.status}
+          label={ready ? t("orderStatus.READY") : t("jobStatus." + job.status)}
+        />
+        {job.order &&
+          (canQuote ? (
+            <Link
+              className="text-sm text-primary underline"
+              href={"/orders/" + job.orderId}
+            >
+              {job.order.orderNumber}
+            </Link>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("common.createdAt")}</TableHead>
-                  <TableHead>{t("inventory.slabCode")}</TableHead>
-                  <TableHead>{t("inventory.material")}</TableHead>
-                  <TableHead className="text-right">{t("inventory.consumeArea")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {job.consumptions.map((c) => (
-                  <TableRow key={c.id}>
-                    <TableCell className="whitespace-nowrap text-[var(--color-muted-foreground)]">
-                      {formatDateTime(c.createdAt, locale)}
-                    </TableCell>
-                    <TableCell className="font-mono">
-                      <Link href={`/inventory/slabs/${c.slabId}`} className="text-[var(--color-primary)] hover:underline">
-                        {c.slab.slabCode}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{c.slab.material.name}</TableCell>
-                    <TableCell className="text-right">
-                      {formatNumber(c.areaUsedM2.toString(), locale)} m²
-                    </TableCell>
-                  </TableRow>
+            <span className="text-sm">{job.order.orderNumber}</span>
+          ))}
+        {quote && (
+          <span className="text-sm text-muted-foreground">
+            {quote.quoteNumber} · v{quote.revision}
+          </span>
+        )}
+        <div className="ml-auto">
+          <PrintSheet label={l("Print job sheet", "სამუშაო ფურცლის ბეჭდვა")} />
+        </div>
+      </header>
+      {pending && (
+        <div
+          role="alert"
+          className="flex gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950"
+        >
+          <ShieldAlert className="size-5 shrink-0" />
+          <p>
+            {l(
+              "On hold for approval. Do not cut or use stock. The last approved design is shown below.",
+              "პროექტი შეჩერებულია ცვლილების დამტკიცებამდე. არ გაჭრათ და არ გამოიყენოთ მარაგი. ქვემოთ ნაჩვენებია ბოლო დამტკიცებული დიზაინი.",
+            )}
+            {canQuote && (
+              <Link
+                className="ml-2 underline"
+                href={"/quotes/" + job.pendingQuoteId}
+              >
+                {l("Review revision", "ცვლილების ნახვა")}
+              </Link>
+            )}
+          </p>
+        </div>
+      )}
+      {!closed && <ProjectStages step={step} ka={ka} />}
+      {job.notes && <p className="text-sm">{job.notes}</p>}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+        <div className="grid min-w-0 gap-4">
+          <Card className="grid min-w-0 gap-3 p-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <p className="font-mono text-xs text-muted-foreground">
+                  {snapshot?.design.code ?? job.pattern?.code}
+                </p>
+                <h2 className="text-lg font-semibold">
+                  {option?.name ?? job.pattern?.name ?? t("project.noDesign")}
+                </h2>
+              </div>
+              <p className="text-lg font-semibold">
+                {count ?? "—"} {l("tiles", "ფილა")}
+              </p>
+            </div>
+            {option && snapshot ? (
+              <>
+                <p className="text-sm">
+                  {num(option.width)} × {num(option.height)} × {num(option.mm)}{" "}
+                  mm · {num(option.actual)} m² ·{" "}
+                  {num(snapshot.price.pieces * option.quantity)}{" "}
+                  {l("pieces", "დეტალი")}
+                </p>
+                {/* Only the assembly drawing crosses the client boundary, never the quote or rates. */}
+                <div className="ds">
+                  <Mosaic
+                    ka={ka}
+                    view={{
+                      box: option.box,
+                      repeat: option.repeat,
+                      grout: option.grout,
+                      width: option.width,
+                      height: option.height,
+                      installed: false,
+                      dimensions: true,
+                      labels: true,
+                      gap: option.gap,
+                      parts: option.parts,
+                      legacyImage: snapshot.design.legacyImage,
+                    }}
+                  />
+                </div>
+                <div className="flex flex-wrap gap-4 text-sm">
+                  <span>
+                    {l("Waterjet", "წყლის ჭავლით ჭრა")} ·{" "}
+                    {Math.ceil(snapshot.price.machineMinutes)} {l("min", "წთ")}
+                  </span>
+                  <span>
+                    {l("Assembly", "აწყობა")} ·{" "}
+                    {Math.ceil(snapshot.price.assemblyMinutes)} {l("min", "წთ")}
+                  </span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm [&_td]:py-2 [&_th]:py-2 [&_tr]:border-t">
+                    <thead>
+                      <tr>
+                        <th>{l("Part", "დეტალი")}</th>
+                        <th>{t("inventory.material")}</th>
+                        <th>{l("Per tile", "ფილაზე")}</th>
+                        <th>{l("Batch", "პარტია")}</th>
+                        <th>{l("Cut, m", "ჭრა, მ")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {snapshot.price.details.map((p, i) => (
+                        <tr key={i}>
+                          <td className="font-mono">{p.key}</td>
+                          <td>{p.name}</td>
+                          <td>{num(p.count)}</td>
+                          <td>{num(p.count * option.quantity)}</td>
+                          <td>{num((p.cut * option.quantity) / 1000)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            ) : geo?.studio?.parts?.length ? (
+              <svg
+                className="mx-auto max-h-60 w-full"
+                viewBox={geo.studio.box.join(" ")}
+                aria-label={t("project.design")}
+              >
+                {geo.studio.parts.map((part, i) => (
+                  <path
+                    key={i}
+                    d={part.paths.join(" ")}
+                    fillRule="evenodd"
+                    fill="#e0ddd7"
+                    stroke="#514e46"
+                    strokeWidth={0.5}
+                  />
                 ))}
-              </TableBody>
-            </Table>
+              </svg>
+            ) : geo?.svg ? (
+              <svg className="h-56 w-full">
+                <image
+                  width="100%"
+                  height="100%"
+                  href={
+                    "data:image/svg+xml;charset=utf-8," +
+                    encodeURIComponent(geo.svg)
+                  }
+                />
+              </svg>
+            ) : null}
+            {canQuote && quote && (
+              <Link
+                className="no-print text-sm text-primary underline"
+                href={"/quotes/" + quote.id}
+              >
+                {l("Offer", "შეთავაზება")} · {quote.quoteNumber} ·{" "}
+                {formatCurrency(
+                  option?.total ?? quote.quotedPrice.toString(),
+                  quote.currency,
+                  locale,
+                )}
+              </Link>
+            )}
+          </Card>
+          {snapshot && (
+            <Card className="grid gap-3 p-4 text-sm">
+              <h2 className="font-semibold">
+                {l("Stone requirements", "საჭირო ქვა")} · {option?.mm} mm
+              </h2>
+              {snapshot.price.consumption.map((s) => {
+                const held = job.reserved.filter((r) => r.materialId === s.id);
+                const used = materialUsage
+                  .filter((c) => c.slab.materialId === s.id)
+                  .reduce((a, c) => a + Number(c.areaUsedM2), 0);
+                const shortage =
+                  s.required -
+                  used -
+                  held.reduce((a, r) => a + Number(r.remainingUsableAreaM2), 0);
+                return (
+                  <div key={s.id} className="grid gap-1 border-t pt-2">
+                    <p className="font-medium">
+                      {s.name} · {num(s.required)} m²
+                    </p>
+                    {!pending && !job.stockReady && shortage > 1e-8 && (
+                      <p className="text-destructive">
+                        {l("Short by", "დანაკლისი")}{" "}
+                        {num(Math.ceil(shortage * 10000 - 1e-8) / 10000)} m²
+                      </p>
+                    )}
+                    {held.map((r) => (
+                      <p key={r.slabCode}>
+                        <span className="font-mono">{r.slabCode}</span> ·{" "}
+                        {num(Number(r.remainingUsableAreaM2))} m² ·{" "}
+                        {l("Reserved", "დაჯავშნილია")}{" "}
+                        {r.location && " · " + r.location}
+                      </p>
+                    ))}
+                    {used > 0 && (
+                      <p>
+                        {l("Used", "გამოყენებულია")} · {num(used)} m²
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </Card>
           )}
-        </CardContent>
-      </Card>
+        </div>
+        <div className="grid min-w-0 gap-4">
+          {!closed && !pending && canManage && (
+            <Card className="no-print grid gap-4 p-4">
+              <h2 className="font-semibold">
+                {active === 4
+                  ? l("Handover", "ჩაბარება")
+                  : phaseTitles(ka)[active]}
+              </h2>
+              <WorkshopActions
+                job={job}
+                ka={ka}
+                admin={user.role === "ADMIN"}
+                canConsume={hasPermission(user.role, "SLABS_CONSUME")}
+              />
+            </Card>
+          )}
+          <Card className="grid gap-3 p-4 text-sm">
+            <h2 className="flex items-center gap-2 font-semibold">
+              <Clock className="size-4" />
+              {l("Production record", "წარმოების ჩანაწერი")}
+            </h2>
+            {job.plannedDurationMinutes && (
+              <p>
+                {t("project.plannedTime")} ·{" "}
+                {num(job.plannedDurationMinutes / 60)} {l("h", "სთ")}
+              </p>
+            )}
+            {flow.cam && <p className="break-words">DXF / CAM · {flow.cam}</p>}
+            {flow.preparedAt && (
+              <p>
+                {t("projectStage.TEMPLATES")} · {flow.templates} ·{" "}
+                {date(flow.preparedAt)}
+              </p>
+            )}
+            {flow.firstTileAt && (
+              <p>
+                {l("First tile approved", "პირველი ფილა დამტკიცებულია")} ·{" "}
+                {date(flow.firstTileAt)}
+              </p>
+            )}
+            {flow.cureUntil && (
+              <p>
+                {l("Curing ends", "გაშრობის დასრულება")} ·{" "}
+                {date(flow.cureUntil)}
+              </p>
+            )}
+            {flow.packedAt && (
+              <p>
+                <PackageCheck className="mr-1 inline size-4" />
+                {flow.accepted} {l("packed", "შეფუთულია")} · {flow.recuts}{" "}
+                {l("recuts", "ხელახლა მოჭრილი")} · {date(flow.packedAt)}
+              </p>
+            )}
+            {flow.cancellation && <p>{flow.cancellation}</p>}
+            <details open={closed}>
+              <summary className="cursor-pointer font-medium">
+                {t("project.stages")}
+              </summary>
+              {job.stages.map((s) => (
+                <div key={s.id} className="my-2 border-t pt-2">
+                  <div className="flex flex-wrap justify-between gap-1">
+                    <span>
+                      {t("projectStage." + s.kind)} {s.quantity ?? ""}
+                    </span>
+                    <span>{t("projectStageStatus." + s.status)}</span>
+                  </div>
+                  {s.startedAt && (
+                    <p className="text-xs text-muted-foreground">
+                      {date(s.startedAt)}{" "}
+                      {s.completedAt && "– " + date(s.completedAt)}
+                    </p>
+                  )}
+                  {s.notes && <p>{s.notes}</p>}
+                </div>
+              ))}
+            </details>
+            {job.consumptions.length > 0 && (
+              <div className="grid gap-2">
+                <h3 className="font-medium">{t("production.consumptions")}</h3>
+                {job.consumptions.map((c) => (
+                  <div key={c.id} className="border-t pt-2">
+                    <p>
+                      <span className="font-mono">{c.slab.slabCode}</span> ·{" "}
+                      {c.slab.material.name} · {num(Number(c.areaUsedM2))} m²
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {date(c.createdAt)} {c.notes}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+      </div>
     </div>
   );
 }

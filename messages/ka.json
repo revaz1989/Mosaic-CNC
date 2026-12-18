@@ -169,6 +169,7 @@
     "completedThisMonth": "დასრულდა ამ თვეში"
   },
   "roles": {
+    "CLIENT": "კლიენტი",
     "ADMIN": "ადმინისტრატორი",
     "IT": "IT",
     "SHOP_SALES": "გაყიდვები",

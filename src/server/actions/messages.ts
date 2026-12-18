@@ -2,13 +2,16 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireUser } from "@/lib/auth/current-user";
+import { requirePermission } from "@/lib/auth/current-user";
 import { isAppError } from "@/lib/errors";
 import {
   sendMessage,
   getOrCreateDirectConversation,
 } from "@/server/services/message.service";
-import { sendMessageSchema, startConversationSchema } from "@/lib/validation/message";
+import {
+  sendMessageSchema,
+  startConversationSchema,
+} from "@/lib/validation/message";
 import { routing, type AppLocale } from "@/i18n/routing";
 
 function getLocale(formData: FormData): AppLocale {
@@ -29,15 +32,18 @@ export async function sendMessageAction(
 ): Promise<MessageFormState> {
   const locale = getLocale(formData);
   try {
-    const user = await requireUser();
+    const user = await requirePermission("STAFF_MESSAGES");
     const conversationId = String(formData.get("conversationId") ?? "").trim();
     const parsed = sendMessageSchema.safeParse({ body: formData.get("body") });
-    if (!conversationId || !parsed.success) return { error: "errors.validationError" };
+    if (!conversationId || !parsed.success)
+      return { error: "errors.validationError" };
     await sendMessage(conversationId, user.id, parsed.data.body);
     revalidatePath(`/${locale}/messages`);
     return { ok: true };
   } catch (error) {
-    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+    return {
+      error: isAppError(error) ? error.messageKey : "errors.internalError",
+    };
   }
 }
 
@@ -48,14 +54,19 @@ export async function startConversationAction(
   const locale = getLocale(formData);
   let conversationId: string;
   try {
-    const user = await requireUser();
+    const user = await requirePermission("STAFF_MESSAGES");
     const parsed = startConversationSchema.safeParse({
       recipientId: formData.get("recipientId"),
     });
     if (!parsed.success) return { error: "errors.validationError" };
-    conversationId = await getOrCreateDirectConversation(user.id, parsed.data.recipientId);
+    conversationId = await getOrCreateDirectConversation(
+      user.id,
+      parsed.data.recipientId,
+    );
   } catch (error) {
-    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+    return {
+      error: isAppError(error) ? error.messageKey : "errors.internalError",
+    };
   }
   redirect(`/${locale}/messages/${conversationId}`);
 }
