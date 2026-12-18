@@ -15,10 +15,8 @@ import { isTerminalJobStatus } from "@/lib/validation/production";
 import { presentation } from "@/lib/studio/price";
 import type { Shape } from "@/lib/studio/model";
 import { JobStatusBadge } from "@/components/production/job-status-badge";
-import {
-  ProjectStages,
-  WorkshopActions,
-} from "@/components/production/project-stages";
+import { ProjectStages } from "@/components/production/stage-path";
+import { WorkshopActions } from "@/components/production/project-stages";
 import { PrintSheet } from "@/components/production/project-controls";
 import { Mosaic } from "@/components/studio/preview";
 import "@/components/studio/studio.css";
@@ -51,7 +49,7 @@ export default async function JobDetailPage({
   const canQuote = hasPermission(user.role, "QUOTES_VIEW");
   const flow = readWorkflow(job.workflow);
   const step = nextStep(job.status, flow);
-  const active = phase(step);
+  const active = step === "cut" ? 1 : phase(step);
   const snapshot = job.snapshot;
   const option = snapshot
     ? presentation(snapshot.design, snapshot.studio.config, snapshot.price)
@@ -73,6 +71,7 @@ export default async function JobDetailPage({
         <Link
           className="no-print rounded-lg border p-2"
           aria-label={t("common.back")}
+          title={l("Return to projects", "პროექტების დაფაზე დაბრუნება")}
           href="/production/jobs"
         >
           <ArrowLeft className="size-4" />
@@ -104,6 +103,8 @@ export default async function JobDetailPage({
       </header>
       {pending && (
         <div
+          id="revision"
+          style={{ scrollMarginTop: 80 }}
           role="alert"
           className="flex gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950"
         >
@@ -124,11 +125,38 @@ export default async function JobDetailPage({
           </p>
         </div>
       )}
-      {!closed && <ProjectStages step={step} ka={ka} />}
+      {step !== "cancelled" && (
+        <ProjectStages
+          key={job.version}
+          ka={ka}
+          initial={new Date().getTime()}
+          state={{
+            step,
+            until: flow.cureUntil ?? null,
+            needsUsage: false,
+            hold: pending
+              ? "approval"
+              : !job.approved
+                ? "mismatch"
+                : !job.stockReady && ["prepare", "cut", "resume"].includes(step)
+                  ? "stock"
+                  : step === "resume"
+                    ? "paused"
+                    : null,
+          }}
+          records={job.stages.map((s) => ({
+            kind: s.kind,
+            status: s.status,
+            start: s.startedAt?.toISOString() ?? null,
+            finish: s.completedAt?.toISOString() ?? null,
+          }))}
+        />
+      )}
+
       {job.notes && <p className="text-sm">{job.notes}</p>}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="grid min-w-0 gap-4">
-          <Card className="grid min-w-0 gap-3 p-4">
+          <Card id="drawing" className="grid min-w-0 gap-3 p-4 scroll-mt-20">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <p className="font-mono text-xs text-muted-foreground">
@@ -252,6 +280,19 @@ export default async function JobDetailPage({
               <h2 className="font-semibold">
                 {l("Stone requirements", "საჭირო ქვა")} · {option?.mm} mm
               </h2>
+              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                <span>
+                  <i className="mr-1 inline-block size-2 rounded-full bg-[#20756b]" />
+                  {l("Used", "გამოყენებულია")}
+                </span>
+                <span>
+                  <i className="mr-1 inline-block size-2 rounded-full bg-[#8aadc8]" />
+                  {l("Reserved", "დაჯავშნილია")}
+                </span>
+                <span>
+                  {l("Relative to required area", "საჭირო ფართობთან შედარებით")}
+                </span>
+              </div>
               {snapshot.price.consumption.map((s) => {
                 const held = job.reserved.filter((r) => r.materialId === s.id);
                 const used = materialUsage
@@ -266,6 +307,32 @@ export default async function JobDetailPage({
                     <p className="font-medium">
                       {s.name} · {num(s.required)} m²
                     </p>
+                    {s.required > 0 && (
+                      <div
+                        className="my-1 flex h-2 overflow-hidden rounded-full bg-stone-100"
+                        aria-hidden
+                      >
+                        <div
+                          className="bg-[#20756b]"
+                          style={{
+                            width:
+                              Math.min(100, (100 * used) / s.required) + "%",
+                          }}
+                        />
+                        <div
+                          className="bg-[#8aadc8]"
+                          style={{
+                            width:
+                              Math.max(
+                                0,
+                                (100 *
+                                  (s.required - used - Math.max(0, shortage))) /
+                                  s.required,
+                              ) + "%",
+                          }}
+                        />
+                      </div>
+                    )}
                     {!pending && !job.stockReady && shortage > 1e-8 && (
                       <p className="text-destructive">
                         {l("Short by", "დანაკლისი")}{" "}
@@ -293,11 +360,16 @@ export default async function JobDetailPage({
         </div>
         <div className="grid min-w-0 gap-4">
           {!closed && !pending && canManage && (
-            <Card className="no-print grid gap-4 p-4">
+            <Card id="action" className="no-print grid gap-4 p-4 scroll-mt-20">
               <h2 className="font-semibold">
-                {active === 4
-                  ? l("Handover", "ჩაბარება")
-                  : phaseTitles(ka)[active]}
+                {step === "pack"
+                  ? l(
+                      "Curing and final inspection",
+                      "გაშრობა და საბოლოო შემოწმება",
+                    )
+                  : active === 4
+                    ? l("Handover", "ჩაბარება")
+                    : phaseTitles(ka)[active]}
               </h2>
               <WorkshopActions
                 job={job}
@@ -307,7 +379,7 @@ export default async function JobDetailPage({
               />
             </Card>
           )}
-          <Card className="grid gap-3 p-4 text-sm">
+          <Card id="record" className="grid gap-3 p-4 text-sm scroll-mt-20">
             <h2 className="flex items-center gap-2 font-semibold">
               <Clock className="size-4" />
               {l("Production record", "წარმოების ჩანაწერი")}

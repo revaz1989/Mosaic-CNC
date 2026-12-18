@@ -22,7 +22,16 @@ import type {
   Quote,
   User,
 } from "@/generated/prisma";
-import { reserveJob, releaseJob, reservedForJob } from "./reservations";
+import { nextStep } from "@/lib/production/workflow";
+import type { Hold } from "@/lib/production/board";
+import { tint } from "@/lib/stone-tint";
+import {
+  reserveJob,
+  releaseJob,
+  reservedForJob,
+  planStock,
+  stockNeeds,
+} from "./reservations";
 
 type Tx = Prisma.TransactionClient;
 type Actor = Pick<User, "id" | "role">;
@@ -132,18 +141,170 @@ async function requireDesign(tx: Tx, id: string) {
   if (!pattern) throw new NotFoundError();
 }
 
+// Batch material checks and project drawings. Do not ship quote financials, notes,
+// contact information, or raw design JSON to the board.
 export async function listJobs() {
-  return prisma.productionJob.findMany({
+  const jobs = await prisma.productionJob.findMany({
     orderBy: { createdAt: "desc" },
-    take: 100,
     include: {
-      pattern: { select: { code: true, name: true } },
-      order: { select: { orderNumber: true } },
+      order: { select: { orderNumber: true, quoteId: true } },
+      pattern: { select: { code: true, name: true, geometry: true } },
     },
+  });
+  const quoted = jobs.filter((j) => j.quoteId);
+  const active = jobs
+    .filter(
+      (j) =>
+        !j.pendingQuoteId &&
+        ["PLANNED", "STOCK_CONFIRMED", "CUTTING", "CUTTING_STOPPED"].includes(
+          j.status,
+        ),
+    )
+    .map((j) => j.id);
+  const [quotes, used, stock] = await Promise.all([
+    prisma.quote.findMany({
+      where: { id: { in: quoted.map((j) => j.quoteId!) } },
+      select: {
+        id: true,
+        status: true,
+        calculationInput: true,
+        calculationOutput: true,
+        quotedPrice: true,
+        currency: true,
+        productionCost: true,
+        revision: true,
+      },
+    }),
+    prisma.jobConsumption.findMany({
+      where: { jobId: { in: active } },
+      select: {
+        jobId: true,
+        createdAt: true,
+        areaUsedM2: true,
+        slab: { select: { materialId: true } },
+      },
+    }),
+    prisma.slab.findMany({
+      where: {
+        reservedJobId: { in: active },
+        status: "RESERVED",
+        remainingUsableAreaM2: { gt: 0 },
+      },
+      select: {
+        id: true,
+        reservedJobId: true,
+        materialId: true,
+        remainingUsableAreaM2: true,
+        widthMm: true,
+        heightMm: true,
+        thicknessMm: true,
+      },
+    }),
+  ]);
+  const byId = new Map(quotes.map((q) => [q.id, q]));
+  return jobs.map((job) => {
+    const flow = readWorkflow(job.workflow);
+    const step = nextStep(job.status, flow);
+    const quote = job.quoteId ? (byId.get(job.quoteId) ?? null) : null;
+    const approved =
+      validQuote(job, quote) &&
+      (!job.order || job.order.quoteId === job.quoteId);
+    const snap = approved ? studioSnapshot(quote) : null;
+    const usage = used.filter(
+      (c) =>
+        c.jobId === job.id &&
+        (!job.approvedAt || c.createdAt >= job.approvedAt),
+    );
+    const needsUsage =
+      step === "first" &&
+      job.status === "CUTTING" &&
+      (!usage.length ||
+        !!snap?.price.consumption.some(
+          (m) => !usage.some((c) => c.slab.materialId === m.id),
+        ));
+    let hold: Hold | null = null;
+    if (step !== "completed" && step !== "cancelled") {
+      if (job.pendingQuoteId) hold = "approval";
+      else if (!approved) hold = "mismatch";
+      else if (
+        snap &&
+        ["prepare", "cut", "resume"].includes(step) &&
+        job.status !== "ASSEMBLY" &&
+        planStock(
+          stockNeeds(snap.studio, snap.price, snap.design, usage),
+          stock
+            .filter((s) => s.reservedJobId === job.id)
+            .map((s) => ({
+              id: s.id,
+              materialId: s.materialId,
+              area: Number(s.remainingUsableAreaM2),
+              width: Number(s.widthMm),
+              height: Number(s.heightMm),
+              mm: Number(s.thicknessMm),
+              held: true,
+              offcut: false,
+            })),
+        ).missing.length
+      )
+        hold = "stock";
+      else if (step === "resume") hold = "paused";
+    }
+    const geo = job.pattern?.geometry as {
+      studio?: Design;
+      svg?: string;
+    } | null;
+    const shape = snap?.design ?? (!job.quoteId ? geo?.studio : null);
+    const drawing =
+      shape?.parts?.length && shape.box?.length === 4
+        ? {
+            box: shape.box.join(" "),
+            paths: shape.parts.map((p, i) => ({
+              d: p.paths.join(" "),
+              fill: snap
+                ? tint(
+                    snap.studio.materials[i] ?? "",
+                    snap.price.details[i]?.color ?? "",
+                    i,
+                  )
+                : ["#637e77", "#b19773", "#d7d0c0"][i % 3],
+            })),
+          }
+        : null;
+    return {
+      id: job.id,
+      jobNumber: job.jobNumber,
+      order: job.order?.orderNumber ?? null,
+      design: snap?.design.name ?? job.pattern?.name ?? null,
+      code: snap?.design.code ?? job.pattern?.code ?? null,
+      drawing,
+      legacy:
+        !job.quoteId && !drawing && typeof geo?.svg === "string"
+          ? geo.svg
+          : null,
+      revision: quote?.revision ?? null,
+      tiles: job.tileQuantity,
+      minutes: job.plannedDurationMinutes,
+      created: job.createdAt.toISOString(),
+      step,
+      until: flow.cureUntil ?? null,
+      needsUsage,
+      hold,
+    } as const;
   });
 }
 
-function validQuote(job: ProductionJob, quote: Quote | null) {
+function validQuote(
+  job: ProductionJob,
+  quote: Pick<
+    Quote,
+    | "calculationInput"
+    | "calculationOutput"
+    | "status"
+    | "quotedPrice"
+    | "currency"
+    | "productionCost"
+  > | null,
+) {
   if (!job.quoteId) return true;
   if (!quote || quote.status !== "ACCEPTED" || !matchesStudioQuote(quote))
     return false;

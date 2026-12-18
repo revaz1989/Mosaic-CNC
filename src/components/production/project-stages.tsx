@@ -1,49 +1,11 @@
-import { Check, CirclePause } from "lucide-react";
 import type { getJob } from "@/server/services/production.service";
-import {
-  issues,
-  nextStep,
-  phase,
-  phaseTitles,
-  readWorkflow,
-  type Step,
-} from "@/lib/production/workflow";
+import { issues, nextStep, readWorkflow } from "@/lib/production/workflow";
 import { Command, CureGate } from "./project-controls";
 import { DesignField } from "./production-forms";
 import { Input } from "@/components/ui/input";
 import { prisma } from "@/lib/db";
 
 type Job = NonNullable<Awaited<ReturnType<typeof getJob>>>;
-
-export function ProjectStages({ step, ka }: { step: Step; ka: boolean }) {
-  const active = phase(step);
-  return (
-    <ol
-      className="grid grid-cols-2 gap-2 lg:grid-cols-4"
-      aria-label={ka ? "ეტაპები" : "Production stages"}
-    >
-      {phaseTitles(ka).map((title, i) => (
-        <li
-          key={i}
-          aria-current={i === active ? "step" : undefined}
-          className={
-            "flex items-center gap-2 rounded-lg border p-3 text-sm font-medium " +
-            (i === active
-              ? "border-primary bg-primary text-primary-foreground"
-              : i < active
-                ? "bg-emerald-50 text-emerald-900"
-                : "bg-card text-muted-foreground")
-          }
-        >
-          <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-current text-xs">
-            {i < active ? <Check className="size-4" /> : i + 1}
-          </span>
-          {title}
-        </li>
-      ))}
-    </ol>
-  );
-}
 
 function Confirm({ name, label }: { name: string; label: string }) {
   return (
@@ -218,7 +180,6 @@ export async function WorkshopActions({
           {cutting && (
             <>
               <div className="flex items-center gap-2">
-                <CirclePause className="size-4" />
                 <Command
                   {...props}
                   action="pause"

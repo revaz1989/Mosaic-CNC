@@ -314,6 +314,7 @@ export const Mosaic = memo(function Mosaic({
             <button
               type="button"
               aria-label="−"
+              title={ka ? "ნახაზის დაპატარავება" : "Zoom out"}
               onClick={() => setZoom((z) => Math.max(0.5, z / 1.25))}
             >
               <Minus size={15} />
@@ -321,6 +322,9 @@ export const Mosaic = memo(function Mosaic({
             <button
               type="button"
               aria-label={ka ? "ჩატევა" : "Fit"}
+              title={
+                ka ? "მთლიანი ნახაზის ჩვენება" : "Fit the drawing to the frame"
+              }
               onClick={() => {
                 setZoom(1);
                 setPan([0, 0]);
@@ -331,6 +335,7 @@ export const Mosaic = memo(function Mosaic({
             <button
               type="button"
               aria-label="+"
+              title={ka ? "ნახაზის გადიდება" : "Zoom in"}
               onClick={() => setZoom((z) => Math.min(6, z * 1.25))}
             >
               <Plus size={15} />

@@ -3,6 +3,8 @@
 import { useActionState } from "react";
 import { useTranslations } from "next-intl";
 import { createJobAction } from "@/server/actions/production";
+import { Hint } from "@/components/shared/hint";
+import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -89,9 +91,18 @@ export function NewJobForm({
           {t(state.error)}
         </p>
       )}
-      <Button type="submit" disabled={pending}>
-        {t("common.create")}
-      </Button>
+      <Hint
+        text={
+          locale === "ka"
+            ? "შექმენით დამოუკიდებელი პროექტი და გახსენით სამუშაო ბარათი."
+            : "Create a standalone project and open the job sheet."
+        }
+      >
+        <Button type="submit" disabled={pending}>
+          <Plus aria-hidden />
+          {t("common.create")}
+        </Button>
+      </Hint>
     </form>
   );
 }

@@ -59,6 +59,31 @@ export function planStock(needs: Need[], stock: Stock[]) {
   }
   return { selected, missing };
 }
+export function stockNeeds(
+  snap: NonNullable<ReturnType<typeof snapshotInfo>>,
+  result: Price,
+  design: Design,
+  used: { slab: { materialId: string }; areaUsedM2: { toString(): string } }[],
+): Need[] {
+  const c = snap.config;
+  return result.consumption.map((line) => ({
+    id: line.id,
+    mm: c.mm,
+    required: Math.max(
+      0,
+      line.required -
+        used
+          .filter((u) => u.slab.materialId === line.id)
+          .reduce((s, u) => s + Number(u.areaUsedM2), 0),
+    ),
+    remnant: c.items.filter((v) => v.id === line.id).every((v) => v.remnant),
+    parts: design.parts.flatMap((p, i) =>
+      c.items[i]?.id === line.id && p.count === 1
+        ? [[p.box[2] * c.scale, p.box[3] * c.scale] as [number, number]]
+        : [],
+    ),
+  }));
+}
 async function allocation(
   tx: Tx,
   jobId: string,
@@ -102,23 +127,7 @@ async function allocation(
     select: { areaUsedM2: true, slab: { select: { materialId: true } } },
   });
   const c = snap.config;
-  const needs: Need[] = result.consumption.map((line) => ({
-    id: line.id,
-    mm: c.mm,
-    required: Math.max(
-      0,
-      line.required -
-        used
-          .filter((u) => u.slab.materialId === line.id)
-          .reduce((s, u) => s + Number(u.areaUsedM2), 0),
-    ),
-    remnant: c.items.filter((v) => v.id === line.id).every((v) => v.remnant),
-    parts: design.parts.flatMap((p, i) =>
-      c.items[i]?.id === line.id && p.count === 1
-        ? [[p.box[2] * c.scale, p.box[3] * c.scale] as [number, number]]
-        : [],
-    ),
-  }));
+  const needs = stockNeeds(snap, result, design, used);
   const rows = await tx.slab.findMany({
     where: {
       materialId: { in: needs.map((n) => n.id) },

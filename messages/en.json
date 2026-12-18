@@ -491,6 +491,7 @@
     "CANCELLED": "Cancelled"
   },
   "production": {
+    "printHint":"Open the job sheet for printing or saving as PDF.",
     "newJob": "New project",
     "jobNumber": "Project",
     "fromQuote": "From quote",
