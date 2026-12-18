@@ -1,5 +1,7 @@
 "use client";
 import { useState, useMemo } from "react";
+import { ContactPicker } from "@/components/crm/contact-search";
+import type { Contact } from "@/lib/contact-search";
 import { Plus, Columns2, Presentation, Save } from "lucide-react";
 import { formatCurrency } from "@/lib/format";
 import {
@@ -33,7 +35,8 @@ export type StudioProps = {
   catalog: Catalog;
   initial?: string;
   manage: boolean;
-  customers: { id: string; displayName: string }[];
+  customers: Contact[];
+  initialCustomer?: string;
   variants: Variant[];
   saved: Saved[];
   previous?: {
@@ -137,7 +140,10 @@ function StudioEditor(
   const [shared, share] = useState(1);
   const [previousSale, rememberSale] = useState<number>();
   const [name, title] = useState(props.savedName ?? "");
-  const [customer, setCustomer] = useState(previous?.customerId ?? "");
+  const [customer, setCustomer] = useState(
+    previous?.customerId ?? props.initialCustomer ?? "",
+  );
+  const [searchingCustomer, setSearchingCustomer] = useState(false);
   const [importing, open] = useState<Design | null | false>(false);
   const [busy, pending] = useState(false);
   const [message, notify] = useState("");
@@ -378,6 +384,12 @@ function StudioEditor(
             PIETRA DURA · {t("INTERNAL SALES VIEW", "გაყიდვები · შიდა ხედი")}
           </small>
           <h1>Design Studio</h1>
+          {customer && (
+            <span className="text-sm font-medium">
+              {t("Customer", "კლიენტი")} ·{" "}
+              {props.customers.find((c) => c.id === customer)?.displayName}
+            </span>
+          )}
         </div>
         <div className="ds-tools">
           {manage && (
@@ -676,6 +688,7 @@ function StudioEditor(
                 isRevision={!!revisionId}
                 quote={(price) => {
                   notify("");
+                  setSearchingCustomer(false);
                   setModal({ i, price });
                 }}
               />
@@ -725,29 +738,29 @@ function StudioEditor(
                 )}
               </p>
             )}
-            <label>
-              {revisionId && previous?.customerId
-                ? t("Customer", "კლიენტი")
-                : t("Customer (optional)", "კლიენტი (სურვილისამებრ)")}
-              <select
-                value={customer}
-                disabled={!!(revisionId && previous?.customerId)}
-                onChange={(e) => setCustomer(e.target.value)}
-              >
-                <option value="">—</option>
-                {props.customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.displayName}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <ContactPicker
+              customers={props.customers}
+              ka={locale === "ka"}
+              value={customer}
+              onSelect={setCustomer}
+              onSearching={setSearchingCustomer}
+              locked={!!(revisionId && previous?.customerId)}
+              label={
+                revisionId && previous?.customerId
+                  ? t("Customer", "კლიენტი")
+                  : t("Customer (optional)", "კლიენტი (სურვილისამებრ)")
+              }
+            />
             {message && <p role="alert">{message}</p>}
             <div className="ds-tools">
               <button onClick={() => setModal(null)}>
                 {t("Cancel", "გაუქმება")}
               </button>
-              <button disabled={busy} className="ds-main" onClick={quote}>
+              <button
+                disabled={busy || searchingCustomer}
+                className="ds-main"
+                onClick={quote}
+              >
                 {revisionId
                   ? t("Save revision", "ახალი ვერსიის შენახვა")
                   : t("Save quote", "შეთავაზების შენახვა")}

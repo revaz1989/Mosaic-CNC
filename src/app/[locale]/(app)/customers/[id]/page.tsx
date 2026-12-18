@@ -1,3 +1,4 @@
+import { shortId } from "@/lib/contact-search";
 import { payable } from "@/lib/commercial";
 import { notFound, redirect } from "next/navigation";
 import { setRequestLocale, getTranslations } from "next-intl/server";
@@ -40,7 +41,7 @@ export default async function CustomerDetailPage({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Button asChild variant="ghost" size="sm">
           <Link href="/customers">
             <ArrowLeft className="size-4" />
@@ -48,6 +49,13 @@ export default async function CustomerDetailPage({
           </Link>
         </Button>
         <h1 className="text-2xl font-bold">{customer.displayName}</h1>
+        {canManage && (
+          <Button asChild size="sm">
+            <Link href={"/calculator?customer=" + customer.id}>
+              {locale === "ka" ? "ახალი შეთავაზება" : "New quotation"}
+            </Link>
+          </Button>
+        )}
         {user.role === "ADMIN" && (
           <Link
             className="text-sm underline"
@@ -76,6 +84,11 @@ export default async function CustomerDetailPage({
         </CardHeader>
         <CardContent>
           <dl className="grid grid-cols-2 gap-4 md:grid-cols-3">
+            <Detail label="ID" value={shortId(customer)} />
+            <Detail
+              label={locale === "ka" ? "სისტემური ID" : "System ID"}
+              value={customer.id}
+            />
             <Detail label={t("crm.contactName")} value={customer.contactName} />
             <Detail label={t("inventory.phone")} value={customer.phone} />
             <Detail label={t("inventory.email")} value={customer.email} />

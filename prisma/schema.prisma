@@ -428,6 +428,7 @@ model PatternVariantMaterial {
 // ----------------------------------------------------------------------------
 
 model Customer {
+  referenceId String? @unique @db.VarChar(64)
   portalUsers User[]
   id          String   @id @default(cuid())
   displayName String
@@ -445,7 +446,17 @@ model Customer {
   revenues    RevenueEntry[]
 }
 
+enum ClientReply {
+  CONFIRMED
+  DECLINED
+  CHANGES
+}
+
 model Quote {
+  clientReply ClientReply?
+  clientNote String? @db.VarChar(1500)
+  repliedAt DateTime?
+  repliedById String?
   previousQuoteId String? @unique
   revision Int @default(1)
   seriesId String?

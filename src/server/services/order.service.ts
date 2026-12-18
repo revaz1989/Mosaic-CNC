@@ -9,7 +9,9 @@ import {
   canTransitionOrderStatus,
   type OrderStatusValue,
 } from "@/lib/validation/crm";
-import type { QuoteStatus } from "@/generated/prisma";
+import { assertPermission } from "@/lib/permissions";
+import { readyForApproval } from "@/lib/client-reply";
+import type { QuoteStatus, User } from "@/generated/prisma";
 
 export function assertQuoteCanBeAccepted(status: QuoteStatus) {
   if (status !== "DRAFT" && status !== "SENT" && status !== "ACCEPTED") {
@@ -133,8 +135,10 @@ export async function updateOrderStatus(id: string, status: OrderStatusValue) {
 }
 export async function acceptQuoteCreateOrder(
   quoteId: string,
-  actorId?: string,
+  actor: Pick<User, "id" | "role">,
 ) {
+  assertPermission(actor.role, "QUOTES_ACCEPT");
+  const actorId = actor.id;
   return prisma.$transaction(
     async (tx) => {
       const quote = await latestQuote(tx, quoteId);
@@ -143,6 +147,18 @@ export async function acceptQuoteCreateOrder(
         if (existing) return existing;
       }
       assertQuoteCanBeAccepted(quote.status);
+      const hasPortal =
+        !!quote.customerId &&
+        !!(await tx.user.findFirst({
+          where: {
+            customerId: quote.customerId,
+            isActive: true,
+            role: "CLIENT",
+          },
+          select: { id: true },
+        }));
+      if (!readyForApproval(quote.clientReply, hasPortal))
+        throw new AppError("CONFLICT", "crm.clientConsentRequired", 409);
       if (!matchesStudioQuote(quote))
         throw new AppError(
           "VALIDATION_ERROR",

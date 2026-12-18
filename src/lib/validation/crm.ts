@@ -1,6 +1,12 @@
 import { z } from "zod";
 
 export const createCustomerSchema = z.object({
+  referenceId: z
+    .string()
+    .trim()
+    .transform((s) => s.replace(/\s+/g, "").toUpperCase())
+    .pipe(z.string().min(1).max(64))
+    .nullish(),
   displayName: z.string().trim().min(1).max(200),
   contactName: z.string().max(200).nullish(),
   phone: z.string().max(50).nullish(),
@@ -43,7 +49,10 @@ export const updateOrderStatusSchema = z.object({
   status: z.enum(ORDER_STATUSES),
 });
 
-const ORDER_STATUS_TRANSITIONS: Record<OrderStatusValue, readonly OrderStatusValue[]> = {
+const ORDER_STATUS_TRANSITIONS: Record<
+  OrderStatusValue,
+  readonly OrderStatusValue[]
+> = {
   NEW: ["IN_PRODUCTION", "CANCELLED"],
   IN_PRODUCTION: ["READY", "CANCELLED"],
   READY: ["COMPLETED", "CANCELLED"],
@@ -51,7 +60,9 @@ const ORDER_STATUS_TRANSITIONS: Record<OrderStatusValue, readonly OrderStatusVal
   CANCELLED: [],
 };
 
-export function nextOrderStatuses(current: OrderStatusValue): readonly OrderStatusValue[] {
+export function nextOrderStatuses(
+  current: OrderStatusValue,
+): readonly OrderStatusValue[] {
   return ORDER_STATUS_TRANSITIONS[current] ?? [];
 }
 

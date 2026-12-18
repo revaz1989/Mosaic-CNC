@@ -12,7 +12,16 @@ export async function listUsers() {
       name: true,
       role: true,
       isActive: true,
-      portalCustomer: { select: { displayName: true } },
+      portalCustomer: {
+        select: {
+          id: true,
+          referenceId: true,
+          displayName: true,
+          phone: true,
+          email: true,
+          contactName: true,
+        },
+      },
       lastLoginAt: true,
       createdAt: true,
     },

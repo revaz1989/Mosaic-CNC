@@ -1,3 +1,4 @@
+import { replyLabel } from "@/lib/client-reply";
 import { redirect } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import {
@@ -184,8 +185,18 @@ export default async function DashboardPage({
     label: item.name,
     detail: ka ? "ხელმისაწვდომია 0 მ²" : "0 m² available",
   }));
+  const replies: Task[] = (sales?.replies ?? []).map((q) => ({
+    label: [q.quoteNumber, q.customer?.displayName].filter(Boolean).join(" · "),
+    href: "/quotes/" + q.id,
+    detail: replyLabel(q.clientReply!, ka),
+    urgent: q.clientReply !== "CONFIRMED",
+  }));
   const empty =
-    !stalled.length && !jobs.length && !ready.length && !unavailable.length;
+    !replies.length &&
+    !stalled.length &&
+    !jobs.length &&
+    !ready.length &&
+    !unavailable.length;
   const today = new Intl.DateTimeFormat(ka ? "ka-GE" : "en-GB", {
     timeZone: "Asia/Tbilisi",
     weekday: "long",
@@ -221,6 +232,11 @@ export default async function DashboardPage({
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(290px,35%)]">
         <div className="space-y-4">
+          <WorkList
+            title={ka ? "კლიენტების პასუხები" : "Client replies"}
+            rows={replies}
+            more={more}
+          />
           <WorkList
             title={t("dashboard.needsAttention")}
             rows={stalled}

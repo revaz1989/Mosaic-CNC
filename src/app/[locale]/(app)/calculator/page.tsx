@@ -27,6 +27,7 @@ export default async function CalculatorPage({
 }: {
   params: Promise<{ locale: string }>;
   searchParams: Promise<{
+    customer?: string;
     patternId?: string;
     quote?: string;
     copy?: string;
@@ -42,6 +43,7 @@ export default async function CalculatorPage({
   const sp = await searchParams;
   const sourceId = sp.quote ?? sp.copy;
   if (
+    (sp.customer !== undefined && sourceId !== undefined) ||
     (sp.quote !== undefined && sp.copy !== undefined) ||
     (sourceId !== undefined &&
       (sp.patternId !== undefined ||
@@ -101,10 +103,13 @@ export default async function CalculatorPage({
     return (
       <StudioUnavailable locale={locale} quoteId={sourceId} currencyChanged />
     );
+  if (sp.customer !== undefined && !customers.some((c) => c.id === sp.customer))
+    return <StudioUnavailable locale={locale} />;
   const existing = await variants(library, catalog);
   return (
     <Studio
       key={JSON.stringify([
+        sp.customer,
         sp.patternId,
         sp.board,
         sp.quote,
@@ -115,6 +120,7 @@ export default async function CalculatorPage({
       catalog={catalog}
       designs={library}
       customers={customers}
+      initialCustomer={sp.customer}
       manage={hasPermission(user.role, "PATTERNS_MANAGE")}
       saved={saved}
       variants={existing}

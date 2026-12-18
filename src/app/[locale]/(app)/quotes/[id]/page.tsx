@@ -15,7 +15,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatCurrency } from "@/lib/format";
+import { readyForApproval, replyLabel } from "@/lib/client-reply";
+import { formatCurrency, formatDateTime } from "@/lib/format";
 
 export default async function QuoteDetailPage({
   params,
@@ -35,8 +36,10 @@ export default async function QuoteDetailPage({
   const studio = snapshotInfo(quote.calculationInput);
 
   const ka = locale === "ka";
+  const canApprove = hasPermission(user.role, "QUOTES_ACCEPT");
+  const hasPortal = !!quote.customer?.portalUsers.length;
   const canManage =
-    hasPermission(user.role, "QUOTES_ACCEPT") &&
+    hasPermission(user.role, "QUOTES_CREATE") &&
     !quote.nextQuote &&
     !(
       quote.orderStatus &&
@@ -48,9 +51,13 @@ export default async function QuoteDetailPage({
       ? (100 * (totals.net - Number(quote.productionCost))) / totals.net
       : 0;
   const canChangeQuoteStatus =
+    (!quote.clientReply || canApprove) &&
     (quote.status === "DRAFT" || quote.status === "SENT") &&
     quote.orderCount === 0;
-  const canAcceptQuote = quote.status === "DRAFT" || quote.status === "SENT";
+  const canAcceptQuote =
+    canApprove &&
+    readyForApproval(quote.clientReply, hasPortal) &&
+    (quote.status === "DRAFT" || quote.status === "SENT");
   const money = (v: unknown) =>
     formatCurrency(String(v ?? "0"), quote.currency, locale);
 
@@ -99,6 +106,52 @@ export default async function QuoteDetailPage({
       </div>
 
       {quote.title ? <p className="text-lg">{quote.title}</p> : null}
+      {quote.clientReply && hasPermission(user.role, "QUOTES_CREATE") && (
+        <section className="space-y-2 rounded-xl border bg-stone-50 p-4 text-sm">
+          <strong>
+            {replyLabel(quote.clientReply, ka)} · V{quote.revision}
+          </strong>
+          {quote.repliedAt && (
+            <span className="ml-2 text-slate-600">
+              {formatDateTime(quote.repliedAt, locale)}
+            </span>
+          )}
+          {quote.clientNote && (
+            <p className="whitespace-pre-wrap break-words">
+              {quote.clientNote}
+            </p>
+          )}
+          {canManage && quote.status === "SENT" && (
+            <p>
+              {quote.clientReply === "CONFIRMED"
+                ? ka
+                  ? "საბოლოო დამტკიცება შეუძლია მხოლოდ ადმინისტრატორს."
+                  : "Only an administrator can give final approval."
+                : quote.clientReply === "CHANGES"
+                  ? ka
+                    ? "მოამზადეთ ახალი ვერსია და გაუგზავნეთ კლიენტს."
+                    : "Prepare a revised quote and send it to the client."
+                  : ka
+                    ? "ამ ვერსიის დამტკიცება დაბლოკილია. ადმინისტრატორს შეუძლია დახუროს შეთავაზება."
+                    : "Approval is blocked. An administrator can close this quotation."}
+            </p>
+          )}
+        </section>
+      )}
+      {canManage &&
+        !quote.clientReply &&
+        hasPortal &&
+        ["DRAFT", "SENT"].includes(quote.status) && (
+          <p className="rounded-lg bg-amber-50 p-3 text-sm">
+            {quote.status === "DRAFT"
+              ? ka
+                ? "აირჩიეთ „გაგზავნილი“, რომ კლიენტმა პორტალზე შეთავაზება ნახოს და უპასუხოს."
+                : "Select Sent to share this quotation in the client portal."
+              : ka
+                ? "ველოდებით კლიენტის პასუხს. შემდეგ შეთავაზებას ადმინისტრატორი დაამტკიცებს."
+                : "Waiting for the client’s confirmation before administrator approval."}
+          </p>
+        )}
       <Card>
         <CardContent className="space-y-4 pt-5">
           <Specification

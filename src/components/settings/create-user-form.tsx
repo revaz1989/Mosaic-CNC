@@ -1,5 +1,7 @@
 "use client";
 
+import { ContactPicker } from "@/components/crm/contact-search";
+import type { Contact } from "@/lib/contact-search";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -23,7 +25,7 @@ export function CreateUserForm({
   customers,
 }: {
   locale: string;
-  customers: { id: string; displayName: string }[];
+  customers: Contact[];
 }) {
   const [client, setClient] = useState(false);
   const t = useTranslations();
@@ -90,24 +92,18 @@ export function CreateUserForm({
       </div>
 
       {client && (
-        <label className="flex flex-col gap-2 md:col-span-2">
-          {locale === "ka"
-            ? "კლიენტი · წვდომა მხოლოდ ამ კლიენტის გაგზავნილ და დამტკიცებულ შეთავაზებებსა და შეკვეთებზე"
-            : "Customer · access to this customer’s sent and approved quotes and orders only"}
-          <select
-            name="customerId"
+        <div className="md:col-span-2">
+          <ContactPicker
+            ka={locale === "ka"}
+            customers={customers}
+            label={
+              locale === "ka"
+                ? "კლიენტი · ანგარიში მხოლოდ მის შეთავაზებებსა და შეკვეთებს ნახავს"
+                : "Customer · access to this customer’s sent and approved quotes and orders only"
+            }
             required
-            defaultValue=""
-            className="h-10 rounded-md border bg-[var(--color-background)] px-2"
-          >
-            <option value="">—</option>
-            {customers.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.displayName} · {c.id.slice(-6)}
-              </option>
-            ))}
-          </select>
-        </label>
+          />
+        </div>
       )}
       {state.error ? (
         <p

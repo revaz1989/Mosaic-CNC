@@ -1,6 +1,8 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { Link } from "@/i18n/navigation";
+import { shortId, possibleDuplicate, type Contact } from "@/lib/contact-search";
+import { useActionState, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
@@ -30,15 +32,44 @@ const QUOTE_STATUS_ACTIONS = [
 const textareaClass =
   "flex min-h-20 w-full rounded-md border border-[var(--color-input)] bg-[var(--color-background)] px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-ring)]";
 
-export function NewCustomerForm({ locale }: { locale: string }) {
+export function NewCustomerForm({
+  locale,
+  customers = [],
+}: {
+  locale: string;
+  customers?: Contact[];
+}) {
+  const [possible, setPossible] = useState<Contact[]>([]);
   const t = useTranslations();
   const [state, formAction, pending] = useActionState<CrmFormState, FormData>(
     createCustomerAction,
     {},
   );
   return (
-    <form action={formAction} className="grid grid-cols-1 gap-4 md:grid-cols-2">
+    <form
+      action={formAction}
+      onChange={(e) => {
+        const data = new FormData(e.currentTarget);
+        setPossible(
+          customers.filter((c) =>
+            possibleDuplicate(
+              c,
+              String(data.get("referenceId") ?? ""),
+              String(data.get("phone") ?? ""),
+              String(data.get("email") ?? ""),
+            ),
+          ),
+        );
+      }}
+      className="grid grid-cols-1 gap-4 md:grid-cols-2"
+    >
       <input type="hidden" name="locale" value={locale} />
+      <label className="grid gap-2 text-sm font-medium md:col-span-2">
+        {locale === "ka"
+          ? "კლიენტის ID (სურვილისამებრ)"
+          : "Client ID (optional)"}
+        <Input name="referenceId" maxLength={64} />
+      </label>
       <div className="flex flex-col gap-2">
         <Label htmlFor="displayName">{t("crm.displayNameCompany")}</Label>
         <Input id="displayName" name="displayName" required />
@@ -63,6 +94,23 @@ export function NewCustomerForm({ locale }: { locale: string }) {
         <Label htmlFor="notes">{t("common.notes")}</Label>
         <Input id="notes" name="notes" />
       </div>
+      {possible.length > 0 && (
+        <div
+          role="status"
+          className="grid gap-2 rounded-lg bg-amber-50 p-3 text-sm md:col-span-2"
+        >
+          <strong>
+            {locale === "ka"
+              ? "მსგავსი კლიენტი უკვე არსებობს. შეამოწმეთ ბარათი."
+              : "Possible duplicate. Check the existing record."}
+          </strong>
+          {possible.slice(0, 5).map((c) => (
+            <Link className="underline" key={c.id} href={"/customers/" + c.id}>
+              {c.displayName} · ID {shortId(c)}
+            </Link>
+          ))}
+        </div>
+      )}
       {state.error ? (
         <p
           className="text-sm text-[var(--color-destructive)] md:col-span-2"
@@ -88,6 +136,7 @@ export function EditCustomerForm({
   locale: string;
   customer: {
     id: string;
+    referenceId?: string | null;
     displayName: string;
     contactName: string | null;
     phone: string | null;
@@ -115,6 +164,16 @@ export function EditCustomerForm({
     <form action={formAction} className="grid grid-cols-1 gap-4 md:grid-cols-2">
       <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="id" value={customer.id} />
+      <label className="grid gap-2 text-sm font-medium md:col-span-2">
+        {locale === "ka"
+          ? "კლიენტის ID (სურვილისამებრ)"
+          : "Client ID (optional)"}
+        <Input
+          name="referenceId"
+          defaultValue={customer.referenceId ?? ""}
+          maxLength={64}
+        />
+      </label>
       <div className="flex flex-col gap-2">
         <Label htmlFor={`${idPrefix}-displayName`}>
           {t("crm.displayNameCompany")}

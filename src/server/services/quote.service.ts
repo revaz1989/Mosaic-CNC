@@ -3,8 +3,8 @@ import { prisma } from "@/lib/db";
 import { nextQuoteNumber } from "@/lib/codes";
 import { computeCosting } from "@/lib/costing/costing-engine";
 import type { CostingInput } from "@/lib/costing/costing-input.schema";
-import { AppError, NotFoundError } from "@/lib/errors";
-import type { Prisma, QuoteStatus } from "@/generated/prisma";
+import { AppError, ForbiddenError, NotFoundError } from "@/lib/errors";
+import type { Prisma, QuoteStatus, UserRole } from "@/generated/prisma";
 
 const TERMINAL_QUOTE_STATUSES: readonly QuoteStatus[] = [
   "ACCEPTED",
@@ -78,6 +78,7 @@ export async function listQuotes() {
       id: true,
       quoteNumber: true,
       title: true,
+      clientReply: true,
       status: true,
       quotedPrice: true,
       revision: true,
@@ -97,6 +98,11 @@ export async function getQuote(id: string) {
         select: {
           id: true,
           displayName: true,
+          portalUsers: {
+            where: { isActive: true, role: "CLIENT" },
+            select: { id: true },
+            take: 1,
+          },
           contactName: true,
           phone: true,
           email: true,
@@ -161,9 +167,15 @@ export async function getQuote(id: string) {
     orderJobId: order?.jobs[0]?.id,
   };
 }
-export async function updateQuoteStatus(id: string, status: QuoteStatus) {
+export async function updateQuoteStatus(
+  id: string,
+  status: QuoteStatus,
+  role: UserRole,
+) {
   return prisma.$transaction(async (tx) => {
     const quote = await latestQuote(tx, id);
+    if (quote.clientReply && (role !== "ADMIN" || status === "DRAFT"))
+      throw new ForbiddenError();
     const orderCount = await tx.order.count({ where: { quoteId: id } });
     assertQuoteStatusTransition({
       current: quote.status,

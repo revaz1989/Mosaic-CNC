@@ -28,6 +28,9 @@ export async function portalData(
           quoteNumber: true,
           title: true,
           status: true,
+          clientReply: true,
+          clientNote: true,
+          repliedAt: true,
           revision: true,
           currency: true,
           quotedPrice: true,
@@ -62,6 +65,10 @@ export async function portalData(
     quotes: customer.quotes
       .filter((q) => !superseded.has(q.id) || q.status === "ACCEPTED")
       .map((q) => ({
+        id: q.id,
+        clientReply: q.clientReply,
+        clientNote: q.clientNote,
+        repliedAt: q.repliedAt,
         number: q.quoteNumber,
         title: q.title,
         status: q.status,

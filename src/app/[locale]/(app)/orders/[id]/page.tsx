@@ -48,7 +48,7 @@ export default async function OrderDetailPage({
   const [t, order] = await Promise.all([getTranslations(), getOrder(id)]);
   if (!order) notFound();
 
-  const canManageSales = hasPermission(user.role, "QUOTES_ACCEPT");
+  const canManageSales = hasPermission(user.role, "QUOTES_CREATE");
   const canManageJobs = hasPermission(user.role, "JOBS_MANAGE");
   const canViewFinance = hasPermission(user.role, "FINANCE_VIEW");
   const canManageFinance = hasPermission(user.role, "FINANCE_MANAGE");

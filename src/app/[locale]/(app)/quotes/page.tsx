@@ -17,6 +17,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { replyLabel } from "@/lib/client-reply";
 import { formatCurrency, formatDate } from "@/lib/format";
 
 export default async function QuotesPage({
@@ -90,6 +91,9 @@ export default async function QuotesPage({
                     <TableCell>
                       <Badge variant="secondary">
                         {t(`quoteStatus.${q.status}`)}
+                        {canCreate &&
+                          q.clientReply &&
+                          " · " + replyLabel(q.clientReply, locale === "ka")}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">

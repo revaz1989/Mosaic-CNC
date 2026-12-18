@@ -566,6 +566,8 @@
     "CANCELLED": "Cancelled"
   },
   "crm": {
+    "duplicateCustomerId":"This client ID already exists. Find and select the existing record.",
+    "clientConsentRequired": "This version needs client confirmation before final approval.",
     "customer": "Customer",
     "customerSearch": "Search customer",
     "displayName": "Name",

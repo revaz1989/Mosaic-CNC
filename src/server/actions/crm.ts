@@ -59,6 +59,7 @@ export async function createCustomerAction(
   try {
     const actor = await requirePermission("CUSTOMERS_MANAGE");
     const parsed = createCustomerSchema.safeParse({
+      referenceId: optText(formData, "referenceId"),
       displayName: optText(formData, "displayName"),
       contactName: optText(formData, "contactName"),
       phone: optText(formData, "phone"),
@@ -95,6 +96,9 @@ export async function updateCustomerAction(
     const actor = await requirePermission("CUSTOMERS_MANAGE");
     if (!id) return { error: "errors.validationError" };
     const parsed = updateCustomerSchema.safeParse({
+      referenceId: formData.has("referenceId")
+        ? (optText(formData, "referenceId") ?? null)
+        : undefined,
       displayName: optText(formData, "displayName"),
       contactName: optText(formData, "contactName"),
       phone: optText(formData, "phone"),
@@ -166,12 +170,12 @@ export async function updateQuoteStatusAction(
   const locale = getLocale(formData);
   const id = String(formData.get("id") ?? "");
   try {
-    const actor = await requirePermission("QUOTES_ACCEPT");
+    const actor = await requirePermission("QUOTES_CREATE");
     const parsed = updateQuoteStatusSchema.safeParse({
       status: formData.get("status"),
     });
     if (!parsed.success || !id) return { error: "errors.validationError" };
-    await updateQuoteStatus(id, parsed.data.status);
+    await updateQuoteStatus(id, parsed.data.status, actor.role);
     await recordAudit({
       actorId: actor.id,
       action: "quote.status",
@@ -199,7 +203,7 @@ export async function acceptQuoteAction(
   try {
     const actor = await requirePermission("QUOTES_ACCEPT");
     if (!id) return { error: "errors.validationError" };
-    const order = await acceptQuoteCreateOrder(id, actor.id);
+    const order = await acceptQuoteCreateOrder(id, actor);
     orderId = order.id;
     await recordAudit({
       actorId: actor.id,
@@ -225,7 +229,7 @@ export async function updateOrderStatusAction(
   const locale = getLocale(formData);
   const id = String(formData.get("id") ?? "");
   try {
-    const actor = await requirePermission("QUOTES_ACCEPT");
+    const actor = await requirePermission("QUOTES_CREATE");
     const parsed = updateOrderStatusSchema.safeParse({
       status: formData.get("status"),
     });

@@ -22,11 +22,15 @@ export default async function CustomersPage({
     redirect(`/${locale}/dashboard`);
   }
 
-  const [t, customers] = await Promise.all([getTranslations(), listCustomers()]);
+  const [t, customers] = await Promise.all([
+    getTranslations(),
+    listCustomers(),
+  ]);
   const canManage = hasPermission(user.role, "CUSTOMERS_MANAGE");
   const customerRows = customers.map((c) => ({
     id: c.id,
     displayName: c.displayName,
+    referenceId: c.referenceId,
     contactName: c.contactName,
     phone: c.phone,
     email: c.email,

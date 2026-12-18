@@ -4,6 +4,7 @@ import { useLocale } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { usePathname } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
+import { Hint } from "@/components/shared/hint";
 import { cn } from "@/lib/utils";
 
 export function LanguageSwitcher({ className }: { className?: string }) {
@@ -25,22 +26,34 @@ export function LanguageSwitcher({ className }: { className?: string }) {
       <input type="hidden" name="pathname" value={pathname} />
       <input type="hidden" name="query" value={searchParams.toString()} />
       {routing.locales.map((l) => (
-        <button
+        <Hint
           key={l}
-          type="submit"
-          name="locale"
-          value={l}
-          disabled={l === locale}
-          aria-pressed={l === locale}
-          className={cn(
-            "rounded px-2 py-1 text-xs font-semibold uppercase transition-colors disabled:cursor-default",
-            l === locale
-              ? "bg-[var(--color-primary)] text-[var(--color-primary-foreground)]"
-              : "text-[var(--color-muted-foreground)] hover:bg-[var(--color-accent)]",
-          )}
+          text={
+            locale === "ka"
+              ? l === "ka"
+                ? "არჩეულია ქართული"
+                : "გადადით ინგლისურ ვერსიაზე"
+              : l === "en"
+                ? "English is selected"
+                : "Switch to Georgian"
+          }
         >
-          {l}
-        </button>
+          <button
+            type="submit"
+            name="locale"
+            value={l}
+            disabled={l === locale}
+            aria-pressed={l === locale}
+            className={cn(
+              "rounded px-2 py-1 text-xs font-semibold uppercase transition-colors disabled:cursor-default",
+              l === locale
+                ? "bg-[var(--color-primary)] text-[var(--color-primary-foreground)]"
+                : "text-[var(--color-muted-foreground)] hover:bg-[var(--color-accent)]",
+            )}
+          >
+            {l}
+          </button>
+        </Hint>
       ))}
     </form>
   );

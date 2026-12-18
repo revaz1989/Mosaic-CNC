@@ -1,3 +1,5 @@
+import { customerOptions } from "@/server/services/customer.service";
+import { ReturningClient } from "@/components/crm/returning-client";
 import { redirect } from "next/navigation";
 import { setRequestLocale, getTranslations } from "next-intl/server";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -19,16 +21,18 @@ export default async function NewCustomerPage({
   }
 
   const t = await getTranslations();
+  const customers = await customerOptions();
 
   return (
     <div className="flex max-w-2xl flex-col gap-6">
       <h1 className="text-2xl font-bold">{t("crm.newCustomer")}</h1>
+      <ReturningClient ka={locale === "ka"} customers={customers} />
       <Card>
         <CardHeader>
           <CardTitle>{t("crm.newCustomer")}</CardTitle>
         </CardHeader>
         <CardContent>
-          <NewCustomerForm locale={locale} />
+          <NewCustomerForm locale={locale} customers={customers} />
         </CardContent>
       </Card>
     </div>

@@ -38,29 +38,43 @@ export function assertCustomerDeleteAllowed(counts: {
 export async function listCustomers() {
   return prisma.customer.findMany({
     orderBy: { createdAt: "desc" },
-    take: 200,
+
     include: { _count: { select: { quotes: true, orders: true } } },
   });
 }
 
 export async function customerOptions() {
   return prisma.customer.findMany({
-    select: { id: true, displayName: true },
+    select: {
+      id: true,
+      displayName: true,
+      referenceId: true,
+      contactName: true,
+      email: true,
+      phone: true,
+    },
     orderBy: { createdAt: "desc" },
   });
 }
 
 export async function createCustomer(input: CreateCustomerInput) {
-  return prisma.customer.create({
-    data: {
-      displayName: input.displayName,
-      contactName: input.contactName ?? null,
-      phone: input.phone ?? null,
-      email: input.email ?? null,
-      address: input.address ?? null,
-      notes: input.notes ?? null,
-    },
-  });
+  try {
+    return await prisma.customer.create({
+      data: {
+        referenceId: input.referenceId,
+        displayName: input.displayName,
+        contactName: input.contactName ?? null,
+        phone: input.phone ?? null,
+        email: input.email ?? null,
+        address: input.address ?? null,
+        notes: input.notes ?? null,
+      },
+    });
+  } catch (error) {
+    if (isPrismaError(error, "P2002"))
+      throw new AppError("CONFLICT", "crm.duplicateCustomerId", 409);
+    throw error;
+  }
 }
 
 export async function updateCustomer(id: string, input: UpdateCustomerInput) {
@@ -68,6 +82,7 @@ export async function updateCustomer(id: string, input: UpdateCustomerInput) {
     return await prisma.customer.update({
       where: { id },
       data: {
+        referenceId: input.referenceId,
         displayName: input.displayName,
         contactName: input.contactName ?? null,
         phone: input.phone ?? null,
@@ -80,6 +95,8 @@ export async function updateCustomer(id: string, input: UpdateCustomerInput) {
       select: { id: true, displayName: true },
     });
   } catch (error) {
+    if (isPrismaError(error, "P2002"))
+      throw new AppError("CONFLICT", "crm.duplicateCustomerId", 409);
     translateDeleteError(error);
   }
 }

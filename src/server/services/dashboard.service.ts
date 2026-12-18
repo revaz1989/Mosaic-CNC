@@ -54,8 +54,30 @@ async function productionWork() {
   return { stalled, next: queue, count };
 }
 
-async function salesWork() {
-  const [ready, count] = await Promise.all([
+async function clientResponses() {
+  const rows = await prisma.quote.findMany({
+    where: { status: "SENT", clientReply: { not: null } },
+    orderBy: { repliedAt: "asc" },
+    select: {
+      id: true,
+      quoteNumber: true,
+      clientReply: true,
+      customer: { select: { displayName: true } },
+    },
+  });
+  if (!rows.length) return [];
+  const replaced = new Set(
+    (
+      await prisma.quote.findMany({
+        where: { previousQuoteId: { in: rows.map((q) => q.id) } },
+        select: { previousQuoteId: true },
+      })
+    ).map((q) => q.previousQuoteId),
+  );
+  return rows.filter((q) => !replaced.has(q.id));
+}
+async function salesWork(role: UserRole) {
+  const [ready, count, replies] = await Promise.all([
     prisma.order.findMany({
       where: { status: "READY" },
       orderBy: { updatedAt: "asc" },
@@ -68,8 +90,9 @@ async function salesWork() {
     prisma.order.count({
       where: { status: { in: ["NEW", "IN_PRODUCTION", "READY"] } },
     }),
+    hasPermission(role, "QUOTES_CREATE") ? clientResponses() : [],
   ]);
-  return { ready, count };
+  return { ready, count, replies };
 }
 
 async function stockWork() {
@@ -101,7 +124,7 @@ export async function getToday(role: UserRole) {
   // Gate before querying so restricted users never fetch another team's data.
   const [production, sales, stock, tax] = await Promise.all([
     hasPermission(role, "JOBS_VIEW") ? productionWork() : null,
-    hasPermission(role, "QUOTES_VIEW") ? salesWork() : null,
+    hasPermission(role, "QUOTES_VIEW") ? salesWork(role) : null,
     hasPermission(role, "SLABS_VIEW") ? stockWork() : null,
     hasPermission(role, "TAX_VIEW") ? taxWork() : null,
   ]);
