@@ -14,7 +14,12 @@ import {
   type CreateJobInput,
   type WorkflowCommand,
 } from "@/lib/validation/production";
-import { block, checkCommand, readWorkflow } from "@/lib/production/workflow";
+import {
+  block,
+  checkCommand,
+  readWorkflow,
+  linkable,
+} from "@/lib/production/workflow";
 import type {
   Prisma,
   ProjectStageKind,
@@ -262,7 +267,11 @@ export async function listJobs() {
       studio?: Design;
       svg?: string;
     } | null;
-    const shape = snap?.design ?? (!job.quoteId ? geo?.studio : null);
+    const linked =
+      flow.linkedDesign?.id === job.patternId && !snap
+        ? flow.linkedDesign
+        : undefined;
+    const shape = snap?.design ?? linked ?? (!job.quoteId ? geo?.studio : null);
     const drawing =
       shape?.parts?.length && shape.box?.length === 4
         ? {
@@ -300,13 +309,17 @@ export async function listJobs() {
         finish: r.completedAt?.toISOString() ?? null,
       })),
       order: job.order?.orderNumber ?? null,
-      design: snap?.design.name ?? job.pattern?.name ?? null,
-      code: snap?.design.code ?? job.pattern?.code ?? null,
+      design: snap?.design.name ?? linked?.name ?? job.pattern?.name ?? null,
+      code: snap?.design.code ?? linked?.code ?? job.pattern?.code ?? null,
+      linkedVersion: linked?.version ?? null,
+      designRequested: !!flow.designRequest,
+      unassigned: linkable(job, quote) && !flow.linkedDesign,
       drawing,
       legacy:
-        !job.quoteId && !drawing && typeof geo?.svg === "string"
+        linked?.svg ??
+        (!job.quoteId && !drawing && typeof geo?.svg === "string"
           ? geo.svg
-          : null,
+          : null),
       revision: quote?.revision ?? null,
       tiles: job.tileQuantity,
       minutes: job.plannedDurationMinutes,

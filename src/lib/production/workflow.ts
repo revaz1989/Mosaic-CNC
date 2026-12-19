@@ -4,7 +4,38 @@ import type { JobStatus, WorkflowCommand } from "@/lib/validation/production";
 
 // These facts are recorded once by the workshop. Stage rows remain the timed
 // history, including any stages already recorded before this flow was added.
+const designIdentity = z.object({
+  id: z.string(),
+  version: z.number().int(),
+  code: z.string(),
+  name: z.string(),
+});
+export const referenceDrawing = designIdentity.extend({
+  box: z
+    .tuple([
+      z.number(),
+      z.number(),
+      z.number().positive(),
+      z.number().positive(),
+    ])
+    .optional(),
+  parts: z.array(
+    z.object({
+      key: z.string(),
+      count: z.number(),
+      paths: z.array(z.string()),
+    }),
+  ),
+  svg: z.string().optional(),
+});
+export type ReferenceDrawing = z.infer<typeof referenceDrawing>;
 const workflowSchema = z.object({
+  designRequest: designIdentity
+    .extend({ by: z.string(), at: z.string() })
+    .optional(),
+  linkedDesign: referenceDrawing
+    .extend({ by: z.string(), at: z.string() })
+    .optional(),
   preparedAt: z.string().optional(),
   preparedQuoteId: z.string().nullable().optional(),
   cam: z.string().optional(),
@@ -149,6 +180,13 @@ export function checkCommand(
     throw new AppError("VALIDATION_ERROR", "production.invalidStageOrder", 422);
   }
   if (input.action === "prepare") {
+    // Unassigned jobs must go through admin review, including standalone jobs.
+    if (
+      !job.patternId ||
+      flow.designRequest ||
+      (flow.linkedDesign && input.patternId !== undefined)
+    )
+      block("mismatch");
     if (job.orderId || job.quoteId) {
       if (
         (job.tileQuantity !== null && input.tileQuantity !== undefined) ||
@@ -167,4 +205,37 @@ export function checkCommand(
       block("cure");
     if (input.accepted !== job.tileQuantity) block("count");
   }
+}
+
+// Never patch or fall back from a Studio quote, even if its snapshot is invalid.
+export function linkable(
+  job: {
+    patternId: string | null;
+    pendingQuoteId: string | null;
+    quoteId: string | null;
+    order: { quoteId: string | null } | null;
+  },
+  quote: { calculationInput: unknown } | null,
+) {
+  if (
+    job.patternId ||
+    job.pendingQuoteId ||
+    (job.order && job.quoteId !== job.order.quoteId)
+  )
+    return false;
+  if (!job.quoteId) return true;
+  if (!quote) return false;
+  const input = quote.calculationInput as {
+    studio?: unknown;
+    design?: { parts?: unknown; svg?: unknown };
+    svg?: unknown;
+    geometry?: { svg?: unknown };
+  } | null;
+  return !(
+    input?.studio ||
+    input?.design?.parts ||
+    input?.design?.svg ||
+    input?.svg ||
+    input?.geometry?.svg
+  );
 }

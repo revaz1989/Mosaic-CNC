@@ -119,7 +119,27 @@ function ProjectRow({
             {job.jobNumber}
             <ArrowUpRight size={14} />
           </Link>
-          <h2>{job.design ?? t("project.noDesign")}</h2>
+          {manage && job.unassigned ? (
+            <Link
+              className="inline-flex items-center gap-1 text-sm font-semibold text-primary underline underline-offset-2"
+              href={href + "#drawing"}
+              title={
+                ka
+                  ? "ნახაზის არჩევა ან გადამოწმება"
+                  : "Choose or review a drawing"
+              }
+            >
+              {job.designRequested
+                ? ka
+                  ? "დასადასტურებელი დიზაინი"
+                  : "Design pending review"
+                : ka
+                  ? "დიზაინის მიბმა"
+                  : "Link design"}
+            </Link>
+          ) : (
+            <h2>{job.design ?? t("project.noDesign")}</h2>
+          )}
           <p>
             {[
               job.order,

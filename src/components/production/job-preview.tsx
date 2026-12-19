@@ -341,6 +341,16 @@ export function JobPreview({
                   )}
               </p>
             )}
+            {job.linkedVersion != null && (
+              <p className="text-sm">
+                {l("Manually linked design", "ხელით მიბმული დიზაინი")} · v
+                {job.linkedVersion} ·{" "}
+                {l(
+                  "Reference only. Check CAM before cutting.",
+                  "საორიენტაციო ნახაზი. ჭრამდე შეამოწმეთ CAM.",
+                )}
+              </p>
+            )}
             <DesignInspector job={job} ka={ka} />
             {stage >= 0 && (
               <StagePath

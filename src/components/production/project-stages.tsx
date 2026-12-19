@@ -37,7 +37,8 @@ export async function WorkshopActions({
   const step = nextStep(job.status, flow);
   const props = { id: job.id, version: job.version, ka };
   const standalone = !job.quoteId && !job.orderId;
-  const allowDesign = step === "prepare" && (standalone || !job.patternId);
+  const allowDesign =
+    step === "prepare" && standalone && !!job.patternId && !flow.linkedDesign;
   const patterns = allowDesign
     ? await prisma.pattern.findMany({
         where: { isActive: true },
@@ -76,7 +77,15 @@ export async function WorkshopActions({
         </>
       ) : (
         <>
-          {step === "prepare" && (
+          {step === "prepare" && !job.patternId && (
+            <a className="text-primary underline" href="#drawing">
+              {l(
+                "Administrator approval of the design is required before preparation.",
+                "მომზადებამდე საჭიროა დიზაინის დადასტურება ადმინისტრატორის მიერ.",
+              )}
+            </a>
+          )}
+          {step === "prepare" && !!job.patternId && (
             <Command
               {...props}
               action="prepare"

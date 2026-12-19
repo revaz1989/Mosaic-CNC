@@ -1,5 +1,9 @@
 "use server";
 
+import {
+  changeDesignLink,
+  type DesignCommand,
+} from "@/server/services/design-link.service";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requirePermission } from "@/lib/auth/current-user";
@@ -88,4 +92,18 @@ export async function jobCommandAction(
   } catch (error) {
     return failed(error);
   }
+}
+
+export async function designLinkAction(
+  command: DesignCommand,
+): Promise<JobFormState> {
+  try {
+    const actor = await requirePermission("JOBS_MANAGE");
+    await changeDesignLink(command, actor);
+  } catch (error) {
+    return failed(error);
+  }
+  revalidatePath("/[locale]/production/jobs", "page");
+  revalidatePath("/[locale]/production/jobs/" + command.jobId, "page");
+  return { success: true };
 }

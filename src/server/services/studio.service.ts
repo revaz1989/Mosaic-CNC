@@ -121,8 +121,11 @@ type Old = {
     machine?: { widthMm: number; heightMm: number; thicknessMm: number };
   };
 };
-export async function designs(ids?: string[]): Promise<Design[]> {
-  const rows = await prisma.pattern.findMany({
+export async function designs(
+  ids?: string[],
+  db: Pick<Prisma.TransactionClient, "pattern"> = prisma,
+): Promise<Design[]> {
+  const rows = await db.pattern.findMany({
     where: { isActive: true, id: ids ? { in: ids } : { not: builtInId } },
     include: { parts: { orderBy: { sortOrder: "asc" } } },
     orderBy: { createdAt: "desc" },
@@ -229,6 +232,13 @@ export async function boards(ownerId: string) {
   return rows.flatMap((row) => {
     const b = boardSchema.safeParse(row.options);
     return b.success ? [{ id: row.id, name: row.name, board: b.data }] : [];
+  });
+}
+export async function ensureReferencePattern(tx: Prisma.TransactionClient) {
+  await tx.pattern.upsert({
+    where: { id: builtInId },
+    update: {},
+    create: { ...patternData(reference(), "STUDIO-300"), id: builtInId },
   });
 }
 function patternData(shape: Shape, code: string, original?: Source) {

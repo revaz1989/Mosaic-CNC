@@ -5,6 +5,12 @@ import { ArrowLeft, Clock, PackageCheck, ShieldAlert } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { getProtectedUser } from "@/lib/auth/current-user";
 import { hasPermission } from "@/lib/permissions";
+import {
+  DesignLink,
+  ReferenceImage,
+} from "@/components/production/design-link";
+import { drawingOptions } from "@/server/services/design-link.service";
+import { linkable } from "@/lib/production/workflow";
 import { getJob } from "@/server/services/production.service";
 import {
   nextStep,
@@ -63,6 +69,15 @@ export default async function JobDetailPage({
   } | null;
   const count = job.tileQuantity;
   const quote = job.quote;
+  const linked =
+    flow.linkedDesign?.id === job.patternId && !snapshot
+      ? flow.linkedDesign
+      : undefined;
+  const request = flow.designRequest;
+  const allowLink = canManage && !flow.linkedDesign && linkable(job, quote);
+  const options = allowLink
+    ? await drawingOptions(request ? [request.id] : undefined)
+    : [];
   const pending = !!job.pendingQuoteId;
   const materialUsage = job.consumptions.filter(
     (c) => !job.approvedAt || c.createdAt >= job.approvedAt,
@@ -163,16 +178,40 @@ export default async function JobDetailPage({
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <p className="font-mono text-xs text-muted-foreground">
-                  {snapshot?.design.code ?? job.pattern?.code}
+                  {snapshot?.design.code ?? linked?.code ?? job.pattern?.code}
                 </p>
                 <h2 className="text-lg font-semibold">
-                  {option?.name ?? job.pattern?.name ?? t("project.noDesign")}
+                  {option?.name ??
+                    linked?.name ??
+                    job.pattern?.name ??
+                    t("project.noDesign")}
                 </h2>
               </div>
               <p className="text-lg font-semibold">
                 {count ?? "—"} {l("tiles", "ფილა")}
               </p>
             </div>
+            {allowLink && (
+              <DesignLink
+                key={job.version}
+                ka={ka}
+                jobId={job.id}
+                version={job.version}
+                number={job.jobNumber}
+                admin={user.role === "ADMIN"}
+                request={
+                  request
+                    ? {
+                        id: request.id,
+                        name: request.name,
+                        version: request.version,
+                        code: request.code,
+                      }
+                    : null
+                }
+                options={options}
+              />
+            )}
             {option && snapshot ? (
               <>
                 <p className="text-sm">
@@ -234,6 +273,33 @@ export default async function JobDetailPage({
                     </tbody>
                   </table>
                 </div>
+              </>
+            ) : linked ? (
+              <>
+                <p className="text-sm">
+                  {l(
+                    "Linked by administrator",
+                    "მიბმულია ადმინისტრატორის მიერ",
+                  )}{" "}
+                  · v{linked.version} · {date(linked.at)}
+                </p>
+                <ReferenceImage
+                  drawing={{
+                    id: linked.id,
+                    code: linked.code,
+                    name: linked.name,
+                    version: linked.version,
+                    parts: linked.parts,
+                    box: linked.box,
+                    svg: linked.svg,
+                  }}
+                />
+                <small>
+                  {l(
+                    "Reference colors only. Verify CAM before cutting.",
+                    "ფერები პირობითია. ჭრამდე გადაამოწმეთ CAM.",
+                  )}
+                </small>
               </>
             ) : geo?.studio?.parts?.length ? (
               <svg
