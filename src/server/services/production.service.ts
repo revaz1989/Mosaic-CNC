@@ -240,6 +240,8 @@ export async function listJobs() {
     if (step !== "completed" && step !== "cancelled") {
       if (job.pendingQuoteId) hold = "approval";
       else if (!approved) hold = "mismatch";
+      else if (!job.patternId && (step === "cut" || step === "resume"))
+        hold = "design";
       else if (
         snap &&
         ["prepare", "cut", "resume"].includes(step) &&
@@ -385,7 +387,14 @@ export async function getJob(id: string) {
       },
       stages: { orderBy: { sortOrder: "asc" } },
       pattern: {
-        select: { code: true, name: true, geometry: true, pieceCount: true },
+        select: {
+          id: true,
+          version: true,
+          code: true,
+          name: true,
+          geometry: true,
+          pieceCount: true,
+        },
       },
     },
   });
@@ -587,9 +596,7 @@ export async function runJobCommand(
             shortage = true;
             break;
           }
-          if (input.patternId) await requireDesign(tx, input.patternId);
           data.tileQuantity = input.tileQuantity;
-          data.patternId = input.patternId;
           data.plannedDurationMinutes = hoursToMinutes(
             input.plannedDurationHours,
           );

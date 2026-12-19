@@ -1,9 +1,7 @@
 import type { getJob } from "@/server/services/production.service";
 import { issues, nextStep, readWorkflow } from "@/lib/production/workflow";
 import { Command, CureGate } from "./project-controls";
-import { DesignField } from "./production-forms";
 import { Input } from "@/components/ui/input";
-import { prisma } from "@/lib/db";
 
 type Job = NonNullable<Awaited<ReturnType<typeof getJob>>>;
 
@@ -37,15 +35,6 @@ export async function WorkshopActions({
   const step = nextStep(job.status, flow);
   const props = { id: job.id, version: job.version, ka };
   const standalone = !job.quoteId && !job.orderId;
-  const allowDesign =
-    step === "prepare" && standalone && !!job.patternId && !flow.linkedDesign;
-  const patterns = allowDesign
-    ? await prisma.pattern.findMany({
-        where: { isActive: true },
-        select: { id: true, code: true, name: true },
-        orderBy: { name: "asc" },
-      })
-    : [];
   const shortage =
     !job.stockReady && ["prepare", "cut", "resume"].includes(step);
   const cutting = job.status === "CUTTING" && step !== "prepare";
@@ -91,9 +80,6 @@ export async function WorkshopActions({
               action="prepare"
               label={l("Confirm preparation", "მომზადების დადასტურება")}
             >
-              {allowDesign && (
-                <DesignField patterns={patterns} current={job.patternId} />
-              )}
               {(standalone || !job.tileQuantity) && (
                 <label className="grid gap-1">
                   {l("Tiles", "ფილების რაოდენობა")}
@@ -172,14 +158,19 @@ export async function WorkshopActions({
               </div>
             </Command>
           )}
-          {step === "cut" && (
+          {!job.patternId && (step === "cut" || step === "resume") && (
+            <a className="text-primary underline" href="#drawing">
+              {issues.design[ka ? 1 : 0]}
+            </a>
+          )}
+          {step === "cut" && job.patternId && (
             <Command
               {...props}
               action="cut"
               label={l("Start waterjet cutting", "წყლის ჭავლით ჭრის დაწყება")}
             />
           )}
-          {step === "resume" && (
+          {step === "resume" && job.patternId && (
             <Command
               {...props}
               action="resume"

@@ -4,7 +4,7 @@ import type { User, Prisma } from "@/generated/prisma";
 import { ConflictError, ForbiddenError, ValidationError } from "@/lib/errors";
 import { assertPermission } from "@/lib/permissions";
 import {
-  linkable,
+  allowsReferenceDesign,
   readWorkflow,
   referenceDrawing,
   type ReferenceDrawing,
@@ -12,13 +12,24 @@ import {
 import { builtInId, type Design } from "@/lib/studio/model";
 import { designs, ensureReferencePattern } from "./studio.service";
 
-const identity = {
+const jobIdentity = {
   jobId: z.string().min(1).max(128),
   version: z.number().int().positive(),
+};
+const identity = {
+  ...jobIdentity,
   patternId: z.string().min(1).max(128),
   patternVersion: z.number().int().positive(),
 };
+const edit = {
+  currentId: identity.patternId,
+  currentVersion: identity.patternVersion,
+  reason: z.string().trim().max(400).optional(),
+  confirmed: z.literal(true),
+};
 const command = z.discriminatedUnion("action", [
+  z.strictObject({ ...identity, ...edit, action: z.literal("replace") }),
+  z.strictObject({ ...jobIdentity, ...edit, action: z.literal("unlink") }),
   z.strictObject({ ...identity, action: z.literal("request") }),
   z.strictObject({ ...identity, action: z.literal("reject") }),
   z.strictObject({
@@ -75,7 +86,13 @@ export async function changeDesignLink(
   assertPermission(actor.role, "JOBS_MANAGE");
   const parsed = command.safeParse(raw);
   if (!parsed.success) throw new ValidationError();
-  const { jobId, version, patternId, patternVersion, action } = parsed.data;
+  const input = parsed.data;
+  const { jobId, version, action } = input;
+  const editing = input.action === "replace" || input.action === "unlink";
+  const patternId =
+    input.action === "unlink" ? input.currentId : input.patternId;
+  const patternVersion =
+    input.action === "unlink" ? input.currentVersion : input.patternVersion;
   if (action !== "request" && actor.role !== "ADMIN")
     throw new ForbiddenError();
   return prisma.$transaction(
@@ -84,6 +101,9 @@ export async function changeDesignLink(
         where: { id: jobId },
         select: {
           patternId: true,
+          pattern: {
+            select: { id: true, code: true, name: true, version: true },
+          },
           pendingQuoteId: true,
           quoteId: true,
           version: true,
@@ -101,7 +121,21 @@ export async function changeDesignLink(
       const { designRequest: request, linkedDesign } = readWorkflow(
         job.workflow,
       );
-      if (!linkable(job, quote) || linkedDesign) throw new ConflictError();
+      if (!allowsReferenceDesign(job, quote)) throw new ConflictError();
+      const current = linkedDesign ?? job.pattern;
+      if (editing) {
+        if (
+          request ||
+          !current ||
+          job.patternId !== input.currentId ||
+          current.id !== input.currentId ||
+          current.version !== input.currentVersion ||
+          (input.action === "replace" &&
+            patternId === current.id &&
+            patternVersion === current.version)
+        )
+          throw new ConflictError();
+      } else if (job.patternId || linkedDesign) throw new ConflictError();
       if (
         request &&
         (request.id !== patternId ||
@@ -112,7 +146,10 @@ export async function changeDesignLink(
       if (!request && action === "reject") throw new ConflictError();
       const workflow = { ...(job.workflow as Prisma.JsonObject | null) };
       const audit = { by: actor.id, at: new Date().toISOString() };
-      if (action === "reject") {
+      let reviewed: ReferenceDrawing | undefined;
+      if (action === "unlink") {
+        delete workflow.linkedDesign;
+      } else if (action === "reject") {
         delete workflow.designRequest;
       } else {
         const [drawing] = await drawingOptions([patternId], tx);
@@ -122,6 +159,7 @@ export async function changeDesignLink(
           drawing.version !== patternVersion
         )
           throw new ConflictError();
+        reviewed = drawing;
         if (action === "request") {
           workflow.designRequest = {
             ...audit,
@@ -140,14 +178,18 @@ export async function changeDesignLink(
         where: {
           id: jobId,
           version,
-          patternId: null,
+          patternId: job.patternId,
           pendingQuoteId: null,
           quoteId: job.quoteId,
         },
         data: {
           workflow,
           version: { increment: 1 },
-          ...(action === "approve" ? { patternId } : {}),
+          ...(action === "approve" || action === "replace"
+            ? { patternId }
+            : action === "unlink"
+              ? { patternId: null }
+              : {}),
         },
       });
       if (changed.count !== 1) throw new ConflictError();
@@ -157,7 +199,16 @@ export async function changeDesignLink(
           entityType: "ProductionJob",
           entityId: jobId,
           action: "production.design." + action,
+          // Preserve both versions in the same transaction as the link, even after catalog edits.
+          before: editing && current ? { ...current } : undefined,
+          after:
+            action === "approve" || action === "replace" ? reviewed : undefined,
           metadata: {
+            reason: editing ? input.reason || null : null,
+            designName:
+              reviewed?.name ?? request?.name ?? current?.name ?? null,
+            designCode:
+              reviewed?.code ?? request?.code ?? current?.code ?? null,
             patternId,
             patternVersion,
             version,

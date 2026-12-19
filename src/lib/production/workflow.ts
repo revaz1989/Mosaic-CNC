@@ -119,6 +119,10 @@ export const phaseTitles = (ka: boolean) =>
       ];
 
 export const issues = {
+  design: [
+    "Link a design before starting or resuming cutting.",
+    "ჭრის დაწყებამდე ან გაგრძელებამდე მიაბით დიზაინი.",
+  ],
   shortage: [
     "Insufficient reserved stock. Check the slab list and retry.",
     "დაჯავშნილი მასალა საკმარისი არ არის. შეამოწმეთ ფილები და ხელახლა სცადეთ.",
@@ -180,26 +184,19 @@ export function checkCommand(
     throw new AppError("VALIDATION_ERROR", "production.invalidStageOrder", 422);
   }
   if (input.action === "prepare") {
-    // Unassigned jobs must go through admin review, including standalone jobs.
+    // Only the versioned admin review may change a job's design.
+    if (!job.patternId || flow.designRequest || input.patternId !== undefined)
+      block("mismatch");
     if (
-      !job.patternId ||
-      flow.designRequest ||
-      (flow.linkedDesign && input.patternId !== undefined)
+      (job.orderId || job.quoteId) &&
+      job.tileQuantity !== null &&
+      input.tileQuantity !== undefined
     )
       block("mismatch");
-    if (job.orderId || job.quoteId) {
-      if (
-        (job.tileQuantity !== null && input.tileQuantity !== undefined) ||
-        (job.patternId !== null && input.patternId !== undefined)
-      )
-        block("mismatch");
-    }
-    if (
-      !(input.tileQuantity ?? job.tileQuantity) ||
-      !(input.patternId ?? job.patternId)
-    )
-      block("mismatch");
+    if (!(input.tileQuantity ?? job.tileQuantity)) block("mismatch");
   }
+  if (!job.patternId && (input.action === "cut" || input.action === "resume"))
+    block("design");
   if (input.action === "pack") {
     if (!flow.cureUntil || !(Date.parse(flow.cureUntil) <= now.getTime()))
       block("cure");
@@ -208,7 +205,7 @@ export function checkCommand(
 }
 
 // Never patch or fall back from a Studio quote, even if its snapshot is invalid.
-export function linkable(
+export function allowsReferenceDesign(
   job: {
     patternId: string | null;
     pendingQuoteId: string | null;
@@ -217,11 +214,7 @@ export function linkable(
   },
   quote: { calculationInput: unknown } | null,
 ) {
-  if (
-    job.patternId ||
-    job.pendingQuoteId ||
-    (job.order && job.quoteId !== job.order.quoteId)
-  )
+  if (job.pendingQuoteId || (job.order && job.quoteId !== job.order.quoteId))
     return false;
   if (!job.quoteId) return true;
   if (!quote) return false;
@@ -238,4 +231,11 @@ export function linkable(
     input?.svg ||
     input?.geometry?.svg
   );
+}
+
+export function linkable(
+  job: Parameters<typeof allowsReferenceDesign>[0],
+  quote: Parameters<typeof allowsReferenceDesign>[1],
+) {
+  return !job.patternId && allowsReferenceDesign(job, quote);
 }

@@ -1,7 +1,16 @@
 "use client";
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
-import { Check, FileSearch, Link2, Send, ShieldCheck, X } from "lucide-react";
+import {
+  Check,
+  FileSearch,
+  Link2,
+  Send,
+  ShieldCheck,
+  X,
+  Replace,
+  Unlink,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,6 +59,7 @@ export function DesignLink({
   number,
   options,
   request,
+  current,
   admin,
   ka,
 }: {
@@ -58,26 +68,50 @@ export function DesignLink({
   number: string;
   options: ReferenceDrawing[];
   request: Picked | null;
+  current?: Picked;
   admin: boolean;
   ka: boolean;
 }) {
   const l = (en: string, geo: string) => (ka ? geo : en);
   const t = useTranslations();
+  const [mode, setMode] = useState<"replace" | "unlink" | null>(null);
+  const [reason, setReason] = useState("");
   const [search, filter] = useState("");
   const [selected, select] = useState(request?.id ?? "");
   const [checked, check] = useState(false);
   const [pending, run] = useTransition();
   const [error, fail] = useState("");
-  const available = options.filter((d) =>
+  const choices = options.filter(
+    (d) => d.id !== current?.id || d.version !== current.version,
+  );
+  const available = choices.filter((d) =>
     (d.code + " " + d.name).toLowerCase().includes(search.toLowerCase().trim()),
   );
   const drawing = available.find(
     (d) => d.id === selected && (!request || request.version === d.version),
   );
-  const target = request ?? drawing;
+  const removing = mode === "unlink";
+  const target = removing ? current : (request ?? drawing);
+  const replace = l("Replace design", "დიზაინის შეცვლა");
+  const unlink = l("Remove design", "დიზაინის მოხსნა");
+  function reset() {
+    setMode(null);
+    setReason("");
+    check(false);
+    select("");
+    filter("");
+    fail("");
+  }
   const review = l("Review design request", "დიზაინის მოთხოვნის განხილვა");
-  function submit(action: "reject" | "approve" | "request") {
-    if (!target || pending || (action === "approve" && (!checked || !drawing)))
+  function submit(
+    action: "reject" | "approve" | "request" | "replace" | "unlink",
+  ) {
+    if (
+      !target ||
+      pending ||
+      (action === "approve" && (!checked || !drawing)) ||
+      (mode && (!checked || !current))
+    )
       return;
     const data = {
       jobId,
@@ -87,44 +121,117 @@ export function DesignLink({
     };
     fail("");
     run(async () => {
+      const edit = {
+        jobId,
+        version,
+        currentId: current?.id ?? "",
+        currentVersion: current?.version ?? 0,
+        reason,
+        confirmed: true as const,
+      };
       const result = await designLinkAction(
-        action === "approve"
-          ? { ...data, action, confirmed: true }
-          : { ...data, action },
+        action === "unlink"
+          ? { ...edit, action }
+          : action === "replace"
+            ? { ...data, ...edit, action }
+            : action === "approve"
+              ? { ...data, action, confirmed: true }
+              : { ...data, action },
       );
       if (result.error) {
         fail(t(result.error));
         return;
       }
       toast.success(
-        action === "approve"
-          ? l("Design linked", "დიზაინი მიება პროექტს")
-          : action === "reject"
-            ? l("Request declined", "მოთხოვნა უარყოფილია")
-            : l(
-                "Sent for administrator approval",
-                "გაიგზავნა ადმინისტრატორთან",
-              ),
+        action === "unlink"
+          ? l("Design removed", "დიზაინი მოიხსნა")
+          : action === "replace"
+            ? l("Design replaced", "დიზაინი შეიცვალა")
+            : action === "approve"
+              ? l("Design linked", "დიზაინი მიება პროექტს")
+              : action === "reject"
+                ? l("Request declined", "მოთხოვნა უარყოფილია")
+                : l(
+                    "Sent for administrator approval",
+                    "გაიგზავნა ადმინისტრატორთან",
+                  ),
       );
     });
   }
+  if (current && !admin) return null;
+  if (current && !mode)
+    return (
+      <div className="no-print flex flex-wrap gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => setMode("replace")}
+          title={l(
+            "Preview another drawing before replacing this link",
+            "მიბმის შეცვლამდე ნახეთ ახალი ნახაზი",
+          )}
+        >
+          <Replace />
+          {replace}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className="text-destructive"
+          onClick={() => setMode("unlink")}
+          title={l(
+            "Remove this link from this project only",
+            "მოხსენით მიბმა მხოლოდ ამ პროექტიდან",
+          )}
+        >
+          <Unlink />
+          {unlink}
+        </Button>
+      </div>
+    );
   return (
     <section
       className="no-print grid min-w-0 gap-3 text-sm"
-      aria-label={l("Link design", "დიზაინის მიბმა")}
+      aria-label={
+        current
+          ? removing
+            ? unlink
+            : replace
+          : l("Link design", "დიზაინის მიბმა")
+      }
     >
       <h3 className="flex items-center gap-2 font-semibold">
         <Link2 size={17} />
-        {request
-          ? admin
-            ? review
-            : l(
-                "Awaiting administrator approval",
-                "ელოდება ადმინისტრატორის დასტურს",
-              )
-          : l("Link design", "დიზაინის მიბმა")}
+        {current
+          ? removing
+            ? unlink
+            : replace
+          : request
+            ? admin
+              ? review
+              : l(
+                  "Awaiting administrator approval",
+                  "ელოდება ადმინისტრატორის დასტურს",
+                )
+            : l("Link design", "დიზაინის მიბმა")}
       </h3>
-      {!request && (
+      {current && (
+        <p className="rounded-lg border p-3 [overflow-wrap:anywhere]">
+          {l("Current design", "მიმდინარე დიზაინი")} ·{" "}
+          <b>
+            {current.code} · {current.name} · v{current.version}
+          </b>
+        </p>
+      )}
+      {mode === "replace" && !choices.length && (
+        <p role="status">
+          {l(
+            "No other drawing is available. Save a different design in Design Studio first.",
+            "სხვა ნახაზი ჯერ არ არის. ჯერ შეინახეთ ახალი დიზაინი Design Studio-ში.",
+          )}
+        </p>
+      )}
+      {!request && !removing && (!current || choices.length > 0) && (
         <>
           <label className="relative min-w-0">
             <FileSearch className="absolute left-3 top-3 size-4 text-muted-foreground" />
@@ -168,8 +275,9 @@ export function DesignLink({
           </select>
         </>
       )}
-      {target && (
+      {target && !removing && (
         <strong className="break-words">
+          {current && l("New design · ", "ახალი დიზაინი · ")}
           {target.code} · {target.name} · v{target.version}
         </strong>
       )}
@@ -189,7 +297,31 @@ export function DesignLink({
           "ნახაზი საორიენტაციოა. შეთავაზება, ფასი, წარმოების ეტაპები და მარაგი უცვლელი დარჩება.",
         )}
       </p>
-      {drawing && admin && (
+      {mode && (removing || drawing) && (
+        <>
+          <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-950">
+            {removing
+              ? l(
+                  "This project will have no drawing. The catalog design and history will be kept.",
+                  "პროექტს ნახაზი აღარ ექნება. კატალოგში დიზაინი და ცვლილებების ისტორია დარჩება.",
+                )
+              : l(
+                  "Verify the new drawing and CAM before cutting. The previous version stays in history.",
+                  "ჭრამდე გადაამოწმეთ ახალი ნახაზი და CAM. წინა ვერსია ისტორიაში დარჩება.",
+                )}
+          </p>
+          <label className="grid gap-1">
+            {l("Reason (optional)", "მიზეზი (არასავალდებულო)")}
+            <Input
+              disabled={pending}
+              maxLength={400}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </label>
+        </>
+      )}
+      {(drawing || removing) && admin && (
         <label className="flex items-start gap-2 rounded-lg border bg-muted/40 p-3">
           <input
             className="mt-0.5 size-4 shrink-0 accent-primary"
@@ -199,16 +331,52 @@ export function DesignLink({
             onChange={(e) => check(e.target.checked)}
           />
           <span>
-            {l(
-              "I verified this drawing for",
-              "ნახაზი გადავამოწმე პროექტისთვის",
-            )}{" "}
+            {removing
+              ? l(
+                  "I confirm removal from",
+                  "ვადასტურებ დიზაინის მოხსნას პროექტიდან",
+                )
+              : mode === "replace"
+                ? l(
+                    "I confirm replacement for",
+                    "ვადასტურებ დიზაინის შეცვლას პროექტზე",
+                  )
+                : l(
+                    "I verified this drawing for",
+                    "ნახაზი გადავამოწმე პროექტისთვის",
+                  )}{" "}
             <b>{number}</b>
           </span>
         </label>
       )}
       <div className="flex flex-wrap gap-2">
-        {admin && drawing && (
+        {mode && (removing || drawing) && (
+          <Button
+            type="button"
+            disabled={!checked || pending}
+            variant={removing ? "destructive" : "default"}
+            onClick={() => submit(mode)}
+            title={removing ? unlink : replace}
+          >
+            <ShieldCheck />
+            {removing
+              ? l("Confirm removal", "მოხსნის დადასტურება")
+              : l("Confirm replacement", "შეცვლის დადასტურება")}
+          </Button>
+        )}
+        {mode && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending}
+            onClick={reset}
+            title={l("Keep the current drawing", "დატოვეთ მიმდინარე ნახაზი")}
+          >
+            <X />
+            {l("Cancel", "გაუქმება")}
+          </Button>
+        )}
+        {!mode && admin && drawing && (
           <Button
             type="button"
             disabled={!checked || pending}

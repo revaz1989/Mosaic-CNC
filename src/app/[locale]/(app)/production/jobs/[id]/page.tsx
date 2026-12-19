@@ -10,7 +10,8 @@ import {
   ReferenceImage,
 } from "@/components/production/design-link";
 import { drawingOptions } from "@/server/services/design-link.service";
-import { linkable } from "@/lib/production/workflow";
+import { DesignHistory } from "@/components/production/design-history";
+import { allowsReferenceDesign, linkable } from "@/lib/production/workflow";
 import { getJob } from "@/server/services/production.service";
 import {
   nextStep,
@@ -75,9 +76,18 @@ export default async function JobDetailPage({
       : undefined;
   const request = flow.designRequest;
   const allowLink = canManage && !flow.linkedDesign && linkable(job, quote);
-  const options = allowLink
-    ? await drawingOptions(request ? [request.id] : undefined)
-    : [];
+  const current = linked ?? job.pattern;
+  const allowEdit =
+    user.role === "ADMIN" &&
+    !!current &&
+    current.id === job.patternId &&
+    !request &&
+    !snapshot &&
+    allowsReferenceDesign(job, quote);
+  const options =
+    allowLink || allowEdit
+      ? await drawingOptions(request ? [request.id] : undefined)
+      : [];
   const pending = !!job.pendingQuoteId;
   const materialUsage = job.consumptions.filter(
     (c) => !job.approvedAt || c.createdAt >= job.approvedAt,
@@ -156,11 +166,14 @@ export default async function JobDetailPage({
               ? "approval"
               : !job.approved
                 ? "mismatch"
-                : !job.stockReady && ["prepare", "cut", "resume"].includes(step)
-                  ? "stock"
-                  : step === "resume"
-                    ? "paused"
-                    : null,
+                : !job.patternId && (step === "cut" || step === "resume")
+                  ? "design"
+                  : !job.stockReady &&
+                      ["prepare", "cut", "resume"].includes(step)
+                    ? "stock"
+                    : step === "resume"
+                      ? "paused"
+                      : null,
           }}
           records={job.stages.map((s) => ({
             kind: s.kind,
@@ -330,6 +343,25 @@ export default async function JobDetailPage({
                 />
               </svg>
             ) : null}
+            {allowEdit && current && (
+              <DesignLink
+                key={job.version}
+                jobId={job.id}
+                version={job.version}
+                number={job.jobNumber}
+                admin
+                ka={ka}
+                options={options}
+                request={null}
+                current={{
+                  id: current.id,
+                  name: current.name,
+                  code: current.code,
+                  version: current.version,
+                }}
+              />
+            )}
+            {user.role === "ADMIN" && <DesignHistory jobId={job.id} ka={ka} />}
             {canQuote && quote && (
               <Link
                 className="no-print text-sm text-primary underline"

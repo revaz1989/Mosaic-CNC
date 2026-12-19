@@ -182,3 +182,221 @@ describe("manual design links", () => {
     ).toMatchObject({ svg: "<svg/>", parts: [] });
   });
 });
+
+describe("admin corrections and history", () => {
+  const old = {
+    id: "previous",
+    version: 7,
+    code: "PD-77",
+    name: "Old drawing",
+    parts: [{ key: "A", count: 1, paths: ["M0 0L1 1"] }],
+    box: [0, 0, 1, 1],
+    by: "a",
+    at: "2026-11-02",
+  };
+  const assigned = {
+    ...job,
+    patternId: old.id,
+    workflow: { ...job.workflow, linkedDesign: old },
+  };
+  const unlink = {
+    jobId: "j",
+    version: 4,
+    action: "unlink",
+    currentId: old.id,
+    currentVersion: 7,
+    confirmed: true,
+    reason: "  correction  ",
+  };
+  const replace = {
+    ...unlink,
+    action: "replace",
+    patternId: "d",
+    patternVersion: 3,
+  };
+  beforeEach(() => {
+    db.productionJob.findUnique.mockResolvedValue(assigned);
+  });
+
+  it("writes the reviewed version and both sides of the change with actor and reason", async () => {
+    await changeDesignLink(replace, admin);
+    expect(update).toHaveBeenCalledWith({
+      where: {
+        id: "j",
+        version: 4,
+        patternId: old.id,
+        pendingQuoteId: null,
+        quoteId: "q",
+      },
+      data: {
+        patternId: "d",
+        version: { increment: 1 },
+        workflow: {
+          ...job.workflow,
+          linkedDesign: expect.objectContaining({
+            id: "d",
+            version: 3,
+            by: admin.id,
+          }),
+        },
+      },
+    });
+    expect(db.auditLog.create.mock.calls[0][0].data).toMatchObject({
+      action: "production.design.replace",
+      actorId: admin.id,
+      entityId: "j",
+      before: old,
+      after: { id: "d", version: 3 },
+      metadata: { reason: "correction" },
+    });
+  });
+  it("removes only the reference, even after archiving the source", async () => {
+    db.designs.mockResolvedValue([]);
+    await changeDesignLink(unlink, admin);
+    expect(db.designs).not.toHaveBeenCalled();
+    expect(update.mock.calls[0][0].data).toEqual({
+      patternId: null,
+      workflow: job.workflow,
+      version: { increment: 1 },
+    });
+    expect(db.auditLog.create.mock.calls[0][0].data).toMatchObject({
+      action: "production.design.unlink",
+      before: old,
+      actorId: admin.id,
+    });
+  });
+  it("supports a newer revision of the same design but never a no-op", async () => {
+    const version = { ...replace, patternId: old.id, patternVersion: 7 };
+    await expect(changeDesignLink(version, admin)).rejects.toThrow();
+    db.designs.mockResolvedValue([{ ...design, id: old.id, version: 8 }]);
+    await changeDesignLink({ ...version, patternVersion: 8 }, admin);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+  it("handles standalone catalog links and prevents operator bypass via preparation", async () => {
+    const standalone = {
+      ...job,
+      order: null,
+      quoteId: null,
+      patternId: old.id,
+      pattern: { id: old.id, version: 7, code: old.code, name: old.name },
+    };
+    db.productionJob.findUnique.mockResolvedValue(standalone);
+    expect(() =>
+      checkCommand(
+        { ...standalone, status: "PLANNED", orderId: null, tileQuantity: 3 },
+        {},
+        {
+          action: "prepare",
+          version: 4,
+          patternId: "other",
+          templates: 1,
+          cam: "ok",
+          verified: "on",
+          stock: "on",
+        },
+        false,
+        new Date(),
+      ),
+    ).toThrow();
+    await changeDesignLink(replace, admin);
+    expect(db.auditLog.create.mock.calls[0][0].data.before).toEqual(
+      standalone.pattern,
+    );
+  });
+  it("requires the admin role and explicit confirmation on both paths", async () => {
+    for (const cmd of [replace, unlink]) {
+      for (const role of [
+        "OPERATOR",
+        "SHOP_SALES",
+        "CLIENT",
+        "IT",
+        "WAREHOUSE",
+        "ACCOUNTANT",
+      ] as const)
+        await expect(changeDesignLink(cmd, { id: "x", role })).rejects.toThrow(
+          "errors.forbidden",
+        );
+      for (const patch of [
+        { confirmed: false },
+        { confirmed: undefined },
+        { reason: "x".repeat(401) },
+        { status: "NEW" },
+      ])
+        await expect(
+          changeDesignLink({ ...cmd, ...patch }, admin),
+        ).rejects.toThrow();
+    }
+    expect(update).not.toHaveBeenCalled();
+  });
+  it("rejects outdated jobs, lost links, stale or inactive designs and concurrent changes", async () => {
+    for (const cmd of [replace, unlink]) {
+      for (const patch of [
+        { currentVersion: 6 },
+        { currentId: "other" },
+        { version: 2 },
+      ])
+        await expect(
+          changeDesignLink({ ...cmd, ...patch }, admin),
+        ).rejects.toThrow();
+    }
+    db.designs.mockResolvedValue([]);
+    await expect(changeDesignLink(replace, admin)).rejects.toThrow();
+    db.productionJob.findUnique.mockResolvedValueOnce(job);
+    await expect(changeDesignLink(unlink, admin)).rejects.toThrow();
+    expect(update).not.toHaveBeenCalled();
+    update.mockResolvedValue({ count: 0 });
+    await expect(changeDesignLink(unlink, admin)).rejects.toThrow();
+    expect(db.auditLog.create).not.toHaveBeenCalled();
+  });
+  it("preserves order revisions and Studio drawings", async () => {
+    for (const cmd of [replace, unlink]) {
+      db.productionJob.findUnique.mockResolvedValueOnce({
+        ...assigned,
+        pendingQuoteId: "rev",
+      });
+      await expect(changeDesignLink(cmd, admin)).rejects.toThrow();
+      db.quote.findUnique.mockResolvedValueOnce({
+        calculationInput: { studio: { quantity: 1 } },
+      });
+      await expect(changeDesignLink(cmd, admin)).rejects.toThrow();
+    }
+    expect(update).not.toHaveBeenCalled();
+  });
+  it("prevents cutting with a missing drawing but still allows a pause", () => {
+    const flow = { preparedAt: "ok", preparedQuoteId: "q" };
+    const active = { ...job, orderId: "o", tileQuantity: 3 };
+    expect(() =>
+      checkCommand(
+        { ...active, status: "STOCK_CONFIRMED" },
+        flow,
+        { action: "cut", version: 4 },
+        false,
+        new Date(),
+      ),
+    ).toThrow();
+    expect(() =>
+      checkCommand(
+        { ...active, status: "CUTTING_STOPPED" },
+        flow,
+        { action: "resume", version: 4 },
+        true,
+        new Date(),
+      ),
+    ).toThrow();
+    expect(() =>
+      checkCommand(
+        { ...active, status: "CUTTING" },
+        flow,
+        { action: "pause", version: 4 },
+        false,
+        new Date(),
+      ),
+    ).not.toThrow();
+  });
+  it("propagates audit failure to roll back the transaction", async () => {
+    db.auditLog.create.mockRejectedValueOnce(new Error("log unavailable"));
+    await expect(changeDesignLink(replace, admin)).rejects.toThrow(
+      "log unavailable",
+    );
+  });
+});

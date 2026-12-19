@@ -8,7 +8,7 @@ export const lanes = [
   "cancelled",
 ] as const;
 export type Lane = (typeof lanes)[number];
-export type Hold = "approval" | "stock" | "mismatch" | "paused";
+export type Hold = "design" | "approval" | "stock" | "mismatch" | "paused";
 export type State = {
   step: Step;
   hold: Hold | null;
@@ -55,6 +55,8 @@ export function nextLabel(state: State, now: number, ka: boolean) {
   if (step === "cancelled") return l("Cancelled", "გაუქმებული");
   if (hold === "approval")
     return l("Revision awaiting approval", "ცვლილება ელოდება დამტკიცებას");
+  if (hold === "design")
+    return l("Link a design before cutting", "ჭრამდე მიაბით დიზაინი");
   if (hold === "stock")
     return l("Insufficient reserved stone", "დაჯავშნილი ქვა არასაკმარისია");
   if (hold === "mismatch")
