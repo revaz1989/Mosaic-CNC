@@ -10,7 +10,8 @@ import { reference } from "@/lib/studio/model";
 const db = vi.hoisted(() => ({
   productionJob: { findUnique: vi.fn(), updateMany: vi.fn() },
   quote: { findUnique: vi.fn() },
-  auditLog: { create: vi.fn() },
+  auditLog: { create: vi.fn(), findFirst: vi.fn() },
+  pattern: { findUnique: vi.fn() },
   designs: vi.fn(),
 }));
 vi.mock("@/lib/db", () => ({
@@ -398,5 +399,167 @@ describe("admin corrections and history", () => {
     await expect(changeDesignLink(replace, admin)).rejects.toThrow(
       "log unavailable",
     );
+  });
+});
+
+describe("restore drawings from job history", () => {
+  const drawing = projectDrawing(design)!;
+  const metadata = { quoteId: "q", patternId: "d", patternVersion: 3 };
+  const source = {
+    action: "production.design.approve",
+    metadata,
+    before: null,
+    after: drawing,
+  };
+  const restore = {
+    ...command,
+    action: "restore",
+    side: "after",
+    sourceId: "event",
+    confirmed: true,
+    reason: "  original  ",
+  };
+  const other = {
+    ...drawing,
+    id: "other",
+    version: 7,
+    name: "Current",
+    by: "a",
+    at: "2026-01-01",
+  };
+  beforeEach(() => {
+    db.auditLog.findFirst.mockResolvedValue(source);
+    db.pattern.findUnique.mockResolvedValue({ id: "d" });
+  });
+  it("restores frozen geometry after catalog edits and preserves the previous drawing in a new record", async () => {
+    db.productionJob.findUnique.mockResolvedValue({
+      ...job,
+      patternId: other.id,
+      workflow: { ...job.workflow, linkedDesign: other },
+    });
+    db.designs.mockResolvedValue([{ ...design, version: 4, name: "Changed" }]);
+    await changeDesignLink(restore, admin);
+    expect(db.designs).not.toHaveBeenCalled();
+    expect(db.auditLog.findFirst.mock.calls[0][0].where).toEqual({
+      entityType: "ProductionJob",
+      entityId: "j",
+      id: "event",
+    });
+    const write = update.mock.calls[0][0];
+    expect(write.where).toMatchObject({
+      id: "j",
+      patternId: "other",
+      version: 4,
+    });
+    expect(write.data).toEqual({
+      patternId: "d",
+      version: { increment: 1 },
+      workflow: {
+        ...job.workflow,
+        linkedDesign: { ...drawing, by: "a", at: expect.any(String) },
+      },
+    });
+    expect(db.auditLog.create.mock.calls[0][0].data).toMatchObject({
+      action: "production.design.restore",
+      actorId: "a",
+      entityId: "j",
+      before: other,
+      after: drawing,
+      metadata: {
+        ...metadata,
+        sourceId: "event",
+        side: "after",
+        reason: "original",
+      },
+    });
+  });
+  it("can undo removal, replacement and an earlier restoration", async () => {
+    for (const action of ["unlink", "replace", "restore"]) {
+      db.auditLog.findFirst.mockResolvedValueOnce({
+        ...source,
+        action: "production.design." + action,
+        before: drawing,
+        after: null,
+      });
+      await changeDesignLink({ ...restore, side: "before" }, admin);
+    }
+    expect(update).toHaveBeenCalledTimes(3);
+  });
+  it("only accepts exact catalog matches for old identity-only records", async () => {
+    db.auditLog.findFirst.mockResolvedValue({ ...source, after: null });
+    db.designs.mockResolvedValueOnce([{ ...design, version: 4 }]);
+    await expect(changeDesignLink(restore, admin)).rejects.toThrow();
+    await changeDesignLink(restore, admin);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+  it("requires an admin, explicit consent, a server source and exact job version", async () => {
+    for (const role of [
+      "OPERATOR",
+      "IT",
+      "CLIENT",
+      "SHOP_SALES",
+      "WAREHOUSE",
+      "ACCOUNTANT",
+    ] as const)
+      await expect(
+        changeDesignLink(restore, { id: "u", role }),
+      ).rejects.toThrow("errors.forbidden");
+    for (const patch of [
+      { confirmed: false },
+      { version: 2 },
+      { side: "invalid" },
+      { geometry: {} },
+      { sourceId: "" },
+      { patternVersion: 2 },
+      { patternId: "wrong" },
+    ])
+      await expect(
+        changeDesignLink({ ...restore, ...patch }, admin),
+      ).rejects.toThrow();
+    db.auditLog.findFirst.mockResolvedValueOnce(null);
+    await expect(changeDesignLink(restore, admin)).rejects.toThrow();
+    expect(update).not.toHaveBeenCalled();
+  });
+  it("refuses unrelated, corrupt, unapproved and deleted sources", async () => {
+    for (const patch of [
+      { action: "production.design.request" },
+      { action: "production.design.reject" },
+      { action: "production.design.unlink" },
+      { metadata: { ...metadata, quoteId: "other" } },
+      { after: { ...drawing, parts: [] } },
+      { after: { ...drawing, id: "other" } },
+    ]) {
+      db.auditLog.findFirst.mockResolvedValueOnce({ ...source, ...patch });
+      await expect(changeDesignLink(restore, admin)).rejects.toThrow();
+    }
+    db.pattern.findUnique.mockResolvedValueOnce(null);
+    await expect(changeDesignLink(restore, admin)).rejects.toThrow();
+    expect(update).not.toHaveBeenCalled();
+  });
+  it("respects the current design, pending approvals, order and quote locks", async () => {
+    for (const patch of [
+      {
+        patternId: "d",
+        workflow: { linkedDesign: { ...drawing, by: "a", at: "date" } },
+      },
+      { workflow: { designRequest: other } },
+      { pendingQuoteId: "rev" },
+      { order: { quoteId: "other" } },
+    ]) {
+      db.productionJob.findUnique.mockResolvedValueOnce({ ...job, ...patch });
+      await expect(changeDesignLink(restore, admin)).rejects.toThrow();
+    }
+    db.quote.findUnique.mockResolvedValueOnce({
+      calculationInput: { studio: { quantity: 1 } },
+    });
+    await expect(changeDesignLink(restore, admin)).rejects.toThrow();
+    expect(update).not.toHaveBeenCalled();
+  });
+  it("never writes history for a lost race and propagates logging failures", async () => {
+    update.mockResolvedValueOnce({ count: 0 });
+    await expect(changeDesignLink(restore, admin)).rejects.toThrow();
+    expect(db.auditLog.create).not.toHaveBeenCalled();
+    db.auditLog.create.mockRejectedValueOnce(new Error("rollback"));
+    await expect(changeDesignLink(restore, admin)).rejects.toThrow("rollback");
   });
 });

@@ -1,6 +1,7 @@
 import type { getJob } from "@/server/services/production.service";
 import { issues, nextStep, readWorkflow } from "@/lib/production/workflow";
 import { Command, CureGate } from "./project-controls";
+import { TileQuantity } from "./tile-quantity";
 import { Input } from "@/components/ui/input";
 
 type Job = NonNullable<Awaited<ReturnType<typeof getJob>>>;
@@ -80,19 +81,7 @@ export async function WorkshopActions({
               action="prepare"
               label={l("Confirm preparation", "მომზადების დადასტურება")}
             >
-              {(standalone || !job.tileQuantity) && (
-                <label className="grid gap-1">
-                  {l("Tiles", "ფილების რაოდენობა")}
-                  <Input
-                    name="tileQuantity"
-                    type="number"
-                    required
-                    min="1"
-                    max="10000000"
-                    defaultValue={job.tileQuantity || undefined}
-                  />
-                </label>
-              )}
+              {(standalone || !job.tileQuantity) && <TileQuantity ka={ka} />}
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="grid gap-1">
                   {l("Templates", "შაბლონების რაოდენობა")}

@@ -9,6 +9,7 @@ import {
   referenceDrawing,
   type ReferenceDrawing,
 } from "@/lib/production/workflow";
+import { historyDrawing } from "@/lib/production/restore-design";
 import { builtInId, type Design } from "@/lib/studio/model";
 import { designs, ensureReferencePattern } from "./studio.service";
 
@@ -28,6 +29,14 @@ const edit = {
   confirmed: z.literal(true),
 };
 const command = z.discriminatedUnion("action", [
+  z.strictObject({
+    ...identity,
+    action: z.literal("restore"),
+    sourceId: z.string().min(1).max(128),
+    side: z.enum(["before", "after"]),
+    confirmed: z.literal(true),
+    reason: edit.reason,
+  }),
   z.strictObject({ ...identity, ...edit, action: z.literal("replace") }),
   z.strictObject({ ...jobIdentity, ...edit, action: z.literal("unlink") }),
   z.strictObject({ ...identity, action: z.literal("request") }),
@@ -123,7 +132,14 @@ export async function changeDesignLink(
       );
       if (!allowsReferenceDesign(job, quote)) throw new ConflictError();
       const current = linkedDesign ?? job.pattern;
-      if (editing) {
+      if (input.action === "restore") {
+        if (
+          request ||
+          (current?.id ?? null) !== job.patternId ||
+          (current?.id === patternId && current.version === patternVersion)
+        )
+          throw new ConflictError();
+      } else if (editing) {
         if (
           request ||
           !current ||
@@ -147,7 +163,43 @@ export async function changeDesignLink(
       const workflow = { ...(job.workflow as Prisma.JsonObject | null) };
       const audit = { by: actor.id, at: new Date().toISOString() };
       let reviewed: ReferenceDrawing | undefined;
-      if (action === "unlink") {
+      if (input.action === "restore") {
+        // Read inside the job transaction: the browser supplies an event key, never geometry.
+        const source = await tx.auditLog.findFirst({
+          where: {
+            id: input.sourceId,
+            entityId: jobId,
+            entityType: "ProductionJob",
+          },
+          select: { action: true, before: true, after: true, metadata: true },
+        });
+        if (!source) throw new ConflictError();
+        const archived = historyDrawing(source, input.side, job.quoteId);
+        const drawing =
+          archived ??
+          historyDrawing(
+            source,
+            input.side,
+            job.quoteId,
+            await drawingOptions([patternId], tx),
+          );
+        if (
+          !drawing ||
+          drawing.id !== patternId ||
+          drawing.version !== patternVersion
+        )
+          throw new ConflictError();
+        // Keep an archived catalog item archived. The FK must still exist.
+        if (
+          !(await tx.pattern.findUnique({
+            where: { id: patternId },
+            select: { id: true },
+          }))
+        )
+          throw new ConflictError();
+        reviewed = drawing;
+        workflow.linkedDesign = { ...drawing, ...audit };
+      } else if (action === "unlink") {
         delete workflow.linkedDesign;
       } else if (action === "reject") {
         delete workflow.designRequest;
@@ -174,6 +226,19 @@ export async function changeDesignLink(
           workflow.linkedDesign = { ...drawing, ...audit };
         }
       }
+      const setsDesign =
+        action === "restore" || action === "approve" || action === "replace";
+      let before: typeof current | ReferenceDrawing | undefined =
+        (editing || action === "restore") && current ? current : undefined;
+      if (before && !linkedDesign) {
+        const [original] = await drawingOptions([before.id], tx);
+        if (
+          original &&
+          original.id === before.id &&
+          original.version === before.version
+        )
+          before = original;
+      }
       const changed = await tx.productionJob.updateMany({
         where: {
           id: jobId,
@@ -185,7 +250,7 @@ export async function changeDesignLink(
         data: {
           workflow,
           version: { increment: 1 },
-          ...(action === "approve" || action === "replace"
+          ...(setsDesign
             ? { patternId }
             : action === "unlink"
               ? { patternId: null }
@@ -200,11 +265,16 @@ export async function changeDesignLink(
           entityId: jobId,
           action: "production.design." + action,
           // Preserve both versions in the same transaction as the link, even after catalog edits.
-          before: editing && current ? { ...current } : undefined,
-          after:
-            action === "approve" || action === "replace" ? reviewed : undefined,
+          before: before ? { ...before } : undefined,
+          after: setsDesign ? reviewed : undefined,
           metadata: {
-            reason: editing ? input.reason || null : null,
+            ...(input.action === "restore"
+              ? { sourceId: input.sourceId, side: input.side }
+              : {}),
+            reason:
+              editing || input.action === "restore"
+                ? input.reason || null
+                : null,
             designName:
               reviewed?.name ?? request?.name ?? current?.name ?? null,
             designCode:
