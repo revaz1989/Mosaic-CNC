@@ -1,3 +1,4 @@
+import { boardReturn, type BoardParams } from "@/lib/production/board-view";
 import { notFound, redirect } from "next/navigation";
 import { setRequestLocale, getTranslations } from "next-intl/server";
 import { ArrowLeft, Clock, PackageCheck, ShieldAlert } from "lucide-react";
@@ -25,7 +26,9 @@ import { formatCurrency, formatNumber } from "@/lib/format";
 
 export default async function JobDetailPage({
   params,
+  searchParams,
 }: {
+  searchParams: Promise<BoardParams>;
   params: Promise<{ locale: string; id: string }>;
 }) {
   const { locale, id } = await params;
@@ -72,7 +75,7 @@ export default async function JobDetailPage({
           className="no-print rounded-lg border p-2"
           aria-label={t("common.back")}
           title={l("Return to projects", "პროექტების დაფაზე დაბრუნება")}
-          href="/production/jobs"
+          href={boardReturn(await searchParams, job.id)}
         >
           <ArrowLeft className="size-4" />
         </Link>

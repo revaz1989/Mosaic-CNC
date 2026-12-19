@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
@@ -13,7 +13,6 @@ import {
   Factory,
   FilterX,
   Grid2X2,
-  Layers3,
   List,
   PackageCheck,
   Plus,
@@ -29,7 +28,6 @@ import { Hint } from "@/components/shared/hint";
 import {
   laneOf,
   lanes,
-  type Lane,
   stageOf,
   names,
   nextLabel,
@@ -38,6 +36,13 @@ import {
   workshopDate,
 } from "@/lib/production/board";
 import { symbols, StagePath, useBoardClock } from "./stage-path";
+import { JobPreview, PreviewButton } from "./job-preview";
+import {
+  boardSuffix,
+  searchLimit,
+  type BoardFilter,
+  type BoardView,
+} from "@/lib/production/board-view";
 import "./workshop.css";
 
 type Project = Awaited<ReturnType<typeof listJobs>>[number];
@@ -55,49 +60,17 @@ const icons = {
   completed: CircleCheck,
   cancelled: CircleSlash,
 };
-type Filter = Lane | "open" | "all" | number;
-function Drawing({ job }: { job: Project }) {
-  const drawing = job.drawing;
-  return (
-    <div className="wp-drawing" aria-hidden>
-      {drawing ? (
-        <svg viewBox={drawing.box}>
-          {drawing.paths.map((path, i) => (
-            <path
-              key={i}
-              d={path.d}
-              fill={path.fill}
-              fillRule="evenodd"
-              stroke="#fff"
-              strokeWidth=".7"
-              vectorEffect="non-scaling-stroke"
-            />
-          ))}
-        </svg>
-      ) : job.legacy ? (
-        <svg>
-          <image
-            width="100%"
-            height="100%"
-            href={
-              "data:image/svg+xml;charset=utf-8," +
-              encodeURIComponent(job.legacy)
-            }
-          />
-        </svg>
-      ) : (
-        <Layers3 size={26} />
-      )}
-    </div>
-  );
-}
 function ProjectRow({
   job,
   ka,
   now,
   manage,
   compact,
+  href,
+  preview,
 }: {
+  href: string;
+  preview: () => void;
   job: Project;
   ka: boolean;
   now: number;
@@ -110,7 +83,6 @@ function ProjectRow({
     closed = stage < 0 || stage === 5;
   const Icon = icons[lane];
   const label = nextLabel(job, now, ka);
-  const href = "/production/jobs/" + job.id;
   const target = closed
     ? "record"
     : job.hold === "approval"
@@ -135,9 +107,9 @@ function ProjectRow({
           : "View";
   const stageTitle = closed ? label : names(ka)[stage];
   return (
-    <article className={"wp-job wp-" + lane}>
+    <article id={"job-" + job.id} className={"wp-job wp-" + lane}>
       <div className="wp-identity">
-        <Drawing job={job} />
+        <PreviewButton job={job} ka={ka} onOpen={preview} />
         <div className="wp-name">
           <Link
             title={ka ? "პროექტის ბარათის გახსნა" : "Open the job sheet"}
@@ -172,7 +144,13 @@ function ProjectRow({
         )}
       </div>
       {!compact && stage >= 0 && (
-        <StagePath ka={ka} current={stage} held={lane === "hold"} compact />
+        <StagePath
+          ka={ka}
+          current={stage}
+          held={lane === "hold"}
+          records={job.records}
+          compact
+        />
       )}
       <div className="wp-bottom">
         <div className="wp-task">
@@ -212,7 +190,9 @@ export function WorkshopBoard({
   ka,
   initial,
   manage,
+  initialView,
 }: {
+  initialView: BoardView;
   jobs: Project[];
   ka: boolean;
   initial: number;
@@ -223,15 +203,21 @@ export function WorkshopBoard({
   const t = useTranslations(),
     now = useBoardClock(initial);
   const l = (en: string, geo: string) => (ka ? geo : en);
-  const [compact, setCompact] = useState(false);
-  const [query, search] = useState("");
-  const [limit, setLimit] = useState(24);
+  const [view, setView] = useState(initialView);
+  const { compact, query, limit, filter } = view;
+  const change = (patch: Partial<BoardView>) => {
+    const next = { ...view, ...patch };
+    setView(next);
+    window.history.replaceState(
+      null,
+      "",
+      window.location.pathname + boardSuffix(next),
+    );
+  };
+  const [previewId, preview] = useState<string | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
   const [help, showHelp] = useState(false);
-  const [filter, setFilter] = useState<Filter>(() =>
-    jobs.some((j) => ["work", "hold", "ready"].includes(laneOf(j)))
-      ? "open"
-      : "all",
-  );
+  const jobHref = (id: string) => "/production/jobs/" + id + boardSuffix(view);
   useEffect(() => {
     const timer = window.setInterval(() => {
       if (!document.hidden) router.refresh();
@@ -269,15 +255,14 @@ export function WorkshopBoard({
   )
     .slice()
     .sort((a, b) => priority[a.lane] - priority[b.lane]);
-  const choose = (value: Filter) => {
-    setFilter(value === filter && value !== "all" ? "all" : value);
-    setLimit(24);
-  };
-  const clear = () => {
-    setFilter("all");
-    search("");
-    setLimit(24);
-  };
+  const current = results.findIndex((r) => r.job.id === previewId);
+  const selected = results[current]?.job;
+  const choose = (value: BoardFilter) =>
+    change({
+      filter: value === filter && value !== "all" ? "all" : value,
+      limit: 24,
+    });
+  const clear = () => change({ filter: "all", query: "", limit: 24 });
   const filterTitle =
     typeof filter === "number" ? title[filter] : labels[filter];
   const helpText = l("How to use this board", "როგორ გამოვიყენო დაფა");
@@ -334,8 +319,8 @@ export function WorkshopBoard({
       {help && (
         <p className="wp-instruction">
           {l(
-            "Choose a status or stage to filter jobs. Select a symbol on a job to see the checks for that stage. Open Next step to record work. The board refreshes every minute.",
-            "სტატუსით ან ეტაპით გაფილტრეთ პროექტები. ბარათზე ხატულას დააჭირეთ ეტაპის ინსტრუქციის სანახავად. სამუშაოს ჩასაწერად გახსენით „შემდეგი ნაბიჯი“. დაფა ყოველ წუთს ახლდება.",
+            "Click a thumbnail for a quick preview. Use the arrows to browse the filtered jobs. Choose a status or stage to filter jobs. Select a symbol on a job to see the checks for that stage. Open Next step to record work. The board refreshes every minute.",
+            "ესკიზზე დაჭერით ნახეთ დეტალები. ისრებით გადადით სხვა პროექტზე. სტატუსით ან ეტაპით გაფილტრეთ პროექტები. ბარათზე ხატულას დააჭირეთ ეტაპის ინსტრუქციის სანახავად. სამუშაოს ჩასაწერად გახსენით „შემდეგი ნაბიჯი“. დაფა ყოველ წუთს ახლდება.",
           )}
         </p>
       )}
@@ -502,10 +487,9 @@ export function WorkshopBoard({
               "პროექტი, შეკვეთა ან დიზაინი",
             )}
             value={query}
+            maxLength={searchLimit}
             onChange={(e) => {
-              search(e.target.value);
-              setFilter("all");
-              setLimit(24);
+              change({ query: e.target.value, filter: "all", limit: 24 });
             }}
           />
         </label>
@@ -535,7 +519,7 @@ export function WorkshopBoard({
                   type="button"
                   aria-label={label}
                   aria-pressed={compact === !!i}
-                  onClick={() => setCompact(!!i)}
+                  onClick={() => change({ compact: !!i })}
                 >
                   <Icon size={17} />
                 </button>
@@ -566,6 +550,11 @@ export function WorkshopBoard({
         {results.slice(0, limit).map(({ job }) => (
           <ProjectRow
             job={job}
+            href={jobHref(job.id)}
+            preview={() => {
+              opener.current = document.activeElement as HTMLElement;
+              preview(job.id);
+            }}
             ka={ka}
             now={now}
             manage={manage}
@@ -574,6 +563,22 @@ export function WorkshopBoard({
           />
         ))}
       </div>
+      {selected && (
+        <JobPreview
+          job={selected}
+          ka={ka}
+          now={now}
+          index={current}
+          count={results.length}
+          onMove={(i) => {
+            preview(results[i].job.id);
+            if (i >= limit) change({ limit: limit + 24 });
+          }}
+          close={() => preview(null)}
+          href={jobHref(selected.id)}
+          restore={() => opener.current?.focus({ preventScroll: true })}
+        />
+      )}
       {!results.length && (
         <div className="wp-empty">
           <FilterX size={22} />
@@ -589,7 +594,7 @@ export function WorkshopBoard({
         <button
           type="button"
           className="wp-more"
-          onClick={() => setLimit(limit + 24)}
+          onClick={() => change({ limit: limit + 24 })}
         >
           {l("Show more", "მეტის ნახვა")}
           <ChevronDown size={16} />

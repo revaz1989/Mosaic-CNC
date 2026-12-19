@@ -147,6 +147,15 @@ export async function listJobs() {
   const jobs = await prisma.productionJob.findMany({
     orderBy: { createdAt: "desc" },
     include: {
+      stages: {
+        orderBy: { sortOrder: "asc" },
+        select: {
+          kind: true,
+          status: true,
+          startedAt: true,
+          completedAt: true,
+        },
+      },
       order: { select: { orderNumber: true, quoteId: true } },
       pattern: { select: { code: true, name: true, geometry: true } },
     },
@@ -258,8 +267,19 @@ export async function listJobs() {
       shape?.parts?.length && shape.box?.length === 4
         ? {
             box: shape.box.join(" "),
+            size: snap
+              ? [
+                  snap.design.width * snap.studio.config.scale,
+                  snap.design.height * snap.studio.config.scale,
+                  snap.studio.config.mm,
+                ]
+              : null,
             paths: shape.parts.map((p, i) => ({
               d: p.paths.join(" "),
+              key: p.key,
+              material: snap?.studio.materials[i] ?? null,
+              count:
+                Number.isSafeInteger(p.count) && p.count > 0 ? p.count : null,
               fill: snap
                 ? tint(
                     snap.studio.materials[i] ?? "",
@@ -273,6 +293,12 @@ export async function listJobs() {
     return {
       id: job.id,
       jobNumber: job.jobNumber,
+      records: job.stages.map((r) => ({
+        kind: r.kind,
+        status: r.status,
+        start: r.startedAt?.toISOString() ?? null,
+        finish: r.completedAt?.toISOString() ?? null,
+      })),
       order: job.order?.orderNumber ?? null,
       design: snap?.design.name ?? job.pattern?.name ?? null,
       code: snap?.design.code ?? job.pattern?.code ?? null,
