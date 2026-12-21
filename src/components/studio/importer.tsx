@@ -13,6 +13,7 @@ import {
   type Scan,
   type Review,
   type Component,
+  type Catalog,
 } from "@/lib/studio/model";
 import {
   inspectStudio,
@@ -21,18 +22,20 @@ import {
 } from "@/server/actions/studio";
 import { surfaceLayout, parseVectors } from "@/lib/studio/surface";
 import { Num, Warnings } from "./controls";
-import { Mosaic } from "./preview";
+import { Mosaic, tint } from "./preview";
 type FileSource = Extract<Source, { kind: "dxf" }>;
 function totals(parts: Component[]) {
   return parts.reduce((a, b) => a + b.area, 0);
 }
 export function Importer({
+  catalog,
   initial: original,
   ka,
   close,
   created,
 }: {
   initial?: Design;
+  catalog: Catalog;
   ka: boolean;
   close: () => void;
   created: (d: Design) => void;
@@ -51,6 +54,18 @@ export function Importer({
   const [scan, setScan] = useState<Scan>();
   const [groups, assign] = useState<string[]>([]);
   const [selected, select] = useState(-1);
+  const [defaults, setDefaults] = useState(
+    () =>
+      new Map(
+        original?.parts.flatMap((p) =>
+          p.material ? [[p.key, p.material] as const] : [],
+        ),
+      ),
+  );
+  const stones = useMemo(
+    () => new Map(catalog.stones.map((s) => [s.id, s])),
+    [catalog],
+  );
   const [changes, correct] = useState<Review["corrections"]>([]);
   const [thickness, thick] = useState(
     initial?.thicknesses.join(", ") ?? "10, 20, 30",
@@ -69,6 +84,25 @@ export function Importer({
     ...p,
     ...changes.find((c) => c.key === p.key),
   }));
+  const selectedKey = parts[selected]?.key;
+  const whole = parts.every(
+    (p) => defaults.get(p.key) === defaults.get(parts[0].key),
+  );
+  const chosen = selectedKey
+    ? defaults.get(selectedKey)
+    : whole
+      ? defaults.get(parts[0]?.key)
+      : "mixed";
+  function paint(id: string) {
+    const next = new Map(defaults);
+    for (const p of parts)
+      if (!selectedKey || p.key === selectedKey) {
+        if (id) next.set(p.key, id);
+        else next.delete(p.key);
+      }
+    setDefaults(next);
+    confirmReview(false);
+  }
   const net = totals(adjusted);
   const box = useMemo(
     () =>
@@ -82,6 +116,16 @@ export function Importer({
     [box, parts, grout],
   );
   function regroup(next: string[]) {
+    const mapped = new Map<string, string>();
+    next.forEach((g, i) => {
+      const id = defaults.get(groups[i]?.trim()) ?? "";
+      if (g.trim())
+        mapped.set(
+          g.trim(),
+          mapped.has(g.trim()) && mapped.get(g.trim()) !== id ? "" : id,
+        );
+    });
+    setDefaults(new Map([...mapped].filter(([, id]) => id)));
     const same = next.every((g, i) => !!g.trim() === !!groups[i]?.trim());
     assign(next);
     select(-1);
@@ -97,6 +141,7 @@ export function Importer({
     "შეამოწმე ერთეულები, ჯგუფები, ზომები და კონტურები. გამოიყენე 5 მბ-ზე მცირე ფენებიანი DXF.",
   );
   async function parse(s: FileSource) {
+    setDefaults(new Map());
     pending(true);
     fail("");
     confirmReview(false);
@@ -144,6 +189,9 @@ export function Importer({
     fail("");
     try {
       const result = await importStudio(source, {
+        defaults: parts.flatMap((p) =>
+          defaults.get(p.key) ? [{ key: p.key, id: defaults.get(p.key) }] : [],
+        ),
         name,
         description,
         category,
@@ -314,6 +362,53 @@ export function Importer({
                     </>
                   )}
                 </div>
+                <div className="ds-tools">
+                  <button
+                    aria-pressed={!selectedKey}
+                    onClick={() => select(-1)}
+                  >
+                    {t("Whole tile", "მთელი ფილა")}
+                  </button>
+                  <label>
+                    {t("Default stone", "საწყისი ქვა")} ·{" "}
+                    {selectedKey || t("All groups", "ყველა ჯგუფი")}
+                    <select
+                      value={chosen ?? ""}
+                      onChange={(e) => paint(e.target.value)}
+                    >
+                      {chosen === "mixed" && (
+                        <option disabled value="mixed">
+                          {t("Multiple stones", "რამდენიმე ქვა")}
+                        </option>
+                      )}
+                      <option value="">{t("Automatic", "ავტომატური")}</option>
+                      {catalog.stones.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="ds-swatches">
+                    {catalog.stones.map((s, i) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        title={s.name}
+                        aria-label={s.name}
+                        aria-pressed={chosen === s.id}
+                        onClick={() => paint(s.id)}
+                        style={{ backgroundColor: tint(s.name, s.color, i) }}
+                      />
+                    ))}
+                  </div>
+                  <small>
+                    {t(
+                      "Click a piece to set its stone. Stone selection affects pricing.",
+                      "დეტალის ქვის შესაცვლელად დააჭირე ნახაზს. ქვის არჩევა ფასზეც მოქმედებს.",
+                    )}
+                  </small>
+                </div>
                 <Mosaic
                   key={String(surface)}
                   ka={ka}
@@ -334,9 +429,10 @@ export function Importer({
                     grout,
                     parts: parts.map((p) => ({
                       ...p,
-                      name: "",
-                      color: "",
-                      photo: null,
+                      name: stones.get(defaults.get(p.key) ?? "")?.name ?? "",
+                      color: stones.get(defaults.get(p.key) ?? "")?.color ?? "",
+                      photo:
+                        stones.get(defaults.get(p.key) ?? "")?.photo ?? null,
                       rotation: 0,
                       zoom: 1,
                     })),

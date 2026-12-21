@@ -274,6 +274,7 @@ export function StudioPicker({
       </DesignLibrary>
       {upload && (
         <Importer
+          catalog={props.catalog}
           ka={ka}
           close={() => setUpload(false)}
           created={(d) => open(d)}

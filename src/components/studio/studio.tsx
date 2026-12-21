@@ -741,6 +741,7 @@ function StudioEditor(
       </div>
       {importing !== false && (
         <Importer
+          catalog={cat}
           initial={importing ?? undefined}
           ka={ka}
           close={() => open(false)}

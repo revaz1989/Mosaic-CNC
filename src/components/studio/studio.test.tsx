@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { Studio, type StudioProps } from "./studio";
 import { PatternLibrary } from "./library";
+import { Importer } from "./importer";
 import { StudioHome } from "./home";
 import { calculate } from "@/lib/studio/price";
 import { formatCurrency } from "@/lib/format";
@@ -17,6 +18,7 @@ import { DEFAULT_MACHINE_PROFILE } from "@/lib/costing/machine";
 import { costingRatesSchema } from "@/lib/costing/costing-input.schema";
 import {
   inspectStudio,
+  importStudio,
   quoteStudio,
   previewStudio,
   saveStudioBoard,
@@ -49,6 +51,51 @@ const catalog: Catalog = {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+});
+it("saves a tile stone with a group override and enlarges labels only on hover", async () => {
+  const d = reference();
+  const { container } = render(
+    <Importer
+      catalog={catalog}
+      initial={d}
+      ka={false}
+      close={() => {}}
+      created={() => {}}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Marquina" }));
+  const part = container.querySelector(".ds-canvas use")!;
+  const label = container.querySelector(".ds-canvas text")!.parentElement!;
+  const small = label.getAttribute("transform");
+  fireEvent.pointerEnter(part);
+  expect(label.getAttribute("transform")).not.toEqual(small);
+  fireEvent.pointerLeave(part);
+  expect(label.getAttribute("transform")).toEqual(small);
+  fireEvent.click(part);
+  fireEvent.click(screen.getByRole("button", { name: "Carrara" }));
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Save new design" }));
+  await waitFor(() =>
+    expect(importStudio).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        defaults: [
+          { key: "A", id: "3" },
+          { key: "B", id: "2" },
+          { key: "C", id: "2" },
+        ],
+      }),
+    ),
+  );
+  const saved = {
+    ...d,
+    parts: d.parts.map((p, i) => ({ ...p, material: i ? "2" : "3" })),
+  };
+  expect(standard(saved, catalog).items.map((a) => a.id)).toEqual([
+    "3",
+    "2",
+    "2",
+  ]);
 });
 it.each(["en", "ka"])(
   "%s studio waits for a selection, changes only C and compares independently",

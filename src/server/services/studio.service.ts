@@ -301,6 +301,22 @@ export async function createDesign(source: Source, review: Review) {
       legacy: false,
     };
   } else shape = finalize(scanDesign(source), review);
+  if (review.defaults) {
+    const byGroup = new Map(review.defaults.map((v) => [v.key, v.id]));
+    const ids = [...new Set(byGroup.values())];
+    if (
+      review.defaults.length !== byGroup.size ||
+      review.defaults.some((v) => !shape.parts.some((p) => p.key === v.key)) ||
+      (ids.length &&
+        (await prisma.material.count({ where: { id: { in: ids } } })) !==
+          ids.length)
+    )
+      throw Error("Invalid stone selection");
+    shape.parts = shape.parts.map((p) => ({
+      ...p,
+      material: byGroup.get(p.key),
+    }));
+  }
   const saved = await prisma.$transaction(async (tx) =>
     tx.pattern.create({
       data: patternData(shape, await nextPatternCode(tx), source),

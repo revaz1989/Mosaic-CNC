@@ -142,6 +142,7 @@ export const Mosaic = memo(function Mosaic({
   );
   const repeat = layout?.vectors;
   const [expanded, expand] = useState(false);
+  const [hovered, hover] = useState(-1);
   const frame = useRef<HTMLDivElement>(null);
   const span = Math.max(w, h, 1);
   const frameWidth = (repeat ? 2.35 * span : (w || span) * 1.12) / zoom;
@@ -299,6 +300,12 @@ export const Mosaic = memo(function Mosaic({
               <g key={offset} transform={"translate(" + dx + " " + dy + ")"}>
                 {v.parts.map((p, i) => (
                   <use
+                    onPointerEnter={
+                      v.labels && !repeat && !mini ? () => hover(i) : undefined
+                    }
+                    onPointerLeave={
+                      v.labels && !repeat && !mini ? () => hover(-1) : undefined
+                    }
                     key={i}
                     href={"#" + uid + i + "-shape"}
                     onClick={() => onSelect?.(i)}
@@ -316,8 +323,14 @@ export const Mosaic = memo(function Mosaic({
                 <g
                   key={i}
                   transform={
-                    "translate(" + p.center.join(" ") + ") scale(" + scale + ")"
+                    "translate(" +
+                    p.center.join(" ") +
+                    ") scale(" +
+                    scale * (hovered === i ? 1 : 0.56) +
+                    ")"
                   }
+                  onPointerEnter={() => hover(i)}
+                  onPointerLeave={() => hover(-1)}
                   onClick={() => onSelect?.(i)}
                   style={{ cursor: "pointer" }}
                 >

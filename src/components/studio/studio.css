@@ -156,6 +156,25 @@
 .ds-library {
   padding: 13px;
 }
+.ds-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  max-height: 92px;
+  overflow: auto;
+  padding: 4px;
+  width: 100%;
+}
+.ds .ds-swatches button {
+  width: 31px;
+  min-height: 31px;
+  border-radius: 50%;
+  border: 1px solid #25383244;
+}
+.ds .ds-swatches button:is(:hover, [aria-pressed="true"]) {
+  outline: 2px solid #205a50;
+  outline-offset: 1px;
+}
 .ds-list {
   display: flex;
   flex-direction: column;

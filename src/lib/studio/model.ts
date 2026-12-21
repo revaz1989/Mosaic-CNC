@@ -187,6 +187,7 @@ export type Board = z.infer<typeof boardSchema>;
 export type Saved = { id: string; name: string; board: Board };
 export type Variant = { id: string; name: string; config: Config };
 export const reviewSchema = z.object({
+  defaults: z.array(z.object({ key: label, id: label })).optional(),
   name: label,
   description: z.string().max(2000),
   category: label,
