@@ -19,6 +19,7 @@ import { costingRatesSchema } from "@/lib/costing/costing-input.schema";
 import {
   inspectStudio,
   importStudio,
+  saveDesignColors,
   quoteStudio,
   previewStudio,
   saveStudioBoard,
@@ -30,6 +31,7 @@ vi.mock("@/server/actions/studio", () => ({
   saveStudioBoard: vi.fn(),
   saveStudioVariant: vi.fn(),
   importStudio: vi.fn(),
+  saveDesignColors: vi.fn(),
   storeRecipe: vi.fn(),
 }));
 const catalog: Catalog = {
@@ -173,6 +175,29 @@ const sales: StudioProps = {
   saved: [],
   manage: false,
 };
+it("allows administrators to save default colors without importing a copy", async () => {
+  const d = { ...reference(), id: "upload" };
+  const props = { ...sales, designs: [d], initial: d.id };
+  const { rerender } = render(<Studio {...props} />);
+  expect(screen.queryByText("Save default colors")).toBeNull();
+  rerender(<Studio {...props} manage />);
+  const confirm = vi
+    .spyOn(window, "confirm")
+    .mockReturnValueOnce(false)
+    .mockReturnValueOnce(true);
+  const button = screen.getByText("Save default colors");
+  fireEvent.click(button);
+  expect(saveDesignColors).not.toHaveBeenCalled();
+  vi.mocked(saveDesignColors).mockResolvedValueOnce(true);
+  fireEvent.click(button);
+  expect(await screen.findByText(/Default colors saved/)).toBeTruthy();
+  expect(saveDesignColors).toHaveBeenCalledWith(
+    expect.objectContaining({ id: "upload", version: 1 }),
+  );
+  expect(importStudio).not.toHaveBeenCalled();
+  expect((button as HTMLButtonElement).disabled).toBe(true);
+  confirm.mockRestore();
+});
 const prior = {
   quoteNumber: "Q-100",
   revision: 1,

@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { Grid2X2, Copy, Trash2, Star, FilePlus2 } from "lucide-react";
+import { Grid2X2, Copy, Trash2, Star, FilePlus2, Palette } from "lucide-react";
 import { formatCurrency } from "@/lib/format";
 import { resolveCutRate } from "@/lib/costing/machine";
 import {
@@ -8,6 +8,7 @@ import {
   type Config,
   type Design,
   type Assignment,
+  builtInId,
   setStone,
   type Recipe,
   standard,
@@ -38,6 +39,7 @@ type Props = {
   isRevision: boolean;
   manage: boolean;
   edit: () => void;
+  saveColors: () => void;
 };
 function Materials({
   d,
@@ -481,6 +483,7 @@ export function Option({
   isRevision,
   manage,
   edit,
+  saveColors,
   onRecipe,
 }: Props) {
   const t = (e: string, k: string) => (ka ? k : e);
@@ -543,6 +546,25 @@ export function Option({
             ka={ka}
             configure={manage ? edit : undefined}
           />
+          {manage && !d.legacy && d.id !== builtInId && (
+            <div className="ds-tools">
+              <button
+                disabled={
+                  busy ||
+                  c.items.some((a) => !a.id) ||
+                  c.items.every((a, i) => a.id === d.parts[i].material)
+                }
+                title={t(
+                  "Save this stone selection on the same design for all users",
+                  "შეინახე არჩეული ქვები ამავე დიზაინზე ყველა მომხმარებლისთვის",
+                )}
+                onClick={saveColors}
+              >
+                <Palette size={15} />
+                {t("Save default colors", "საწყისი ფერების შენახვა")}
+              </button>
+            </div>
+          )}
           <Mosaic
             key={d.id + String(view.installed)}
             view={view}

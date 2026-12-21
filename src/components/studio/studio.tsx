@@ -21,6 +21,7 @@ import { calculate } from "@/lib/studio/price";
 import {
   storeRecipe,
   saveStudioVariant,
+  saveDesignColors,
   saveStudioBoard,
   previewStudio,
   quoteStudio,
@@ -380,6 +381,60 @@ function StudioEditor(
       notify(t("Workshop profile saved", "საამქროს პროფილი შენახულია"));
     });
   }
+  function saveColors(c: Config) {
+    if (!manage) return;
+    const d = find(c.design);
+    if (
+      !window.confirm(
+        d.code +
+          " · " +
+          d.name +
+          "\n" +
+          t(
+            "Use these stones as defaults for everyone? Existing quotes and orders will stay unchanged.",
+            "შევინახოთ ეს ქვები საწყის ფერებად ყველასთვის? არსებული შეთავაზებები და შეკვეთები უცვლელი დარჩება.",
+          ),
+      )
+    )
+      return;
+    return run(async () => {
+      const groups = d.parts.map((p, i) => ({
+        key: p.key,
+        previous: p.material ?? null,
+        material: c.items[i].id,
+      }));
+      const ok = await saveDesignColors({
+        id: d.id,
+        version: d.version,
+        groups,
+      });
+      if (!ok) {
+        notify(
+          t(
+            "Design or stone changed. Reload and try again.",
+            "დიზაინი ან ქვა შეიცვალა. განაახლე გვერდი და ხელახლა სცადე.",
+          ),
+        );
+        return;
+      }
+      setLibrary((list) =>
+        list.map((v) =>
+          v.id !== d.id
+            ? v
+            : {
+                ...v,
+                parts: v.parts.map((p, i) => ({
+                  ...p,
+                  material: groups[i].material,
+                })),
+              },
+        ),
+      );
+      notify(
+        t("Default colors saved", "საწყისი ფერები შენახულია") + " · " + d.code,
+      );
+    });
+  }
   function saveVariant(c: Config) {
     if (!manage) return;
     return run(async () => {
@@ -718,6 +773,7 @@ function StudioEditor(
                 remove={() => remove(i)}
                 mark={() => setBoard({ ...board, base: i })}
                 edit={() => open(find(c.design))}
+                saveColors={() => saveColors(c)}
                 duplicate={() =>
                   setBoard({
                     ...board,

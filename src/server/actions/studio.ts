@@ -25,6 +25,57 @@ import {
 } from "@/server/services/studio.service";
 
 const name = z.string().trim().min(1).max(160);
+export async function saveDesignColors(input: unknown) {
+  await requirePermission("PATTERNS_MANAGE");
+  const { id, version, groups } = z
+    .object({
+      id: name.refine((v) => v !== builtInId),
+      version: z.number().int().positive(),
+      groups: z
+        .array(
+          z.object({ key: name, previous: name.nullable(), material: name }),
+        )
+        .min(1),
+    })
+    .parse(input);
+  const row = await prisma.pattern.findFirst({
+    where: { id, version, isActive: true },
+    select: { geometry: true, updatedAt: true },
+  });
+  const geo = z
+    .looseObject({
+      studio: z.looseObject({
+        parts: z.array(z.looseObject({ key: name, material: name.optional() })),
+      }),
+    })
+    .safeParse(row?.geometry);
+  if (!row || !geo.success) return false;
+  const parts = geo.data.studio.parts;
+  if (
+    parts.length !== groups.length ||
+    parts.some(
+      (p, i) =>
+        p.key !== groups[i].key || (p.material ?? null) !== groups[i].previous,
+    )
+  )
+    return false;
+  const ids = [...new Set(groups.map((g) => g.material))];
+  if (
+    (await prisma.material.count({ where: { id: { in: ids } } })) !== ids.length
+  )
+    return false;
+  parts.forEach((p, i) => {
+    p.material = groups[i].material;
+  });
+  const result = await prisma.pattern.updateMany({
+    where: { id, version, isActive: true, updatedAt: row.updatedAt },
+    data: { geometry: JSON.parse(JSON.stringify(geo.data)) },
+  });
+  if (result.count !== 1) return false;
+  revalidatePath("/[locale]/patterns", "page");
+  revalidatePath("/[locale]/calculator", "page");
+  return true;
+}
 export async function setDxfArchived(input: unknown) {
   await requirePermission("PATTERNS_MANAGE");
   const { id, version, archive } = z

@@ -8,6 +8,7 @@ import {
   previewStudio,
   inspectStudio,
   setDxfArchived,
+  saveDesignColors,
 } from "@/server/actions/studio";
 import { matchesStudioQuote } from "@/lib/studio/price";
 import {
@@ -29,6 +30,8 @@ const f = vi.hoisted(() => ({
   quote: vi.fn(),
   stones: vi.fn(),
   archive: vi.fn(),
+  pattern: vi.fn(),
+  count: vi.fn(),
 }));
 vi.mock("@/lib/auth/current-user", () => ({ requirePermission: f.permission }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -43,9 +46,13 @@ vi.mock("./settings.service", () => ({
 vi.mock("@/lib/codes", () => ({ nextQuoteNumber: async () => "Q-TEST" }));
 vi.mock("@/lib/db", () => ({
   prisma: {
-    material: { findMany: f.stones },
+    material: { findMany: f.stones, count: f.count },
     appSetting: { findMany: async () => [] },
-    pattern: { findMany: async () => [], updateMany: f.archive },
+    pattern: {
+      findMany: async () => [],
+      updateMany: f.archive,
+      findFirst: f.pattern,
+    },
     studioBoard: {
       findFirst: f.findBoard,
       create: f.saveBoard,
@@ -116,6 +123,41 @@ beforeEach(() => {
   f.quote.mockResolvedValue({ id: "Q1" });
 });
 describe("studio server boundary", () => {
+  it("changes only default materials in place and rejects stale or unauthorized changes", async () => {
+    const args = {
+      id: "tile",
+      version: 1,
+      groups: [{ key: "P01", previous: null, material: "stone" }],
+    };
+    f.permission.mockRejectedValueOnce(Error("forbidden"));
+    await expect(saveDesignColors(args)).rejects.toThrow("forbidden");
+    expect(f.permission).toHaveBeenCalledWith("PATTERNS_MANAGE");
+    expect(f.pattern).not.toHaveBeenCalled();
+    const updatedAt = new Date();
+    const source = { kind: "dxf", text: "unchanged" };
+    const part = { key: "P01", paths: ["M1,2"] };
+    const row = {
+      updatedAt,
+      geometry: { source, studio: { width: 100, parts: [part] } },
+    };
+    f.pattern.mockResolvedValue(row);
+    f.count.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+    expect(await saveDesignColors(args)).toBe(false);
+    expect(f.archive).not.toHaveBeenCalled();
+    f.archive.mockResolvedValueOnce({ count: 1 });
+    expect(await saveDesignColors(args)).toBe(true);
+    const geometry = {
+      source,
+      studio: { width: 100, parts: [{ ...part, material: "stone" }] },
+    };
+    expect(f.archive).toHaveBeenCalledWith({
+      where: { id: "tile", version: 1, isActive: true, updatedAt },
+      data: { geometry },
+    });
+    f.pattern.mockResolvedValueOnce({ updatedAt, geometry });
+    expect(await saveDesignColors(args)).toBe(false);
+    expect(f.archive).toHaveBeenCalledTimes(1);
+  });
   it("rejects unauthorized writes before data access", async () => {
     f.permission.mockRejectedValueOnce(Error("denied"));
     await expect(saveStudioBoard("variant", data)).rejects.toThrow("denied");
