@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Pietra Dura</title>
+  <rect width="64" height="64" rx="13" fill="#123834"/>
+  <g stroke="#123834" stroke-width="3" stroke-linejoin="round">
+    <path fill="#f6eedb" d="M4 4h28l14 14-14 14Z"/>
+    <path fill="#dba35e" d="M60 4v28L46 46 32 32Z"/>
+    <path fill="#9cc9b8" d="M60 60H32L18 46l14-14Z"/>
+    <path fill="#d58463" d="M4 60V32l14-14 14 14Z"/>
+  </g>
+</svg>

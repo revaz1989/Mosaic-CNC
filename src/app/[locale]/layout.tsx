@@ -18,6 +18,13 @@ const brandFont = Playfair_Display({
 
 export const metadata: Metadata = {
   title: "Pietra Dura",
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "16x16 32x32 48x48 64x64" },
+      { url: "/pietra-mosaic.svg", type: "image/svg+xml", sizes: "any" },
+    ],
+    apple: "/apple-touch-icon.png",
+  },
   description: "Pietra Dura — waterjet stone-mosaic workshop CRM/ERP",
   robots: { index: false, follow: false },
 };
