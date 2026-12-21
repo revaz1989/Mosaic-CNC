@@ -2,7 +2,8 @@
 import { useState, useMemo } from "react";
 import { ContactPicker } from "@/components/crm/contact-search";
 import type { Contact } from "@/lib/contact-search";
-import { Plus, Columns2, Presentation, Save } from "lucide-react";
+import { Plus, Columns2, Presentation, Save, FolderOpen } from "lucide-react";
+import { StudioPicker, libraryUrl } from "./home";
 import { formatCurrency } from "@/lib/format";
 import {
   standard,
@@ -35,6 +36,7 @@ export type StudioProps = {
   catalog: Catalog;
   initial?: string;
   manage: boolean;
+  importOnOpen?: boolean;
   customers: Contact[];
   initialCustomer?: string;
   variants: Variant[];
@@ -91,6 +93,36 @@ export function StudioUnavailable({
 }
 
 export function Studio(props: StudioProps) {
+  const [selected, setSelected] = useState<StudioProps>();
+  if (selected) return <OpenStudio {...selected} />;
+  if (
+    props.initial === undefined &&
+    props.boardId === undefined &&
+    !props.previous &&
+    !props.preview
+  )
+    return (
+      <StudioPicker
+        props={props}
+        open={(d, boardId, template) => {
+          const v = props.variants.find((t) => t.id === template);
+          setSelected({
+            ...props,
+            designs: props.designs.some((t) => t.id === d.id)
+              ? props.designs
+              : [d, ...props.designs],
+            initial: boardId || v ? undefined : d.id,
+            boardId,
+            preview: v
+              ? { base: 0, locked: false, options: [v.config] }
+              : undefined,
+          });
+        }}
+      />
+    );
+  return <OpenStudio {...props} />;
+}
+function OpenStudio(props: StudioProps) {
   const { designs, initial, previous, boardId, preview } = props;
   const saved = props.saved.find((b) => b.id === boardId);
   const draft = preview ?? saved?.board;
@@ -384,6 +416,17 @@ function StudioEditor(
             PIETRA DURA · {t("INTERNAL SALES VIEW", "გაყიდვები · შიდა ხედი")}
           </small>
           <h1>Design Studio</h1>
+          <a
+            className="ds-link"
+            href={libraryUrl(locale, props.initialCustomer)}
+            title={t(
+              "Save your draft before leaving",
+              "გასვლამდე შეინახე მონახაზი",
+            )}
+          >
+            <FolderOpen size={16} />
+            {t("Design library", "ნახაზების ბიბლიოთეკა")}
+          </a>
           {customer && (
             <span className="text-sm font-medium">
               {t("Customer", "კლიენტი")} ·{" "}

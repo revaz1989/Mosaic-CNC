@@ -14,7 +14,12 @@ import {
   type Review,
   type Component,
 } from "@/lib/studio/model";
-import { inspectStudio, importStudio } from "@/server/actions/studio";
+import {
+  inspectStudio,
+  importStudio,
+  readStudioDxf,
+} from "@/server/actions/studio";
+import { surfaceLayout, parseVectors } from "@/lib/studio/surface";
 import { Num, Warnings } from "./controls";
 import { Mosaic } from "./preview";
 type FileSource = Extract<Source, { kind: "dxf" }>;
@@ -22,7 +27,7 @@ function totals(parts: Component[]) {
   return parts.reduce((a, b) => a + b.area, 0);
 }
 export function Importer({
-  initial,
+  initial: original,
   ka,
   close,
   created,
@@ -33,6 +38,8 @@ export function Importer({
   created: (d: Design) => void;
 }) {
   const t = (en: string, k: string) => (ka ? k : en);
+  const [initial, setInitial] = useState(original);
+  const [surface, showSurface] = useState(false);
   const [width, setWidth] = useState(initial?.width ?? 0),
     [height, setHeight] = useState(initial?.height ?? 0);
   const [name, setName] = useState(initial?.name ?? "");
@@ -63,9 +70,28 @@ export function Importer({
     ...changes.find((c) => c.key === p.key),
   }));
   const net = totals(adjusted);
-  const box =
-    initial?.box ??
-    (parts.length ? boxOf(parts) : ([0, 0, 1, 1] as Design["box"]));
+  const box = useMemo(
+    () =>
+      initial?.box ??
+      (parts.length ? boxOf(parts) : ([0, 0, 1, 1] as Design["box"])),
+    [initial, parts],
+  );
+  const parsed = parseVectors(vectors);
+  const suggestion = useMemo(
+    () => surfaceLayout({ box, parts, grout }),
+    [box, parts, grout],
+  );
+  function regroup(next: string[]) {
+    const same = next.every((g, i) => !!g.trim() === !!groups[i]?.trim());
+    assign(next);
+    select(-1);
+    correct([]);
+    confirmReview(false);
+    if (!same) {
+      cover(undefined);
+      repeat("");
+    }
+  }
   const message = t(
     "Check units, groups, dimensions and contours. Use a layered DXF under 5 MB.",
     "შეამოწმე ერთეულები, ჯგუფები, ზომები და კონტურები. გამოიყენე 5 მბ-ზე მცირე ფენებიანი DXF.",
@@ -75,6 +101,7 @@ export function Importer({
     fail("");
     confirmReview(false);
     setSource(s);
+    showSurface(false);
     setScan(undefined);
     correct([]);
     cover(undefined);
@@ -97,7 +124,7 @@ export function Importer({
   }
   function reassign(index: number, key: string, layer = false) {
     if (!scan) return;
-    assign(
+    regroup(
       groups.map((g, i) =>
         (
           layer
@@ -108,16 +135,11 @@ export function Importer({
           : g,
       ),
     );
-    confirmReview(false);
-    correct([]);
-    cover(undefined);
-    repeat("");
   }
   async function save() {
     if (!source || !checked) return;
-    const values = vectors.trim()
-      ? vectors.split(/[,;\s]+/).map(Number)
-      : undefined;
+    const values = parsed;
+    if (vectors.trim() && !parsed) return;
     pending(true);
     fail("");
     try {
@@ -163,6 +185,28 @@ export function Importer({
             <X size={17} />
           </button>
         </header>
+        {initial?.filename && (
+          <button
+            disabled={busy}
+            onClick={async () => {
+              pending(true);
+              try {
+                const file = await readStudioDxf(initial.id);
+                setInitial(undefined);
+                await parse(file);
+              } catch {
+                fail(message);
+                pending(false);
+              }
+            }}
+          >
+            {t(
+              "Reopen original DXF to regroup pieces",
+              "დეტალების დასაჯგუფებლად გახსენი საწყისი DXF",
+            )}{" "}
+            · {initial.filename}
+          </button>
+        )}
         {!initial && (
           <>
             <p>
@@ -233,31 +277,132 @@ export function Importer({
               />
             </label>
             {!!parts.length && (
-              <Mosaic
-                ka={ka}
-                active={selected}
-                onSelect={select}
-                view={{
-                  width: box[2],
-                  height: box[3],
-                  box,
-                  repeat: undefined,
-                  legacyImage: initial?.legacyImage,
-                  installed: false,
-                  dimensions: true,
-                  gap: true,
-                  labels: true,
-                  grout,
-                  parts: parts.map((p) => ({
-                    ...p,
-                    name: "",
-                    color: "",
-                    photo: null,
-                    rotation: 0,
-                    zoom: 1,
-                  })),
-                }}
-              />
+              <>
+                <div className="ds-tools">
+                  <button
+                    aria-pressed={!surface}
+                    onClick={() => showSurface(false)}
+                  >
+                    {t("Tile", "ფილა")}
+                  </button>
+                  <button
+                    disabled={!suggestion}
+                    aria-pressed={surface}
+                    onClick={() => showSurface(true)}
+                  >
+                    {t("Surface", "წყობა")}
+                  </button>
+                  {scan && (
+                    <>
+                      <button
+                        onClick={() => {
+                          let n = 0;
+                          regroup(
+                            groups.map((g) =>
+                              g.trim()
+                                ? "P" + String(++n).padStart(2, "0")
+                                : "",
+                            ),
+                          );
+                        }}
+                      >
+                        {t("Separate pieces", "დეტალების განცალკევება")}
+                      </button>
+                      <button onClick={() => regroup(groupNames(scan))}>
+                        {t("Reset to layers", "ფენების დაბრუნება")}
+                      </button>
+                    </>
+                  )}
+                </div>
+                <Mosaic
+                  key={String(surface)}
+                  ka={ka}
+                  active={selected}
+                  onSelect={select}
+                  view={{
+                    width: box[2],
+                    height: box[3],
+                    box,
+                    repeat: parsed,
+                    legacyImage: initial?.legacyImage,
+                    installed: surface,
+                    dimensions: true,
+                    gap: true,
+                    labels:
+                      parts.length <= 16 &&
+                      parts.every((p) => p.key.length <= 6),
+                    grout,
+                    parts: parts.map((p) => ({
+                      ...p,
+                      name: "",
+                      color: "",
+                      photo: null,
+                      rotation: 0,
+                      zoom: 1,
+                    })),
+                  }}
+                />
+                {suggestion && !parsed && (
+                  <div className="ds-preview-note">
+                    {suggestion.kind === "estimated"
+                      ? t(
+                          "Check the detected layout before saving.",
+                          "შენახვამდე გადაამოწმე ამოცნობილი წყობა.",
+                        )
+                      : t(
+                          "Preview uses a rectangular grid. Check spacing and orientation.",
+                          "ესკიზი მართკუთხა ბადეზეა. გადაამოწმე დაშორება და მიმართულება.",
+                        )}
+                    <button
+                      disabled={busy}
+                      onClick={() => {
+                        repeat(
+                          suggestion.vectors
+                            .map((n) => +n.toFixed(6))
+                            .join(", "),
+                        );
+                        confirmReview(false);
+                        showSurface(true);
+                      }}
+                    >
+                      {suggestion.kind === "estimated"
+                        ? t(
+                            "Use detected repeat",
+                            "ამოცნობილი წყობის გამოყენება",
+                          )
+                        : t(
+                            "Use rectangular grid",
+                            "მართკუთხა ბადის გამოყენება",
+                          )}
+                    </button>
+                  </div>
+                )}
+                {parsed && (
+                  <div className="ds-preview-note">
+                    {t("Repeat area", "წყობის ფართობი")} ·{" "}
+                    {
+                      +(
+                        Math.abs(
+                          parsed[0] * parsed[3] - parsed[1] * parsed[2],
+                        ) / 1e6
+                      ).toFixed(8)
+                    }{" "}
+                    m²
+                    <button
+                      onClick={() => {
+                        cover(
+                          Math.abs(
+                            parsed[0] * parsed[3] - parsed[1] * parsed[2],
+                          ) / 1e6,
+                        );
+                        confirmReview(false);
+                      }}
+                    >
+                      {t("Use for coverage", "დაფარვისთვის გამოყენება")}
+                    </button>
+                  </div>
+                )}
+              </>
             )}
             {scan && source?.kind === "dxf" && (
               <details open>
@@ -328,7 +473,10 @@ export function Importer({
               <Num
                 name={t("Grout · mm", "ნაკერი · მმ")}
                 value={grout}
-                set={gap}
+                set={(n) => {
+                  gap(n);
+                  confirmReview(false);
+                }}
               />
               <label>
                 {t("Supported thicknesses · mm", "დასაშვები სისქეები · მმ")}
@@ -345,8 +493,19 @@ export function Importer({
                 <input
                   value={vectors}
                   placeholder="X₁, Y₁, X₂, Y₂"
-                  onChange={(e) => repeat(e.target.value)}
+                  onChange={(e) => {
+                    repeat(e.target.value);
+                    confirmReview(false);
+                  }}
                 />
+                {vectors.trim() && !parsed && (
+                  <small role="alert">
+                    {t(
+                      "Enter two non-parallel vectors (four numbers).",
+                      "შეიყვანე ორი არაპარალელური ვექტორი (ოთხი რიცხვი).",
+                    )}
+                  </small>
+                )}
               </label>
             </div>
             <details open={initial?.legacy}>
@@ -426,6 +585,7 @@ export function Importer({
                 !checked ||
                 !name.trim() ||
                 !net ||
+                (!!vectors.trim() && !parsed) ||
                 (!!scan && (!scan.unit || hasConflict(scan, groups)))
               }
               onClick={save}

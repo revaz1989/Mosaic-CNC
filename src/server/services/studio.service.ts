@@ -107,6 +107,7 @@ export async function studioCatalog(ownJobId?: string): Promise<Catalog> {
 }
 
 type Old = {
+  source?: Source;
   studio?: Shape;
   svg?: string;
   drawing?: { viewBox: string; paths: { d: string; layer: string }[] };
@@ -136,7 +137,11 @@ export async function designs(
     const meta = { id: p.id, name: p.name, code: p.code, version: p.version };
     const geo = (p.geometry ?? {}) as Old;
     if (geo.studio?.parts?.length) {
-      list.push({ ...geo.studio, ...meta });
+      list.push({
+        ...geo.studio,
+        ...meta,
+        filename: geo.source?.kind === "dxf" ? geo.source.filename : undefined,
+      });
       continue;
     }
     const area = Number(p.figureAreaM2) || 0,
@@ -301,7 +306,13 @@ export async function createDesign(source: Source, review: Review) {
       data: patternData(shape, await nextPatternCode(tx), source),
     }),
   );
-  return { ...shape, id: saved.id, code: saved.code, version: saved.version };
+  return {
+    ...shape,
+    id: saved.id,
+    code: saved.code,
+    version: saved.version,
+    filename: source.kind === "dxf" ? source.filename : undefined,
+  };
 }
 export async function storeVariant(name: string, config: Config) {
   const d = (await designs([config.design]))[0];

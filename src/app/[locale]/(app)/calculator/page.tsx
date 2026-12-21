@@ -15,6 +15,8 @@ import { getQuote } from "@/server/services/quote.service";
 import { snapshotInfo, matchesStudioQuote } from "@/lib/studio/price";
 import { configSchema } from "@/lib/studio/model";
 import { z } from "zod";
+import { prisma } from "@/lib/db";
+import { StudioHome, DxfArchive } from "@/components/studio/home";
 import {
   Studio,
   StudioUnavailable,
@@ -28,6 +30,7 @@ export default async function CalculatorPage({
   params: Promise<{ locale: string }>;
   searchParams: Promise<{
     customer?: string;
+    library?: string;
     patternId?: string;
     quote?: string;
     copy?: string;
@@ -42,6 +45,30 @@ export default async function CalculatorPage({
     redirect("/" + locale + "/dashboard");
   const sp = await searchParams;
   const sourceId = sp.quote ?? sp.copy;
+  const manage = hasPermission(user.role, "PATTERNS_MANAGE");
+  if (
+    [sourceId, sp.board, sp.preview, sp.patternId].every(
+      (id) => id === undefined,
+    )
+  ) {
+    if (sp.library === "archive" && manage) {
+      const files = await prisma.pattern.findMany({
+        where: {
+          isActive: false,
+          geometry: { path: ["source", "kind"], equals: "dxf" },
+        },
+        select: { id: true, name: true, code: true, version: true },
+        orderBy: { updatedAt: "desc" },
+      });
+      return (
+        <DxfArchive locale={locale} files={files} customer={sp.customer} />
+      );
+    }
+    if (sp.library !== "open" && sp.library !== "import")
+      return (
+        <StudioHome locale={locale} manage={manage} customer={sp.customer} />
+      );
+  }
   if (
     (sp.customer !== undefined && sourceId !== undefined) ||
     (sp.quote !== undefined && sp.copy !== undefined) ||
@@ -121,7 +148,8 @@ export default async function CalculatorPage({
       designs={library}
       customers={customers}
       initialCustomer={sp.customer}
-      manage={hasPermission(user.role, "PATTERNS_MANAGE")}
+      manage={manage}
+      importOnOpen={sp.library === "import" && manage}
       saved={saved}
       variants={existing}
       initial={sp.patternId}

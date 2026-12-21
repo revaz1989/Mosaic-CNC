@@ -22,6 +22,19 @@ for (const locale of ["ka", "en"]) {
       await page.locator("form:has(#password) button[type=submit]").click();
       await page.waitForURL(/\/dashboard/, { timeout: 15000 });
       await page.goto(origin + "/" + locale + "/calculator");
+      await expect(page.locator(".ds-canvas")).toHaveCount(0);
+      await page
+        .getByRole("link", {
+          name: ka ? "ნახაზების ბიბლიოთეკა" : "Design library",
+        })
+        .click();
+      await page
+        .locator(".ds-card")
+        .filter({ hasText: "Triple Chevron" })
+        .first()
+        .getByRole("button")
+        .first()
+        .click();
       await expect(
         page.getByRole("heading", { name: "Design Studio" }),
       ).toBeVisible();

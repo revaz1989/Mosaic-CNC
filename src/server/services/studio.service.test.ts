@@ -7,6 +7,7 @@ import {
   saveStudioBoard,
   previewStudio,
   inspectStudio,
+  setDxfArchived,
 } from "@/server/actions/studio";
 import { matchesStudioQuote } from "@/lib/studio/price";
 import {
@@ -27,6 +28,7 @@ const f = vi.hoisted(() => ({
   link: vi.fn(),
   quote: vi.fn(),
   stones: vi.fn(),
+  archive: vi.fn(),
 }));
 vi.mock("@/lib/auth/current-user", () => ({ requirePermission: f.permission }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -43,7 +45,7 @@ vi.mock("@/lib/db", () => ({
   prisma: {
     material: { findMany: f.stones },
     appSetting: { findMany: async () => [] },
-    pattern: { findMany: async () => [] },
+    pattern: { findMany: async () => [], updateMany: f.archive },
     studioBoard: {
       findFirst: f.findBoard,
       create: f.saveBoard,
@@ -65,6 +67,32 @@ const catalog: Catalog = {
 const config = standard(reference(), catalog);
 for (const item of config.items) item.id = "stone";
 const data = { options: [config], base: 0, locked: false };
+it("requires admin permission, confirmation and a matching active DXF for archival", async () => {
+  const row = { id: "tile", version: 2, archive: true, confirmed: true };
+  f.permission.mockRejectedValueOnce(Error("forbidden"));
+  await expect(setDxfArchived(row)).rejects.toThrow("forbidden");
+  expect(f.permission).toHaveBeenCalledWith("PATTERNS_MANAGE");
+  await expect(setDxfArchived({ ...row, confirmed: false })).rejects.toThrow();
+  await expect(
+    setDxfArchived({ ...row, id: reference().id }),
+  ).rejects.toThrow();
+  expect(f.archive).not.toHaveBeenCalled();
+  for (const archive of [true, false]) {
+    f.archive.mockResolvedValueOnce({ count: 1 });
+    await setDxfArchived({ ...row, archive });
+    expect(f.archive).toHaveBeenLastCalledWith({
+      where: {
+        id: "tile",
+        version: 2,
+        isActive: archive,
+        geometry: { path: ["source", "kind"], equals: "dxf" },
+      },
+      data: { isActive: !archive },
+    });
+  }
+  f.archive.mockResolvedValueOnce({ count: 0 });
+  await expect(setDxfArchived(row)).rejects.toThrow("stale");
+});
 const materials = (costPerM2: number) => [
   {
     id: "stone",

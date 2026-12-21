@@ -53,7 +53,12 @@ export type Shape = {
   legacyImage?: string;
   defaultYield?: number;
 };
-export type Design = Shape & { id: string; code: string; version: number };
+export type Design = Shape & {
+  id: string;
+  code: string;
+  version: number;
+  filename?: string;
+};
 export type Stone = {
   id: string;
   name: string;
@@ -252,7 +257,10 @@ export function standard(d: Design, c: Catalog): Config {
     setup: c.machine.setupMinutes,
     costs: [],
     installed: false,
-    labels: true,
+    labels:
+      d.parts.length > 1 &&
+      d.parts.length <= 16 &&
+      d.parts.every((p) => p.key.length <= 6),
     gap: true,
     dimensions: true,
     reviewed: !d.legacy,

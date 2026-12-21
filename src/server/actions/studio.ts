@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { getQuote } from "@/server/services/quote.service";
 import { getCostingRates } from "@/server/services/settings.service";
 import {
+  builtInId,
   recipeSchema,
   boardSchema,
   configSchema,
@@ -24,11 +25,44 @@ import {
 } from "@/server/services/studio.service";
 
 const name = z.string().trim().min(1).max(160);
+export async function setDxfArchived(input: unknown) {
+  await requirePermission("PATTERNS_MANAGE");
+  const { id, version, archive } = z
+    .object({
+      id: name.refine((id) => id !== builtInId),
+      version: z.number().int().positive(),
+      archive: z.boolean(),
+      confirmed: z.literal(true),
+    })
+    .parse(input);
+  const { count } = await prisma.pattern.updateMany({
+    where: {
+      id,
+      version,
+      isActive: archive,
+      geometry: { path: ["source", "kind"], equals: "dxf" },
+    },
+    data: { isActive: !archive },
+  });
+  if (count !== 1) throw Error("stale");
+  revalidatePath("/[locale]/patterns", "page");
+  revalidatePath("/[locale]/calculator", "page");
+}
 export async function inspectStudio(input: unknown) {
   await requirePermission("PATTERNS_MANAGE");
   const source = sourceSchema.parse(input);
   if (source.kind === "copy") throw Error("source");
   return scanDesign(source);
+}
+export async function readStudioDxf(id: string) {
+  await requirePermission("PATTERNS_MANAGE");
+  const row = await prisma.pattern.findFirstOrThrow({
+    where: { id: name.parse(id), isActive: true },
+    select: { geometry: true },
+  });
+  const { source } = z.object({ source: sourceSchema }).parse(row.geometry);
+  if (source.kind !== "dxf") throw Error("source");
+  return source;
 }
 export async function importStudio(input: unknown, changes: unknown) {
   await requirePermission("PATTERNS_MANAGE");

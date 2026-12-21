@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { Studio, type StudioProps } from "./studio";
 import { PatternLibrary } from "./library";
+import { StudioHome } from "./home";
 import { calculate } from "@/lib/studio/price";
 import { formatCurrency } from "@/lib/format";
 import { reference, type Catalog, standard } from "@/lib/studio/model";
@@ -50,7 +51,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 it.each(["en", "ka"])(
-  "20 %s studio opens directly, changes only C and compares independently",
+  "%s studio waits for a selection, changes only C and compares independently",
   (locale) => {
     const design = reference();
     const { container } = render(
@@ -64,6 +65,8 @@ it.each(["en", "ka"])(
         saved={[]}
       />,
     );
+    expect(container.querySelector(".ds-canvas")).toBeNull();
+    fireEvent.click(screen.getByText("Triple Chevron"));
     expect(screen.getByRole("heading", { name: "Design Studio" })).toBeTruthy();
     expect(
       screen.getByText(locale === "ka" ? "კლიენტის რეჟიმი" : "Client mode"),
@@ -102,6 +105,7 @@ it("keeps unpriced work visible and blocks a commercial quote", () => {
       locale="en"
       catalog={{ ...catalog, stones: [] }}
       designs={[d]}
+      initial={d.id}
       customers={[]}
       variants={[]}
       saved={[]}
@@ -132,6 +136,43 @@ const prior = {
   config: { ...standard(reference(), catalog), title: "Mila's kitchen" },
   copy: false,
 };
+it("does not render any drawing or prices on the landing page", () => {
+  const { container } = render(
+    <StudioHome locale="en" manage customer="abc" />,
+  );
+  expect(container.querySelector(".ds-canvas,.ds-mini,.ds-live")).toBeNull();
+  expect(screen.getByText("Design library").getAttribute("href")).toBe(
+    "/en/calculator?library=open&customer=abc",
+  );
+});
+it("finds an upload by filename and previews Surface without changing the sale", () => {
+  const d = {
+    ...reference(),
+    id: "one",
+    name: "Module",
+    code: "PAT-1",
+    filename: "stone-file.dxf",
+    repeat: undefined,
+  };
+  const { container } = render(
+    <Studio {...sales} designs={[reference(), d]} />,
+  );
+  expect(container.querySelector(".ds-archive")).toBeNull();
+  fireEvent.change(screen.getByRole("searchbox"), {
+    target: { value: "stone-file" },
+  });
+  expect(container.querySelectorAll(".ds-card").length).toBe(1);
+  fireEvent.click(screen.getByText("Module"));
+  const sale = container.querySelector(".ds-live")!.textContent;
+  fireEvent.click(screen.getByRole("button", { name: "Surface" }));
+  expect(container.querySelectorAll(".ds-canvas use").length).toBeGreaterThan(
+    3,
+  );
+  expect(screen.getByText("Rectangular preview")).toBeTruthy();
+  expect(container.querySelector(".ds-live")!.textContent).toBe(sale);
+  fireEvent.click(screen.getByRole("button", { name: "Tile" }));
+  expect(container.querySelectorAll(".ds-canvas use").length).toBe(3);
+});
 it("refuses to substitute a reference design for a missing or stale selection", () => {
   const { rerender } = render(<Studio {...sales} initial="deleted" />);
   expect(screen.getByRole("alert")).toBeTruthy();
@@ -187,7 +228,7 @@ it.each([false, true])(
   },
 );
 it("keeps preview independent from explicit private draft saves", async () => {
-  render(<Studio {...sales} />);
+  render(<Studio {...sales} initial={reference().id} />);
   vi.mocked(previewStudio).mockResolvedValueOnce(null);
   fireEvent.click(screen.getByRole("button", { name: "Client mode" }));
   expect(await screen.findByRole("status")).toBeTruthy();
@@ -220,7 +261,7 @@ it("uses the same searchable library in read-only mode", () => {
   expect(screen.getByText("No results")).toBeTruthy();
 });
 it("offers a layered DXF importer and no browser sketch or manual creation", () => {
-  render(<Studio {...sales} manage />);
+  render(<Studio {...sales} manage initial={reference().id} />);
   expect(screen.getByText("Save shared template")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /New design/ }));
   expect(screen.getByText(/Upload a layered DXF/)).toBeTruthy();

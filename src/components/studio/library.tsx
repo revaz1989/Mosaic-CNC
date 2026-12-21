@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { FolderOpen, Plus } from "lucide-react";
+import { FolderOpen, Plus, Trash2 } from "lucide-react";
 import { standard, type Catalog, type Design } from "@/lib/studio/model";
 import { Mosaic, ViewControls, viewOf, type View } from "./preview";
 import "./studio.css";
@@ -38,6 +38,7 @@ export function DesignLibrary({
   catalog,
   choose,
   compare,
+  archive,
   children,
 }: {
   designs: Design[];
@@ -46,15 +47,18 @@ export function DesignLibrary({
   catalog?: Catalog;
   choose: (design: Design) => void;
   compare?: (design: Design) => void;
+  archive?: (d: Design) => void;
   children?: ReactNode;
 }) {
   const t = (en: string, k: string) => (ka ? k : en);
   const [search, query] = useState("");
   const [category, filter] = useState("");
+  const [onlyFiles, setOnlyFiles] = useState(false);
   const filtered = designs.filter(
     (d) =>
       (!category || d.category === category) &&
-      [d.name, d.code, d.category]
+      (!onlyFiles || d.filename) &&
+      [d.name, d.code, d.category, d.filename]
         .join(" ")
         .toLowerCase()
         .includes(search.toLowerCase().trim()),
@@ -65,11 +69,20 @@ export function DesignLibrary({
         <FolderOpen size={16} />
         {t("Designs", "ორნამენტები")} · {designs.length}
       </h3>
+      {!active && (
+        <button
+          aria-pressed={onlyFiles}
+          onClick={() => setOnlyFiles(!onlyFiles)}
+        >
+          {t("DXF uploads", "ატვირთული DXF")} ·{" "}
+          {designs.filter((d) => d.filename).length}
+        </button>
+      )}
       <input
         type="search"
         value={search}
         aria-label={t("Search name or code", "სახელი ან კოდი")}
-        placeholder={t("Search name or code", "სახელი ან კოდი")}
+        placeholder={t("Name, file or code", "სახელი, ფაილი ან კოდი")}
         onChange={(e) => query(e.target.value)}
       />
       <select
@@ -100,8 +113,33 @@ export function DesignLibrary({
                 <small>
                   {d.code} {d.legacy ? "· " + t("Review", "შემოწმება") : ""}
                 </small>
+                {!active && d.filename && <small>{d.filename}</small>}
+                {!active && (
+                  <small>
+                    {d.parts.reduce((s, p) => s + p.count, 0)}{" "}
+                    {t("pieces", "დეტალი")} · {d.parts.length}{" "}
+                    {t("groups", "ჯგუფი")}
+                  </small>
+                )}
               </span>
             </button>
+            {d.filename && archive && (
+              <button
+                className="ds-archive"
+                aria-label={
+                  t("Remove from library", "ბიბლიოთეკიდან ამოღება") +
+                  " " +
+                  d.code
+                }
+                title={t(
+                  "Remove from library and keep in archive",
+                  "ბიბლიოთეკიდან ამოღება და არქივში შენახვა",
+                )}
+                onClick={() => archive(d)}
+              >
+                <Trash2 size={16} />
+              </button>
+            )}
             {compare && (
               <button
                 onClick={() => compare(d)}
@@ -158,7 +196,11 @@ export function PatternLibrary({
             change={(patch) => change({ ...view, ...patch })}
             ka={ka}
           />
-          <Mosaic key={design.id} view={view} ka={ka} />
+          <Mosaic
+            key={design.id + String(view.installed)}
+            view={view}
+            ka={ka}
+          />
           <small>
             {t(
               "Illustrative colours. Check the approved job for stone assignments.",

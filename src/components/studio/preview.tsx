@@ -1,6 +1,17 @@
 "use client";
-import { memo, useId, useRef, useState } from "react";
-import { Minus, Plus, Scan, Layers, Grid2X2, Tags, Ruler } from "lucide-react";
+import { memo, useId, useRef, useState, useMemo } from "react";
+import {
+  Minus,
+  Plus,
+  Scan,
+  Layers,
+  Grid2X2,
+  Tags,
+  Ruler,
+  Maximize2,
+  Minimize2,
+} from "lucide-react";
+import { surfaceLayout } from "@/lib/studio/surface";
 import { tint } from "@/lib/stone-tint";
 export { tint };
 import type { Design, Config, Catalog } from "@/lib/studio/model";
@@ -125,14 +136,29 @@ export const Mosaic = memo(function Mosaic({
   const [zoom, setZoom] = useState(1),
     [pan, setPan] = useState([0, 0]);
   const [x, y, w, h] = v.box;
-  const repeat = v.installed && v.repeat && !mini ? v.repeat : null;
+  const layout = useMemo(
+    () => (v.installed && !mini ? surfaceLayout(v) : undefined),
+    [v, mini],
+  );
+  const repeat = layout?.vectors;
+  const [expanded, expand] = useState(false);
+  const frame = useRef<HTMLDivElement>(null);
   const span = Math.max(w, h, 1);
-  const factor = (repeat ? 2.55 : 1.19) / zoom;
+  const frameWidth = (repeat ? 2.35 * span : (w || span) * 1.12) / zoom;
+  const frameHeight = (repeat ? 1.65 * span : (h || span) * 1.12) / zoom;
   const offsets: number[][] = [[0, 0]];
   if (repeat) {
     const [a, b, c, d] = repeat;
-    for (let i = -5; i <= 5; i++)
-      for (let j = -5; j <= 5; j++) {
+    const area = Math.abs(a * d - b * c);
+    const limit = (u: number, v: number) =>
+      Math.min(
+        14,
+        Math.ceil((span * 3.5 * (Math.abs(u) + Math.abs(v))) / area),
+      );
+    const m = limit(d, c),
+      n = limit(b, a);
+    for (let i = -m; i <= m; i++)
+      for (let j = -n; j <= n; j++) {
         const dx = a * i + c * j,
           dy = b * i + d * j;
         if ((i || j) && Math.abs(dx) < span * 3.5 && Math.abs(dy) < span * 3.5)
@@ -148,16 +174,24 @@ export const Mosaic = memo(function Mosaic({
   const pad = repeat ? span * 1.5 : 0;
   const dim = ka ? "ზომა" : "Size";
   return (
-    <div className={mini ? "ds-mini" : "ds-canvas"}>
+    <div
+      className={mini ? "ds-mini" : "ds-canvas"}
+      ref={frame}
+      data-expanded={expanded}
+      tabIndex={mini ? undefined : -1}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") expand(false);
+      }}
+    >
       <svg
         ref={svg}
         role="img"
         aria-label={ka ? "მოზაიკა" : "Mosaic"}
         viewBox={[
-          x + w / 2 - (span * factor) / 2 - pan[0],
-          y + h / 2 - (span * factor) / 2 - pan[1],
-          span * factor,
-          span * factor,
+          x + w / 2 - frameWidth / 2 - pan[0],
+          y + h / 2 - frameHeight / 2 - pan[1],
+          frameWidth,
+          frameHeight,
         ].join(" ")}
         style={{
           touchAction: mini ? "auto" : "none",
@@ -177,7 +211,10 @@ export const Mosaic = memo(function Mosaic({
           const s = start.current;
           if (!s || !e.buttons) return;
           const rect = svg.current!.getBoundingClientRect(),
-            ratio = (span * factor) / Math.min(rect.width, rect.height);
+            ratio = Math.max(
+              frameWidth / rect.width,
+              frameHeight / rect.height,
+            );
           setPan([
             s.left + (e.clientX - s.x) * ratio,
             s.top + (e.clientY - s.y) * ratio,
@@ -233,11 +270,21 @@ export const Mosaic = memo(function Mosaic({
                       id={id + "-shape"}
                       fill={"url(#" + id + ")"}
                       fillRule="evenodd"
-                      stroke={i === active && !mini ? "#d6a553" : "#ebe6db"}
+                      stroke={
+                        i === active && !mini && !repeat
+                          ? "#d6a553"
+                          : v.gap
+                            ? "#a39e94"
+                            : "#ebe6db"
+                      }
                       strokeLinejoin="round"
                       strokeWidth={Math.max(
-                        i === active && !mini ? 2 * scale : 0.15 * scale,
-                        v.gap && !mini ? v.grout || 0.9 * scale : 0,
+                        i === active && !mini && !repeat
+                          ? 2 * scale
+                          : 0.15 * scale,
+                        v.gap && !mini
+                          ? Math.max(v.grout, (repeat ? 1.25 : 0.65) * scale)
+                          : 0,
                       )}
                     >
                       {p.paths.map((d, j) => (
@@ -263,6 +310,7 @@ export const Mosaic = memo(function Mosaic({
               </g>
             ))}
             {v.labels &&
+              !repeat &&
               !mini &&
               v.parts.map((p, i) => (
                 <g
@@ -313,6 +361,24 @@ export const Mosaic = memo(function Mosaic({
           <div className="ds-zoom">
             <button
               type="button"
+              title={
+                expanded
+                  ? ka
+                    ? "დაპატარავება"
+                    : "Exit full screen"
+                  : ka
+                    ? "სრულ ეკრანზე ნახვა"
+                    : "Full screen"
+              }
+              onClick={() => {
+                expand(!expanded);
+                frame.current?.focus();
+              }}
+            >
+              {expanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+            </button>
+            <button
+              type="button"
               aria-label="−"
               title={ka ? "ნახაზის დაპატარავება" : "Zoom out"}
               onClick={() => setZoom((z) => Math.max(0.5, z / 1.25))}
@@ -341,6 +407,17 @@ export const Mosaic = memo(function Mosaic({
               <Plus size={15} />
             </button>
           </div>
+          {layout && layout.kind !== "saved" && (
+            <span className="ds-estimate">
+              {layout.kind === "estimated"
+                ? ka
+                  ? "სავარაუდო წყობა"
+                  : "Estimated repeat"
+                : ka
+                  ? "მართკუთხა ბადე · ესკიზი"
+                  : "Rectangular preview"}
+            </span>
+          )}
           {v.dimensions && !pad && (
             <span aria-label={dim} className="ds-dim">
               {+v.width.toFixed(2)} × {+v.height.toFixed(2)} mm
@@ -355,13 +432,18 @@ export function ViewControls({
   v,
   change,
   ka,
+  configure,
 }: {
   v: View;
   change: (
     patch: Partial<Pick<Config, "installed" | "gap" | "dimensions" | "labels">>,
   ) => void;
   ka: boolean;
+  configure?: () => void;
 }) {
+  const available =
+    !!v.repeat ||
+    (v.box[2] > 0 && v.box[3] > 0 && v.parts.some((p) => p.paths.length));
   return (
     <div className="ds-tools">
       <button
@@ -374,13 +456,15 @@ export function ViewControls({
       </button>
       <button
         type="button"
-        disabled={!v.repeat}
+        disabled={!available}
         title={
-          !v.repeat
+          !available
             ? ka
-              ? "მიუთითე გამეორების ვექტორები"
-              : "Define repeat vectors first"
-            : ""
+              ? "საჭიროა ნახაზის კონტურები"
+              : "Requires vector outlines"
+            : ka
+              ? "ნახე ფილის გამეორება ზედაპირზე"
+              : "Preview the repeating tile"
         }
         aria-pressed={v.installed}
         onClick={() => change({ installed: true })}
@@ -388,22 +472,38 @@ export function ViewControls({
         <Grid2X2 size={15} />
         {ka ? "წყობა" : "Surface"}
       </button>
-      <button
-        type="button"
-        aria-pressed={v.labels}
-        title={ka ? "ჯგუფები" : "Labels"}
-        onClick={() => change({ labels: !v.labels })}
-      >
-        <Tags size={15} />
-      </button>
-      <button
-        type="button"
-        aria-pressed={v.dimensions}
-        title={ka ? "ზომები" : "Dimensions"}
-        onClick={() => change({ dimensions: !v.dimensions })}
-      >
-        <Ruler size={15} />
-      </button>
+      {!v.repeat && v.installed && (
+        <div className="ds-preview-note">
+          {ka
+            ? "წყობა მიახლოებითია. ფასი და დაფარვა უცვლელია."
+            : "Preview only. Pricing and coverage are unchanged."}
+          {configure && (
+            <button type="button" onClick={configure}>
+              {ka ? "წყობის გამართვა ასლზე" : "Set repeat on a copy"}
+            </button>
+          )}
+        </div>
+      )}
+      {!v.installed && (
+        <>
+          <button
+            type="button"
+            aria-pressed={v.labels}
+            title={ka ? "ჯგუფები" : "Labels"}
+            onClick={() => change({ labels: !v.labels })}
+          >
+            <Tags size={15} />
+          </button>
+          <button
+            type="button"
+            aria-pressed={v.dimensions}
+            title={ka ? "ზომები" : "Dimensions"}
+            onClick={() => change({ dimensions: !v.dimensions })}
+          >
+            <Ruler size={15} />
+          </button>
+        </>
+      )}
       <button
         type="button"
         aria-pressed={v.gap}

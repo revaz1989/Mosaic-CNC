@@ -537,9 +537,14 @@ export function Option({
           ) : (
             <h2>{d.name}</h2>
           )}
-          <ViewControls v={view} change={update} ka={ka} />
+          <ViewControls
+            v={view}
+            change={update}
+            ka={ka}
+            configure={manage ? edit : undefined}
+          />
           <Mosaic
-            key={d.id}
+            key={d.id + String(view.installed)}
             view={view}
             active={active}
             onSelect={select}
