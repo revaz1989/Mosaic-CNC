@@ -16,6 +16,7 @@ import {
 import { scanDesign } from "@/lib/studio/import";
 import {
   createDesign,
+  ensureReferencePattern,
   storeVariant,
   storeBoard,
   storePreview,
@@ -80,22 +81,34 @@ export async function setDxfArchived(input: unknown) {
   await requirePermission("PATTERNS_MANAGE");
   const { id, version, archive } = z
     .object({
-      id: name.refine((id) => id !== builtInId),
+      id: name,
       version: z.number().int().positive(),
       archive: z.boolean(),
       confirmed: z.literal(true),
     })
     .parse(input);
-  const { count } = await prisma.pattern.updateMany({
-    where: {
-      id,
-      version,
-      isActive: archive,
-      geometry: { path: ["source", "kind"], equals: "dxf" },
-    },
-    data: { isActive: !archive },
-  });
-  if (count !== 1) throw Error("stale");
+  if (id === builtInId) {
+    if (version !== 1) throw Error("stale");
+    await prisma.$transaction(async (tx) => {
+      if (archive) await ensureReferencePattern(tx);
+      const changed = await tx.pattern.updateMany({
+        where: { id, version, isActive: archive },
+        data: { isActive: !archive },
+      });
+      if (changed.count !== 1) throw Error("stale");
+    });
+  } else {
+    const { count } = await prisma.pattern.updateMany({
+      where: {
+        id,
+        version,
+        isActive: archive,
+        geometry: { path: ["source", "kind"], equals: "dxf" },
+      },
+      data: { isActive: !archive },
+    });
+    if (count !== 1) throw Error("stale");
+  }
   revalidatePath("/[locale]/patterns", "page");
   revalidatePath("/[locale]/calculator", "page");
 }

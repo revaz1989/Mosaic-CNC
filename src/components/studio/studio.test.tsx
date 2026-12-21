@@ -198,6 +198,13 @@ it("allows administrators to save default colors without importing a copy", asyn
   expect((button as HTMLButtonElement).disabled).toBe(true);
   confirm.mockRestore();
 });
+it("lets the admin select the built-in sample for archival and handles an empty operator library", () => {
+  const { rerender } = render(<Studio {...sales} manage />);
+  fireEvent.click(screen.getByRole("button", { name: /Remove from library/ }));
+  expect(screen.getByRole("dialog").textContent).toContain("Triple Chevron");
+  rerender(<PatternLibrary designs={[]} ka={false} />);
+  expect(screen.getByText("The library is empty")).toBeTruthy();
+});
 const prior = {
   quoteNumber: "Q-100",
   revision: 1,

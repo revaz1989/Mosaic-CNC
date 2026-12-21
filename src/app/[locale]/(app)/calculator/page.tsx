@@ -13,7 +13,7 @@ import {
 import { customerOptions } from "@/server/services/customer.service";
 import { getQuote } from "@/server/services/quote.service";
 import { snapshotInfo, matchesStudioQuote } from "@/lib/studio/price";
-import { configSchema } from "@/lib/studio/model";
+import { builtInId, configSchema } from "@/lib/studio/model";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { StudioHome, DxfArchive } from "@/components/studio/home";
@@ -55,7 +55,10 @@ export default async function CalculatorPage({
       const files = await prisma.pattern.findMany({
         where: {
           isActive: false,
-          geometry: { path: ["source", "kind"], equals: "dxf" },
+          OR: [
+            { id: builtInId },
+            { geometry: { path: ["source", "kind"], equals: "dxf" } },
+          ],
         },
         select: { id: true, name: true, code: true, version: true },
         orderBy: { updatedAt: "desc" },

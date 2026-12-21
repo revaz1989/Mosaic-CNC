@@ -13,6 +13,7 @@ import {
 import { matchesStudioQuote } from "@/lib/studio/price";
 import {
   clientBoard,
+  designs,
   previewDraft,
   boards,
   canReviseStudioQuote,
@@ -30,6 +31,8 @@ const f = vi.hoisted(() => ({
   quote: vi.fn(),
   stones: vi.fn(),
   archive: vi.fn(),
+  ensure: vi.fn(),
+  rows: vi.fn(async (): Promise<unknown[]> => []),
   pattern: vi.fn(),
   count: vi.fn(),
 }));
@@ -49,7 +52,7 @@ vi.mock("@/lib/db", () => ({
     material: { findMany: f.stones, count: f.count },
     appSetting: { findMany: async () => [] },
     pattern: {
-      findMany: async () => [],
+      findMany: f.rows,
       updateMany: f.archive,
       findFirst: f.pattern,
     },
@@ -61,7 +64,10 @@ vi.mock("@/lib/db", () => ({
       upsert: f.preview,
     },
     $transaction: async (fn: (t: object) => Promise<unknown>) =>
-      fn({ pattern: { upsert: vi.fn() }, quote: { create: f.quote } }),
+      fn({
+        pattern: { upsert: f.ensure, updateMany: f.archive },
+        quote: { create: f.quote },
+      }),
   },
 }));
 const catalog: Catalog = {
@@ -123,6 +129,21 @@ beforeEach(() => {
   f.quote.mockResolvedValue({ id: "Q1" });
 });
 describe("studio server boundary", () => {
+  it("archives and restores the reference without silently recreating it", async () => {
+    const { id, version } = reference();
+    expect(await designs()).toHaveLength(1);
+    for (const archive of [true, false]) {
+      f.archive.mockResolvedValueOnce({ count: 1 });
+      await setDxfArchived({ id, version, confirmed: true, archive });
+      expect(f.archive).toHaveBeenLastCalledWith({
+        where: { id, version, isActive: archive },
+        data: { isActive: !archive },
+      });
+      f.rows.mockResolvedValueOnce([{ id, isActive: !archive }]);
+      expect(await designs()).toHaveLength(archive ? 0 : 1);
+    }
+    expect(f.ensure).toHaveBeenCalledTimes(1);
+  });
   it("changes only default materials in place and rejects stale or unauthorized changes", async () => {
     const args = {
       id: "tile",

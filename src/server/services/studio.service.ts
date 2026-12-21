@@ -127,11 +127,18 @@ export async function designs(
   db: Pick<Prisma.TransactionClient, "pattern"> = prisma,
 ): Promise<Design[]> {
   const rows = await db.pattern.findMany({
-    where: { isActive: true, id: ids ? { in: ids } : { not: builtInId } },
+    where: {
+      id: ids ? { in: ids } : undefined,
+      OR: [{ isActive: true }, { id: builtInId }],
+    },
     include: { parts: { orderBy: { sortOrder: "asc" } } },
     orderBy: { createdAt: "desc" },
   });
-  const list: Design[] = ids && !ids.includes(builtInId) ? [] : [reference()];
+  const list: Design[] =
+    (ids && !ids.includes(builtInId)) ||
+    rows.some((p) => p.id === builtInId && !p.isActive)
+      ? []
+      : [reference()];
   for (const p of rows) {
     if (p.id === builtInId) continue;
     const meta = { id: p.id, name: p.name, code: p.code, version: p.version };

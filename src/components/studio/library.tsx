@@ -2,7 +2,12 @@
 
 import { useState, type ReactNode } from "react";
 import { FolderOpen, Plus, Trash2 } from "lucide-react";
-import { standard, type Catalog, type Design } from "@/lib/studio/model";
+import {
+  builtInId,
+  standard,
+  type Catalog,
+  type Design,
+} from "@/lib/studio/model";
 import { Mosaic, ViewControls, viewOf, type View } from "./preview";
 import "./studio.css";
 
@@ -123,7 +128,7 @@ export function DesignLibrary({
                 )}
               </span>
             </button>
-            {d.filename && archive && (
+            {(d.filename || d.id === builtInId) && archive && (
               <button
                 className="ds-archive"
                 aria-label={
@@ -160,6 +165,23 @@ export function DesignLibrary({
 
 // Operators use the same library, without loading prices, clients or private drafts.
 export function PatternLibrary({
+  designs,
+  ka,
+}: {
+  designs: Design[];
+  ka: boolean;
+}) {
+  if (!designs.length)
+    return (
+      <div className="ds">
+        <section className="ds-panel">
+          {ka ? "ბიბლიოთეკა ცარიელია" : "The library is empty"}
+        </section>
+      </div>
+    );
+  return <AvailablePatterns designs={designs} ka={ka} />;
+}
+function AvailablePatterns({
   designs,
   ka,
 }: {

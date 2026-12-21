@@ -166,7 +166,7 @@ export function DxfArchive({
   return (
     <div className="ds">
       <header className="ds-head">
-        <h1>{ka ? "DXF არქივი" : "DXF archive"}</h1>
+        <h1>{ka ? "ნახაზების არქივი" : "Design archive"}</h1>
         <a className="ds-link" href={href}>
           <FolderOpen size={16} />
           {ka ? "ნახაზების ბიბლიოთეკა" : "Design library"}
@@ -242,7 +242,7 @@ export function StudioPicker({
         choose={(d) => open(d)}
         archive={manage ? setFile : undefined}
       >
-        {!!saved.length && (
+        {!!designs.length && !!saved.length && (
           <label>
             {ka ? "ჩემი პირადი მონახაზები" : "My private drafts"}
             <select value="" onChange={(e) => open(designs[0], e.target.value)}>
