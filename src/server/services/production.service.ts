@@ -304,6 +304,7 @@ export async function listJobs() {
     return {
       id: job.id,
       jobNumber: job.jobNumber,
+      archived: !!flow.archivedAt,
       records: job.stages.map((r) => ({
         kind: r.kind,
         status: r.status,
@@ -539,6 +540,7 @@ export async function runJobCommand(
         },
       });
       const flow = readWorkflow(job.workflow);
+      if (flow.archivedAt) throw new ConflictError();
       const now = new Date();
       const stamp = now.toISOString();
       checkCommand(job, flow, input, actor.role === "ADMIN", now);
@@ -749,4 +751,41 @@ export async function runJobCommand(
     },
     { timeout: 15000 },
   );
+}
+
+export async function setProjectArchived(
+  id: string,
+  version: number,
+  archived: boolean,
+  actor: Actor,
+) {
+  assertPermission(actor.role, "JOBS_MANAGE");
+  await prisma.$transaction(async (tx) => {
+    const job = await tx.productionJob.findUniqueOrThrow({
+      where: { id },
+      select: { workflow: true, version: true, jobNumber: true },
+    });
+    if (
+      job.version !== version ||
+      !!readWorkflow(job.workflow).archivedAt === archived
+    )
+      throw new ConflictError();
+    const workflow = { ...(job.workflow as Prisma.JsonObject) };
+    if (archived) workflow.archivedAt = new Date().toISOString();
+    else delete workflow.archivedAt;
+    const result = await tx.productionJob.updateMany({
+      where: { id, version },
+      data: { workflow, version: { increment: 1 } },
+    });
+    if (result.count !== 1) throw new ConflictError();
+    await tx.auditLog.create({
+      data: {
+        actorId: actor.id,
+        entityId: id,
+        entityType: "ProductionJob",
+        action: archived ? "production.archive" : "production.restore",
+        metadata: { jobNumber: job.jobNumber, version },
+      },
+    });
+  });
 }

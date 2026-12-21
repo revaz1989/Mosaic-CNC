@@ -48,8 +48,8 @@ beforeEach(() => {
 });
 
 describe("manual design links", () => {
-  it("holds the operator's suggestion until the exact drawing is approved", async () => {
-    await changeDesignLink(request, operator);
+  it("holds the suggestion until the exact drawing is approved", async () => {
+    await changeDesignLink(request, { ...operator, role: "ADMIN" });
     const pending = update.mock.calls[0][0].data;
     expect(pending.patternId).toBeUndefined();
     expect(pending.workflow.designRequest.by).toBe("o");
@@ -103,7 +103,7 @@ describe("manual design links", () => {
     expect(update).toHaveBeenCalledTimes(1);
   });
   it("keeps decisions admin-only and rejects extra fields", async () => {
-    for (const cmd of [approve, reject])
+    for (const cmd of [request, approve, reject])
       await expect(changeDesignLink(cmd, operator)).rejects.toThrow(
         "errors.forbidden",
       );
@@ -117,7 +117,7 @@ describe("manual design links", () => {
     expect(update).not.toHaveBeenCalled();
   });
   it("permits rejection even if the design was archived", async () => {
-    await changeDesignLink(request, operator);
+    await changeDesignLink(request, { ...operator, role: "ADMIN" });
     db.productionJob.findUnique.mockResolvedValue({
       ...job,
       workflow: update.mock.calls[0][0].data.workflow,

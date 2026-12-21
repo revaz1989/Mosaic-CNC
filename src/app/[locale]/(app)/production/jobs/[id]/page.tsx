@@ -29,6 +29,7 @@ import type { Shape } from "@/lib/studio/model";
 import { JobStatusBadge } from "@/components/production/job-status-badge";
 import { ProjectStages } from "@/components/production/stage-path";
 import { WorkshopActions } from "@/components/production/project-stages";
+import { ProjectArchive } from "@/components/production/project-archive";
 import { PrintSheet } from "@/components/production/project-controls";
 import { Mosaic } from "@/components/studio/preview";
 import "@/components/studio/studio.css";
@@ -59,9 +60,10 @@ export default async function JobDetailPage({
       timeStyle: "short",
     });
   const closed = isTerminalJobStatus(job.status);
-  const canManage = hasPermission(user.role, "JOBS_MANAGE");
+  const admin = hasPermission(user.role, "JOBS_MANAGE");
   const canQuote = hasPermission(user.role, "QUOTES_VIEW");
   const flow = readWorkflow(job.workflow);
+  const canManage = admin && !flow.archivedAt;
   const step = nextStep(job.status, flow);
   const active = step === "cut" ? 1 : phase(step);
   const snapshot = job.snapshot;
@@ -82,7 +84,7 @@ export default async function JobDetailPage({
   const allowLink = canManage && !flow.linkedDesign && linkable(job, quote);
   const current = linked ?? job.pattern;
   const allowEdit =
-    user.role === "ADMIN" &&
+    canManage &&
     !!current &&
     current.id === job.patternId &&
     !request &&
@@ -137,6 +139,15 @@ export default async function JobDetailPage({
           <span className="text-sm text-muted-foreground">
             {quote.quoteNumber} · v{quote.revision}
           </span>
+        )}
+        {flow.archivedAt && <strong>{l("Archived", "არქივშია")}</strong>}
+        {admin && (
+          <ProjectArchive
+            id={job.id}
+            version={job.version}
+            archived={!!flow.archivedAt}
+            ka={ka}
+          />
         )}
         <div className="ml-auto">
           <PrintSheet label={l("Print job sheet", "სამუშაო ფურცლის ბეჭდვა")} />

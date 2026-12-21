@@ -127,10 +127,13 @@ export async function changeDesignLink(
             select: { calculationInput: true },
           })
         : null;
-      const { designRequest: request, linkedDesign } = readWorkflow(
-        job.workflow,
-      );
-      if (!allowsReferenceDesign(job, quote)) throw new ConflictError();
+      const {
+        designRequest: request,
+        linkedDesign,
+        archivedAt,
+      } = readWorkflow(job.workflow);
+      if (archivedAt || !allowsReferenceDesign(job, quote))
+        throw new ConflictError();
       const current = linkedDesign ?? job.pattern;
       if (input.action === "restore") {
         if (

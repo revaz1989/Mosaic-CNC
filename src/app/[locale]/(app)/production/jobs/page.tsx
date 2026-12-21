@@ -19,19 +19,41 @@ export default async function JobsPage({
   const user = await getProtectedUser();
   if (!user || !hasPermission(user.role, "JOBS_VIEW"))
     redirect("/" + locale + "/dashboard");
-  const jobs = await listJobs();
+  const all = await listJobs();
+  const jobs = all.filter((j) => !j.archived);
+  const archived = all.filter((j) => j.archived);
   return (
-    <WorkshopBoard
-      jobs={jobs}
-      initialView={readBoardView(
-        await searchParams,
-        jobs.some((j) => ["work", "hold", "ready"].includes(laneOf(j)))
-          ? "open"
-          : "all",
+    <>
+      {" "}
+      <WorkshopBoard
+        jobs={jobs}
+        initialView={readBoardView(
+          await searchParams,
+          jobs.some((j) => ["work", "hold", "ready"].includes(laneOf(j)))
+            ? "open"
+            : "all",
+        )}
+        ka={locale === "ka"}
+        initial={new Date().getTime()}
+        manage={hasPermission(user.role, "JOBS_MANAGE")}
+      />
+      {hasPermission(user.role, "JOBS_MANAGE") && archived.length > 0 && (
+        <details className="mt-5 rounded-lg border p-4">
+          <summary className="cursor-pointer">
+            {locale === "ka" ? "პროექტების არქივი" : "Archived projects"} ·{" "}
+            {archived.length}
+          </summary>
+          {archived.map((j) => (
+            <a
+              className="block py-2 underline"
+              key={j.id}
+              href={"/" + locale + "/production/jobs/" + j.id}
+            >
+              {j.jobNumber}
+            </a>
+          ))}
+        </details>
       )}
-      ka={locale === "ka"}
-      initial={new Date().getTime()}
-      manage={hasPermission(user.role, "JOBS_MANAGE")}
-    />
+    </>
   );
 }

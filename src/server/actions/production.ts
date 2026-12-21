@@ -8,7 +8,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requirePermission } from "@/lib/auth/current-user";
 import { isAppError } from "@/lib/errors";
-import { createJob, runJobCommand } from "@/server/services/production.service";
+import { z } from "zod";
+import {
+  setProjectArchived,
+  createJob,
+  runJobCommand,
+} from "@/server/services/production.service";
 import {
   createJobSchema,
   workflowCommandSchema,
@@ -105,5 +110,27 @@ export async function designLinkAction(
   }
   revalidatePath("/[locale]/production/jobs", "page");
   revalidatePath("/[locale]/production/jobs/" + command.jobId, "page");
+  return { success: true };
+}
+
+export async function archiveProjectAction(
+  id: string,
+  version: number,
+  archived: boolean,
+): Promise<JobFormState> {
+  try {
+    const actor = await requirePermission("JOBS_MANAGE");
+    if (
+      !z
+        .tuple([z.string().min(1), z.number().int().nonnegative(), z.boolean()])
+        .safeParse([id, version, archived]).success
+    )
+      return { error: "errors.validationError" };
+    await setProjectArchived(id, version, archived, actor);
+  } catch (error) {
+    return failed(error);
+  }
+  revalidatePath("/[locale]/production/jobs", "page");
+  revalidatePath("/[locale]/production/jobs/" + id, "page");
   return { success: true };
 }

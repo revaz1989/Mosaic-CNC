@@ -50,6 +50,19 @@ describe("hasPermission", () => {
 });
 
 describe("permissionsForRole", () => {
+  it("limits project changes to administrators", () => {
+    expect(hasPermission("OPERATOR", "JOBS_VIEW")).toBe(true);
+    for (const role of [
+      "ADMIN",
+      "IT",
+      "CLIENT",
+      "SHOP_SALES",
+      "WAREHOUSE",
+      "OPERATOR",
+      "ACCOUNTANT",
+    ] as const)
+      expect(hasPermission(role, "JOBS_MANAGE")).toBe(role === "ADMIN");
+  });
   it("returns a non-empty list for each role", () => {
     for (const role of [
       "ADMIN",

@@ -1,3 +1,5 @@
+import { assertPermission } from "@/lib/permissions";
+import { readWorkflow } from "@/lib/production/workflow";
 import { Prisma } from "@/generated/prisma";
 import { snapshotInfo } from "@/lib/studio/price";
 import { ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
@@ -26,7 +28,11 @@ async function lockOrder(tx: Tx, id: string) {
     where: { orderId: id },
     include: { stages: { orderBy: { sortOrder: "asc" } } },
   });
-  if (jobs.length !== 1 || ["COMPLETED", "CANCELLED"].includes(jobs[0].status))
+  if (
+    jobs.length !== 1 ||
+    readWorkflow(jobs[0].workflow).archivedAt ||
+    ["COMPLETED", "CANCELLED"].includes(jobs[0].status)
+  )
     throw new ConflictError();
   return { order, job: jobs[0] };
 }
@@ -61,6 +67,12 @@ export async function linkRevision(
       : old.amendmentOrderId;
   if (old.status === "ACCEPTED" && !orderId) throw new ConflictError();
   if (orderId) {
+    if (!draft.createdById) throw new ConflictError();
+    const author = await tx.user.findUniqueOrThrow({
+      where: { id: draft.createdById },
+      select: { role: true },
+    });
+    assertPermission(author.role, "JOBS_MANAGE");
     const { job, order } = await lockOrder(tx, orderId);
     if (order.customerId && order.customerId !== draft.customerId)
       throw new ConflictError();

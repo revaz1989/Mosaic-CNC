@@ -30,6 +30,7 @@ export const referenceDrawing = designIdentity.extend({
 });
 export type ReferenceDrawing = z.infer<typeof referenceDrawing>;
 const workflowSchema = z.object({
+  archivedAt: z.string().optional(),
   designRequest: designIdentity
     .extend({ by: z.string(), at: z.string() })
     .optional(),

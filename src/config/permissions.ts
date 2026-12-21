@@ -7,7 +7,7 @@ import type { UserRole } from "@/generated/prisma";
 //  - ADMIN: everything (incl. changing user roles).
 //  - IT: technical audit and internal messages. CLIENT: scoped portal only.
 //  - WAREHOUSE: storage/inventory only — no production, quotes, or finance.
-//  - OPERATOR: production only — jobs + consuming stock + patterns.
+//  - OPERATOR: read-only jobs, inventory consumption and patterns.
 //  - SHOP_SALES: quotes, customers, orders, calculator; views slabs/jobs.
 //  - ACCOUNTANT: finance + tax + read access to quotes/orders/customers/stock.
 export const PERMISSIONS = {
@@ -39,7 +39,7 @@ export const PERMISSIONS = {
   QUOTES_ACCEPT: ["ADMIN"],
 
   JOBS_VIEW: ["ADMIN", "OPERATOR", "SHOP_SALES"],
-  JOBS_MANAGE: ["ADMIN", "OPERATOR"],
+  JOBS_MANAGE: ["ADMIN"],
 
   CUSTOMERS_VIEW: ["ADMIN", "SHOP_SALES", "ACCOUNTANT"],
   CUSTOMERS_MANAGE: ["ADMIN", "SHOP_SALES"],

@@ -9,7 +9,7 @@ import {
   nextStep,
   type Workflow,
 } from "@/lib/production/workflow";
-import { runJobCommand } from "./production.service";
+import { setProjectArchived, runJobCommand } from "./production.service";
 
 const db = vi.hoisted(() => ({
   $queryRaw: vi.fn(),
@@ -38,7 +38,7 @@ vi.mock("./reservations", () => ({
   releaseJob: db.release,
 }));
 
-const actor = { role: "OPERATOR", id: "operator" } as const;
+const actor = { role: "ADMIN", id: "admin" } as const;
 const approved = {
   id: "job",
   jobNumber: "J",
@@ -219,7 +219,7 @@ describe("production commands", () => {
     expect(db.stockMovement.create.mock.calls[0][0].data).toMatchObject({
       areaChangeM2: "-0.3",
       jobId: "job",
-      actorId: "operator",
+      actorId: "admin",
     });
     expect(db.jobConsumption.create).toHaveBeenCalledTimes(1);
   });
@@ -330,8 +330,45 @@ describe("production commands", () => {
       reason: "Client request",
       version: 1,
     } as const;
-    await expect(go(cancel)).rejects.toThrow("errors.forbidden");
+    await expect(
+      runJobCommand("job", cancel, { role: "OPERATOR", id: "o" }),
+    ).rejects.toThrow("errors.forbidden");
     await runJobCommand("job", cancel, { role: "ADMIN", id: "admin" });
     expect(db.release).toHaveBeenCalledWith(db, "job");
   });
+});
+
+it("keeps operators read-only", async () => {
+  const op = { role: "OPERATOR", id: "o" } as const;
+  for (const command of [prepare, consume])
+    await expect(runJobCommand("job", command, op)).rejects.toThrow(
+      "errors.forbidden",
+    );
+  for (const flag of [true, false])
+    await expect(setProjectArchived("job", 1, flag, op)).rejects.toThrow(
+      "errors.forbidden",
+    );
+  expect(db.productionJob.updateMany).not.toHaveBeenCalled();
+});
+it("archives and restores without losing history or changing stock", async () => {
+  db.productionJob.findUniqueOrThrow.mockResolvedValue({
+    ...approved,
+    workflow: prepared,
+  });
+  await setProjectArchived("job", 1, true, actor);
+  const workflow = db.productionJob.updateMany.mock.calls[0][0].data.workflow;
+  expect(workflow).toEqual({ ...prepared, archivedAt: expect.any(String) });
+  db.productionJob.findUniqueOrThrow.mockResolvedValue({
+    ...approved,
+    version: 2,
+    workflow,
+  });
+  await expect(setProjectArchived("job", 1, false, actor)).rejects.toThrow();
+  await setProjectArchived("job", 2, false, actor);
+  expect(db.productionJob.updateMany.mock.calls[1][0].data.workflow).toEqual(
+    prepared,
+  );
+  expect(db.auditLog.create).toHaveBeenCalledTimes(2);
+  expect(db.release).not.toHaveBeenCalled();
+  expect(db.order.updateMany).not.toHaveBeenCalled();
 });
