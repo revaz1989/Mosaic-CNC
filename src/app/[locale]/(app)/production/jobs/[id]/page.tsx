@@ -1,3 +1,4 @@
+import { CncFiles } from "@/components/production/cnc-files";
 import { boardReturn, type BoardParams } from "@/lib/production/board-view";
 import { notFound, redirect } from "next/navigation";
 import { setRequestLocale, getTranslations } from "next-intl/server";
@@ -153,6 +154,13 @@ export default async function JobDetailPage({
           <PrintSheet label={l("Print job sheet", "სამუშაო ფურცლის ბეჭდვა")} />
         </div>
       </header>
+      <CncFiles
+        job={job}
+        files={flow.cnc ?? []}
+        role={user.role}
+        ka={ka}
+        archived={!!flow.archivedAt}
+      />
       {pending && (
         <div
           id="revision"

@@ -1,3 +1,6 @@
+import { approvedFiles } from "./cnc";
+import { readWorkflow } from "@/lib/production/workflow";
+import { AppError } from "@/lib/errors";
 import type { Prisma } from "@/generated/prisma";
 import { ConflictError } from "@/lib/errors";
 import { snapshotInfo, type Price } from "@/lib/studio/price";
@@ -89,6 +92,7 @@ async function allocation(
   jobId: string,
   quoteId: string | null | undefined,
   write: boolean,
+  approval = false,
 ) {
   if (!quoteId) return true;
   const quote = await tx.quote.findUnique({
@@ -106,6 +110,7 @@ async function allocation(
   const job = await tx.productionJob.findUnique({
     where: { id: jobId },
     select: {
+      workflow: true,
       approvedAt: true,
       pendingQuoteId: true,
       quoteId: true,
@@ -124,7 +129,10 @@ async function allocation(
       jobId,
       ...(job.approvedAt ? { createdAt: { gte: job.approvedAt } } : {}),
     },
-    select: { areaUsedM2: true, slab: { select: { materialId: true } } },
+    select: {
+      areaUsedM2: true,
+      slab: { select: { materialId: true, slabCode: true } },
+    },
   });
   const c = snap.config;
   const needs = stockNeeds(snap, result, design, used);
@@ -152,8 +160,15 @@ async function allocation(
     },
     orderBy: { id: "asc" },
   });
+
+  const flow = readWorkflow(job.workflow);
+  const files =
+    approval && c.nesting?.length
+      ? approvedFiles(quoteId, design, c, snap.quantity, snap.materials)
+      : (flow.cnc ?? []);
+  const nested = new Set(files.map((f) => f.materialId));
   const { selected, missing } = planStock(
-    needs,
+    needs.filter((n) => !nested.has(n.id)),
     rows.map((s) => ({
       id: s.id,
       materialId: s.materialId,
@@ -165,6 +180,40 @@ async function allocation(
       held: s.reservedJobId === jobId,
     })),
   );
+
+  const codes = new Set<string>();
+  for (const file of files) {
+    if (file.quoteId !== quoteId) throw new ConflictError();
+    if (!file.code) {
+      missing.push(file.materialId);
+      continue;
+    }
+    if (codes.has(file.code)) throw new ConflictError();
+    codes.add(file.code);
+    const slab = rows.find(
+      (s) => s.slabCode === file.code && s.materialId === file.materialId,
+    );
+    const spent = used.some((u) => u.slab.slabCode === file.code);
+    if (!approval && spent) continue;
+    if (
+      !slab ||
+      (file.slabId && file.slabId !== slab.id) ||
+      Number(slab.widthMm) < file.width ||
+      Number(slab.heightMm) < file.height ||
+      Number(slab.remainingUsableAreaM2) !== file.area
+    ) {
+      if (approval) throw new AppError("CONFLICT", "crm.nestingStock", 409);
+      missing.push(file.materialId);
+      continue;
+    }
+    if (approval) file.slabId = slab.id;
+    if (!slab.reservedJobId) selected.push(slab.id);
+  }
+  if (approval && files.length)
+    await tx.productionJob.update({
+      where: { id: jobId },
+      data: { workflow: { ...flow, cnc: files } },
+    });
   if (write)
     for (const row of rows.filter((r) => selected.includes(r.id))) {
       const updated = await tx.slab.updateMany({
@@ -195,8 +244,12 @@ async function allocation(
     }
   return missing.length === 0;
 }
-export const reserveJob = (tx: Tx, jobId: string, quoteId?: string | null) =>
-  allocation(tx, jobId, quoteId, true);
+export const reserveJob = (
+  tx: Tx,
+  jobId: string,
+  quoteId?: string | null,
+  approval = false,
+) => allocation(tx, jobId, quoteId, true, approval);
 export const reservedForJob = (
   tx: Tx,
   jobId: string,

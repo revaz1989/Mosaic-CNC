@@ -9,7 +9,11 @@ import {
   nextStep,
   type Workflow,
 } from "@/lib/production/workflow";
-import { setProjectArchived, runJobCommand } from "./production.service";
+import {
+  bindCncSlab,
+  setProjectArchived,
+  runJobCommand,
+} from "./production.service";
 
 const db = vi.hoisted(() => ({
   $queryRaw: vi.fn(),
@@ -371,4 +375,34 @@ it("archives and restores without losing history or changing stock", async () =>
   expect(db.auditLog.create).toHaveBeenCalledTimes(2);
   expect(db.release).not.toHaveBeenCalled();
   expect(db.order.updateMany).not.toHaveBeenCalled();
+});
+
+it("allows only administrators to bind an outstanding sheet and checks the reservation", async () => {
+  const file = {
+    code: null,
+    materialId: "g",
+    quoteId: "q",
+    area: 0.01,
+    width: 100,
+    height: 100,
+    mm: 5,
+    pieces: 1,
+    gzip: "payload",
+    name: "Stone",
+  };
+  db.productionJob.findUniqueOrThrow.mockResolvedValue({
+    ...approved,
+    workflow: { cnc: [file] },
+  });
+  await expect(
+    bindCncSlab("job", 1, 0, "B", { id: "o", role: "OPERATOR" }),
+  ).rejects.toThrow("errors.forbidden");
+  expect(db.productionJob.updateMany).not.toHaveBeenCalled();
+  db.slab.findFirst.mockResolvedValue({ id: "slab", remainingUsableAreaM2: 2 });
+  await bindCncSlab("job", 1, 0, "B", actor);
+  expect(
+    db.productionJob.updateMany.mock.calls[0][0].data.workflow.cnc[0],
+  ).toMatchObject({ code: "B", slabId: "slab", gzip: "payload" });
+  expect(db.reserve).toHaveBeenCalledWith(db, "job", "q");
+  expect(db.auditLog.create).toHaveBeenCalledOnce();
 });

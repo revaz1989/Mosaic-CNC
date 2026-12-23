@@ -67,6 +67,7 @@ export type Stone = {
   photo: string | null;
   profiles?: Recipe[];
   stock: {
+    slabId?: string;
     code?: string;
     width?: number;
     height?: number;
@@ -141,7 +142,19 @@ const layoutPrice = z.object({
   sheets: z
     .array(
       z.object({
+        slabId: label.optional(),
         code: label.optional(),
+        moves: z
+          .array(
+            z.tuple([
+              z.number().int().nonnegative(),
+              z.number(),
+              z.number(),
+              z.boolean(),
+            ]),
+          )
+          .max(1000)
+          .optional(),
         width: positive,
         height: positive,
         gap: amount,

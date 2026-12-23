@@ -184,7 +184,7 @@ export async function acceptQuoteCreateOrder(
         orderId: order.id,
         quoteId,
       });
-      await reserveJob(tx, job.id, quoteId);
+      await reserveJob(tx, job.id, quoteId, true);
       return order;
     },
     { timeout: 15000 },
@@ -210,7 +210,7 @@ export async function createJobForOrder(orderId: string) {
       orderId,
       quoteId: order.quoteId,
     });
-    await reserveJob(tx, job.id, order.quoteId);
+    await reserveJob(tx, job.id, order.quoteId, true);
     return job;
   });
 }

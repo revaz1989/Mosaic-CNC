@@ -29,7 +29,24 @@ export const referenceDrawing = designIdentity.extend({
   svg: z.string().optional(),
 });
 export type ReferenceDrawing = z.infer<typeof referenceDrawing>;
+
+const cncFile = z.object({
+  slabId: z.string().optional(),
+  legacy: z.boolean().optional(),
+  quoteId: z.string(),
+  materialId: z.string(),
+  name: z.string(),
+  code: z.string().nullable(),
+  width: z.number(),
+  height: z.number(),
+  mm: z.number(),
+  pieces: z.number(),
+  area: z.number(),
+  gzip: z.string(),
+});
+export type CncFile = z.infer<typeof cncFile>;
 const workflowSchema = z.object({
+  cnc: z.array(cncFile).optional(),
   archivedAt: z.string().optional(),
   designRequest: designIdentity
     .extend({ by: z.string(), at: z.string() })

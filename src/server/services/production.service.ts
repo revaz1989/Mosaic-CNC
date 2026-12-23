@@ -195,7 +195,7 @@ export async function listJobs() {
         jobId: true,
         createdAt: true,
         areaUsedM2: true,
-        slab: { select: { materialId: true } },
+        slab: { select: { materialId: true, slabCode: true } },
       },
     }),
     prisma.slab.findMany({
@@ -205,6 +205,7 @@ export async function listJobs() {
         remainingUsableAreaM2: { gt: 0 },
       },
       select: {
+        slabCode: true,
         id: true,
         reservedJobId: true,
         materialId: true,
@@ -246,21 +247,31 @@ export async function listJobs() {
         snap &&
         ["prepare", "cut", "resume"].includes(step) &&
         job.status !== "ASSEMBLY" &&
-        planStock(
-          stockNeeds(snap.studio, snap.price, snap.design, usage),
-          stock
-            .filter((s) => s.reservedJobId === job.id)
-            .map((s) => ({
-              id: s.id,
-              materialId: s.materialId,
-              area: Number(s.remainingUsableAreaM2),
-              width: Number(s.widthMm),
-              height: Number(s.heightMm),
-              mm: Number(s.thicknessMm),
-              held: true,
-              offcut: false,
-            })),
-        ).missing.length
+        (flow.cnc?.some(
+          (f) =>
+            !f.code ||
+            (!stock.some(
+              (s) => s.reservedJobId === job.id && s.slabCode === f.code,
+            ) &&
+              !usage.some((u) => u.slab.slabCode === f.code)),
+        ) ||
+          planStock(
+            stockNeeds(snap.studio, snap.price, snap.design, usage).filter(
+              (n) => !flow.cnc?.some((f) => f.materialId === n.id),
+            ),
+            stock
+              .filter((s) => s.reservedJobId === job.id)
+              .map((s) => ({
+                id: s.id,
+                materialId: s.materialId,
+                area: Number(s.remainingUsableAreaM2),
+                width: Number(s.widthMm),
+                height: Number(s.heightMm),
+                mm: Number(s.thicknessMm),
+                held: true,
+                offcut: false,
+              })),
+          ).missing.length)
       )
         hold = "stock";
       else if (step === "resume") hold = "paused";
@@ -785,6 +796,77 @@ export async function setProjectArchived(
         entityType: "ProductionJob",
         action: archived ? "production.archive" : "production.restore",
         metadata: { jobNumber: job.jobNumber, version },
+      },
+    });
+  });
+}
+
+export async function bindCncSlab(
+  id: string,
+  version: number,
+  index: number,
+  code: string,
+  actor: Actor,
+) {
+  assertPermission(actor.role, "JOBS_MANAGE");
+  await prisma.$transaction(async (tx) => {
+    const job = await tx.productionJob.findUniqueOrThrow({ where: { id } });
+    const flow = readWorkflow(job.workflow);
+    const file = flow.cnc?.[index];
+    if (
+      job.version !== version ||
+      job.status !== "PLANNED" ||
+      job.pendingQuoteId ||
+      !job.quoteId ||
+      flow.archivedAt ||
+      !file ||
+      file.quoteId !== job.quoteId ||
+      file.code ||
+      flow.cnc?.some((f) => f.code === code)
+    )
+      throw new ConflictError();
+    const slab = await tx.slab.findFirst({
+      where: {
+        slabCode: code,
+        materialId: file.materialId,
+        thicknessMm: file.mm,
+        widthMm: { gte: file.width },
+        heightMm: { gte: file.height },
+        remainingUsableAreaM2: {
+          gte: Math.floor((file.width * file.height) / 100) / 10000,
+        },
+        reservedJobId: null,
+        status: { in: ["IN_STOCK", "PARTLY_USED"] },
+      },
+    });
+    if (
+      !slab ||
+      Number(slab.remainingUsableAreaM2) + 0.00005 <
+        (file.width * file.height) / 1e6
+    )
+      throw new ConflictError();
+    file.code = code;
+    file.slabId = slab.id;
+    file.area = Number(slab.remainingUsableAreaM2);
+    const updated = await tx.productionJob.updateMany({
+      where: { id, version },
+      data: { workflow: flow, version: { increment: 1 } },
+    });
+    if (updated.count !== 1) throw new ConflictError();
+    await reserveJob(tx, id, job.quoteId);
+    if (
+      !(await tx.slab.findFirst({
+        where: { id: slab.id, status: "RESERVED", reservedJobId: id },
+      }))
+    )
+      throw new ConflictError();
+    await tx.auditLog.create({
+      data: {
+        entityType: "ProductionJob",
+        entityId: id,
+        actorId: actor.id,
+        action: "production.bindCncSlab",
+        metadata: { quoteId: job.quoteId, index, code },
       },
     });
   });

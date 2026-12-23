@@ -63,6 +63,7 @@ export async function studioCatalog(ownJobId?: string): Promise<Catalog> {
             remainingUsableAreaM2: { gt: 0 },
           },
           select: {
+            id: true,
             slabCode: true,
             widthMm: true,
             heightMm: true,
@@ -99,6 +100,7 @@ export async function studioCatalog(ownJobId?: string): Promise<Catalog> {
       color: s.color ?? "",
       photo: s.slabs.find((l) => l.image)?.image?.slabId ?? null,
       stock: s.slabs.map((l) => ({
+        slabId: l.id,
         code: l.slabCode,
         width: Number(l.widthMm),
         height: Number(l.heightMm),

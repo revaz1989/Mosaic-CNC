@@ -568,6 +568,7 @@
   },
   "crm": {
     "duplicateCustomerId":"This client ID already exists. Find and select the existing record.",
+    "nestingStock": "The selected nesting slab is no longer available or has changed. Review stock and revise the quote.",
     "clientConsentRequired": "This version needs client confirmation before final approval.",
     "customer": "Customer",
     "customerSearch": "Search customer",

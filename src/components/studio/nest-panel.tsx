@@ -97,6 +97,8 @@ export function NestPanel({
       ? (slab.area - (deduct ? +credit : 0)) * slab.cost
       : undefined;
   const sheet = {
+    slabId: custom ? undefined : stock.find((s) => s.code === code)?.slabId,
+    moves: plan?.moves,
     code: custom ? undefined : code,
     width,
     height,

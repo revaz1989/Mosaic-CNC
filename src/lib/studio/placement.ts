@@ -88,8 +88,29 @@ export function move(
   }
   return {
     ...plan,
+    moves: [
+      ...plan.moves,
+      [index, dx, dy, turn] as [number, number, number, boolean],
+    ],
     placed: plan.placed.map((p, i) => (i === index ? next : p)),
   };
+}
+
+export function replay(
+  plan: Plan,
+  sheet: {
+    moves?: [number, number, number, boolean][];
+    rotate: boolean;
+    gap: number;
+  },
+) {
+  for (const [index, x, y, turn] of sheet.moves ?? []) {
+    if (turn && !sheet.rotate) throw Error("rotation");
+    const next = move(plan, index, x, y, turn, sheet.gap);
+    if (!next) throw Error("placement");
+    plan = next;
+  }
+  return plan;
 }
 // Align long straight edges and compare both outlines, allowing DXF arc sampling error.
 export function matchesUnit(unit: string, paths: string[]) {

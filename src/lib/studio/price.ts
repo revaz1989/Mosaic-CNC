@@ -1,5 +1,5 @@
 import { nest } from "./nesting";
-import { unitCopies } from "./placement";
+import { replay, unitCopies } from "./placement";
 import { Decimal as D, money } from "@/lib/decimal";
 import { checkFeasibility, resolveCutRate } from "@/lib/costing/machine";
 import {
@@ -84,6 +84,7 @@ function layoutCosts(d: Design, o: Config, cat: Catalog, qty: number) {
         if (
           !stock ||
           used.has(code) ||
+          (sheet.slabId && sheet.slabId !== stock.slabId) ||
           stock.mm !== o.mm ||
           (!allow && stock.remnant) ||
           stock.area !== sheet.area ||
@@ -97,7 +98,10 @@ function layoutCosts(d: Design, o: Config, cat: Catalog, qty: number) {
         used.add(code);
       } else if ((width * height) / 1e6 !== sheet.area) throw Error("area");
       if ((width * height) / 1e6 > sheet.area + 0.00005) throw Error("size");
-      const plan = nest(paths, copies, o.scale, width, height, gap, rotate);
+      const plan = replay(
+        nest(paths, copies, o.scale, width, height, gap, rotate),
+        sheet,
+      );
       if (
         !plan.placed.length ||
         credit > Math.max(0, sheet.area - plan.net) ||

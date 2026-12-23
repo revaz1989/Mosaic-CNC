@@ -170,6 +170,6 @@ export async function approveAmendment(
     where: { id: order.id },
     data: { quoteId: quote.id, customerId: quote.customerId, status: "NEW" },
   });
-  await reserveJob(tx, job.id, quote.id);
+  await reserveJob(tx, job.id, quote.id, true);
   return updated;
 }

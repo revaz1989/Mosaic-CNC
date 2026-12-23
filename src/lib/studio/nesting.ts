@@ -122,6 +122,7 @@ function pack(
       net += area;
     }
   return {
+    moves: [] as [number, number, number, boolean][],
     placed,
     remaining,
     net: net / 1e6,

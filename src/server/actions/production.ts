@@ -10,6 +10,7 @@ import { requirePermission } from "@/lib/auth/current-user";
 import { isAppError } from "@/lib/errors";
 import { z } from "zod";
 import {
+  bindCncSlab,
   setProjectArchived,
   createJob,
   runJobCommand,
@@ -132,5 +133,33 @@ export async function archiveProjectAction(
   }
   revalidatePath("/[locale]/production/jobs", "page");
   revalidatePath("/[locale]/production/jobs/" + id, "page");
+  return { success: true };
+}
+
+export async function bindCncAction(
+  id: string,
+  version: number,
+  index: number,
+  code: string,
+): Promise<JobFormState> {
+  try {
+    const actor = await requirePermission("JOBS_MANAGE");
+    await bindCncSlab(
+      z.string().min(1).parse(id),
+      z.number().int().parse(version),
+      z.number().int().nonnegative().parse(index),
+      z.string().trim().min(1).max(160).parse(code),
+      actor,
+    );
+  } catch (error) {
+    return failed(error);
+  }
+  for (const path of [
+    "production/jobs",
+    "production/jobs/" + id,
+    "inventory/slabs",
+    "dashboard",
+  ])
+    revalidatePath("/[locale]/" + path, "page");
   return { success: true };
 }
