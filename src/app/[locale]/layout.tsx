@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Playfair_Display } from "next/font/google";
+import localFont from "next/font/local";
 import { notFound } from "next/navigation";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { getMessages, setRequestLocale } from "next-intl/server";
@@ -9,9 +9,9 @@ import "../globals.css";
 
 // Brand wordmark font (Latin). Self-hosted by next/font; exposed as the
 // --font-display CSS variable that the .font-brand utility consumes.
-const brandFont = Playfair_Display({
-  subsets: ["latin"],
-  weight: ["600", "700"],
+const brandFont = localFont({
+  src: "../fonts/playfair-latin.woff2",
+  weight: "600 700",
   variable: "--font-display",
   display: "swap",
 });
