@@ -79,12 +79,18 @@ function layoutCosts(d: Design, o: Config, cat: Catalog, qty: number) {
       copies = qty;
     for (const sheet of entry.sheets) {
       const { width, height, code, gap, rotate, credit, rate } = sheet;
+      const holes = code
+        ? stone.stock.find((s) => s.code === code)?.holes
+        : undefined;
+      if (!code && sheet.geometryId) throw Error("geometry");
       if (code) {
         const stock = stone.stock.find((s) => s.code === code);
         if (
           !stock ||
           used.has(code) ||
           (sheet.slabId && sheet.slabId !== stock.slabId) ||
+          stock.geometryId !== sheet.geometryId ||
+          (holes && (stock.width !== width || stock.height !== height)) ||
           stock.mm !== o.mm ||
           (!allow && stock.remnant) ||
           stock.area !== sheet.area ||
@@ -97,13 +103,15 @@ function layoutCosts(d: Design, o: Config, cat: Catalog, qty: number) {
           throw Error("stock");
         used.add(code);
       } else if ((width * height) / 1e6 !== sheet.area) throw Error("area");
-      if ((width * height) / 1e6 > sheet.area + 0.00005) throw Error("size");
+      if (!holes && (width * height) / 1e6 > sheet.area + 0.00005)
+        throw Error("size");
       const plan = replay(
-        nest(paths, copies, o.scale, width, height, gap, rotate),
+        nest(paths, copies, o.scale, width, height, gap, rotate, holes),
         sheet,
       );
       if (
         !plan.placed.length ||
+        plan.net > sheet.area + 0.00005 ||
         credit > Math.max(0, sheet.area - plan.net) ||
         credit >= sheet.area
       )

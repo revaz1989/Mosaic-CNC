@@ -349,7 +349,7 @@ it("offers a layered DXF importer and no browser sketch or manual creation", () 
   ).toBeNull();
 });
 
-it("shows available dimensions, applies a stock-only thickness and enables trial nesting on demand", () => {
+it("shows available dimensions, applies a stock-only thickness and enables trial nesting on demand", async () => {
   const cat = structuredClone(catalog);
   cat.stones[0].stock.push({
     ...cat.stones[0].stock[0],
@@ -367,6 +367,11 @@ it("shows available dimensions, applies a stock-only thickness and enables trial
   ).toBe("5");
   fireEvent.click(screen.getByText("Apply to all"));
   fireEvent.click(screen.getByLabelText("Enable slab nesting"));
+  fireEvent.click(screen.getByText("Find lowest cost"));
+  expect(await screen.findByText(/Lowest cost found/)).toBeTruthy();
+  expect((screen.getByLabelText("Slab") as HTMLSelectElement).value).toBe(
+    "TEST-05",
+  );
   fireEvent.change(screen.getByLabelText("Slab"), {
     target: { value: "TEST-05" },
   });

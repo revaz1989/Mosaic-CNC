@@ -75,6 +75,16 @@ export function NestEditor({
         }}
       >
         <rect width={plan.width} height={plan.height} fill="#e2dbcd" />
+        {plan.holes.map((ring, i) => (
+          <polygon
+            key={"cut" + i}
+            fill="#fff"
+            stroke="#a7907a"
+            vectorEffect="non-scaling-stroke"
+            strokeWidth={0.7}
+            points={ring.map((p) => p.join(",")).join(" ")}
+          />
+        ))}
         {plan.placed.map((r, i) => (
           <polygon
             key={i}

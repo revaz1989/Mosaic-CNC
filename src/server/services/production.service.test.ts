@@ -1,3 +1,6 @@
+import { gzipSync } from "node:zlib";
+import { drawing, nest } from "@/lib/studio/nesting";
+import { remnant } from "./remnant";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createJobSchema,
@@ -24,7 +27,7 @@ const db = vi.hoisted(() => ({
   },
   projectStage: { createMany: vi.fn(), update: vi.fn() },
   slab: { findFirst: vi.fn(), updateMany: vi.fn() },
-  jobConsumption: { findMany: vi.fn(), create: vi.fn() },
+  jobConsumption: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn() },
   stockMovement: { create: vi.fn() },
   order: { updateMany: vi.fn() },
   quote: { findUnique: vi.fn() },
@@ -405,4 +408,40 @@ it("allows only administrators to bind an outstanding sheet and checks the reser
   ).toMatchObject({ code: "B", slabId: "slab", gzip: "payload" });
   expect(db.reserve).toHaveBeenCalledWith(db, "job", "q");
   expect(db.auditLog.create).toHaveBeenCalledOnce();
+});
+
+it("persists observed CNC cuts in the same stock movement and invalidates an outdated map", async () => {
+  const plan = nest(["M0,0L500,0L500,600L0,600Z"], 1, 1, 1000, 1000, 3, false);
+  const file = {
+    code: "X",
+    materialId: "s",
+    slabId: "slab",
+    quoteId: "q",
+    area: 1,
+    width: 1000,
+    height: 1000,
+    mm: 5,
+    pieces: 1,
+    gzip: gzipSync(drawing(plan)).toString("base64"),
+    name: "Stone",
+  };
+  db.productionJob.findUniqueOrThrow.mockResolvedValue({
+    ...approved,
+    status: "CUTTING",
+    workflow: { ...prepared, cnc: [file] },
+  });
+  const slab = { ...stock, widthMm: 1000, heightMm: 1000 };
+  db.slab.findFirst.mockResolvedValue(slab);
+  await go({ ...consume, confirmLayout: "on" });
+  const metadata = db.stockMovement.create.mock.calls[0][0].data.metadata;
+  const updated = {
+    ...slab,
+    remainingUsableAreaM2: 0.7,
+    movements: [{ id: "movement", metadata }],
+  };
+  expect(remnant(updated)?.holes).toEqual(plan.placed);
+  expect(remnant({ ...updated, remainingUsableAreaM2: 0.6 })).toBeUndefined();
+  expect(
+    remnant({ ...updated, movements: [{ id: "later", metadata: null }] }),
+  ).toBeUndefined();
 });

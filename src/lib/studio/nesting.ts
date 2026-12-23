@@ -49,6 +49,7 @@ function pack(
   gap: number,
   rotate: boolean,
   transpose: boolean,
+  holes: Point[][],
 ) {
   if (
     ![qty, scale, width, height, gap].every(Number.isFinite) ||
@@ -68,6 +69,46 @@ function pack(
     cols = Math.ceil(width / step),
     pad = Math.ceil(gap / step);
   const top = Array<number>(cols).fill(margin);
+
+  // Reserve every strip touched by earlier cuts, including the cutting clearance.
+  const blocked = Array.from({ length: cols }, () => [] as [number, number][]);
+  for (const ring of holes) {
+    const pts = transpose ? ring.map(([x, y]): Point => [y, x]) : ring;
+    if (
+      pts.length < 3 ||
+      pts.some(
+        ([x, y]) =>
+          !Number.isFinite(x + y) ||
+          x < -0.00001 ||
+          x > width + 0.00001 ||
+          y < -0.00001 ||
+          y > height + 0.00001,
+      )
+    )
+      throw Error("geometry");
+    const x0 = Math.min(...pts.map((p) => p[0])),
+      y0 = Math.min(...pts.map((p) => p[1]));
+    const obstacle = profile(pts, step);
+    const start = Math.floor(x0 / step);
+    for (let j = 0; j < obstacle.lo.length; j++) {
+      for (
+        let i = Math.max(0, start + j - pad - 1);
+        i <= Math.min(cols - 1, start + j + 1 + pad);
+        i++
+      )
+        blocked[i].push([y0 + obstacle.lo[j] - gap, y0 + obstacle.hi[j] + gap]);
+    }
+  }
+  for (const column of blocked) {
+    column.sort((a, b) => a[0] - b[0]);
+    let n = 0;
+    for (const [l, h] of column) {
+      if (n && column[n - 1][1] >= l)
+        column[n - 1][1] = Math.max(column[n - 1][1], h);
+      else column[n++] = [l, h];
+    }
+    column.length = n;
+  }
   const shapes = paths
     .map((path) => {
       let r = outline(path).map(
@@ -100,6 +141,19 @@ function pack(
           let y = margin;
           for (let j = 0; j < s.lo.length; j++)
             y = Math.max(y, top[i + j] - s.lo[j]);
+
+          if (holes.length) {
+            let last;
+            do {
+              last = y;
+              for (let j = 0; j < s.lo.length; j++) {
+                for (const [l, h] of blocked[i + j]) {
+                  if (y + s.hi[j] <= l) break;
+                  if (y + s.lo[j] < h) y = h - s.lo[j] + 1e-7;
+                }
+              }
+            } while (last !== y && y + s.h <= height - margin);
+          }
           const score = y + s.h;
           if (score <= height - margin && (!best || score < best.score))
             best = { s, i, y, score };
@@ -123,6 +177,7 @@ function pack(
     }
   return {
     moves: [] as [number, number, number, boolean][],
+    holes,
     placed,
     remaining,
     net: net / 1e6,
@@ -141,9 +196,30 @@ export function nest(
   height: number,
   gap: number,
   rotate: boolean,
+  holes: Point[][] = [],
 ) {
-  const first = pack(paths, qty, scale, width, height, gap, rotate, false);
-  const other = pack(paths, qty, scale, height, width, gap, rotate, true);
+  const first = pack(
+    paths,
+    qty,
+    scale,
+    width,
+    height,
+    gap,
+    rotate,
+    false,
+    holes,
+  );
+  const other = pack(
+    paths,
+    qty,
+    scale,
+    height,
+    width,
+    gap,
+    rotate,
+    true,
+    holes,
+  );
   function footprint(p: typeof first) {
     let x = 0,
       y = 0;

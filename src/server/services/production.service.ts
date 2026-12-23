@@ -1,3 +1,4 @@
+import { latestAreaChange, confirmedRemnant } from "./remnant";
 import { prisma } from "@/lib/db";
 import {
   snapshotInfo,
@@ -454,6 +455,7 @@ async function consume(
     where: {
       OR: [{ barcodeValue: input.slabCode }, { slabCode: input.slabCode }],
     },
+    include: { movements: latestAreaChange },
   });
   if (!slab) throw new NotFoundError("inventory.scanNotFound");
   if (snapshot) {
@@ -475,6 +477,25 @@ async function consume(
     throw new AppError("VALIDATION_ERROR", "errors.notEnoughArea", 422);
   }
   const left = remaining.minus(requested);
+  const file = readWorkflow(job.workflow).cnc?.find(
+    (f) => f.slabId === slab.id && f.quoteId === job.quoteId,
+  );
+  if (
+    input.confirmLayout &&
+    (!file ||
+      (await tx.jobConsumption.findFirst({
+        where: {
+          jobId: job.id,
+          slabId: slab.id,
+          ...(job.approvedAt ? { createdAt: { gte: job.approvedAt } } : {}),
+        },
+      })))
+  )
+    throw new ConflictError();
+  const geometry =
+    input.confirmLayout && file && left.gt(0)
+      ? confirmedRemnant(slab, file, left.toNumber())
+      : undefined;
   const update = await tx.slab.updateMany({
     where: {
       id: slab.id,
@@ -497,6 +518,7 @@ async function consume(
   await tx.stockMovement.create({
     data: {
       movementType: "CONSUMED_BY_JOB",
+      ...(geometry ? { metadata: { remnant: geometry } } : {}),
       slabId: slab.id,
       jobId: job.id,
       actorId,

@@ -1,4 +1,5 @@
 "use client";
+import { cheapest } from "@/lib/studio/economy";
 import { NestEditor } from "./nest-editor";
 import { unitCopies } from "@/lib/studio/placement";
 import { useState } from "react";
@@ -76,6 +77,87 @@ export function NestPanel({
   const slab = custom
     ? { width, height, area, cost: Number(rate), partial: false }
     : stock.find((s) => s.code === code);
+
+  const holes = custom ? undefined : stock.find((s) => s.code === code)?.holes;
+  const [busy, wait] = useState(false),
+    [message, report] = useState("");
+  async function auto() {
+    wait(true);
+    report("");
+    try {
+      const { best, eligible, limited } = await cheapest(
+        stone.stock,
+        units ?? paths,
+        qty,
+        scale,
+        mm,
+        Number(g),
+        rotate,
+        allowRemnants,
+      );
+      if (!best) {
+        report(
+          t(
+            "No complete layout found. Check the thickness, available dimensions and confirmed remnants.",
+            "სრული განლაგება ვერ მოიძებნა. გადაამოწმე სისქე, ზომები და დადასტურებული ნარჩენები.",
+          ),
+        );
+        return;
+      }
+      const { slab: s, plan: p } = best.sheets.at(-1)!;
+      setBatch(
+        best.sheets.slice(0, -1).map(({ slab: v, plan }) => ({
+          name: v.code!,
+          plan,
+          cost: v.cost * v.area,
+          sheet: {
+            width: v.width!,
+            height: v.height!,
+            code: v.code,
+            slabId: v.slabId,
+            geometryId: v.geometryId,
+            area: v.area,
+            rate: v.cost,
+            credit: 0,
+            gap: Number(g),
+            rotate,
+            moves: plan.moves,
+          },
+        })),
+      );
+      setSource(s.remnant ? "remnant" : "stock");
+      choose(s.code!);
+      W(String(s.width));
+      H(String(s.height));
+      C("0");
+      toggle(false);
+      refresh((n) => n + 1);
+      set(p);
+      report(
+        t("Lowest cost found", "ნაპოვნი ყველაზე დაბალი ფასი") +
+          " · " +
+          money(best.cost) +
+          " · " +
+          best.sheets.map((x) => x.slab.code).join(" + ") +
+          " · " +
+          t("Eligible slabs", "შესაბამისი ფილები") +
+          " " +
+          eligible +
+          (limited
+            ? t(" · search limit reached", " · ძიების ლიმიტი ამოიწურა")
+            : ""),
+      );
+    } catch {
+      report(
+        t(
+          "Check contour complexity, quantity and dimensions.",
+          "გადაამოწმე კონტურები, რაოდენობა და ზომები.",
+        ),
+      );
+    } finally {
+      wait(false);
+    }
+  }
   const valid =
     (!custom || (Number.isFinite(Number(rate)) && Number(rate) >= 0)) &&
     Number.isFinite(area) &&
@@ -84,7 +166,7 @@ export function NestPanel({
     height > 0 &&
     width <= Number(slab.width) &&
     height <= Number(slab.height) &&
-    area <= slab.area + 0.00005 &&
+    (!!holes || area <= slab.area + 0.00005) &&
     g !== "" &&
     Number(g) >= 0;
   const money = (v: number) => v.toFixed(2) + " " + currency;
@@ -97,6 +179,9 @@ export function NestPanel({
       ? (slab.area - (deduct ? +credit : 0)) * slab.cost
       : undefined;
   const sheet = {
+    geometryId: custom
+      ? undefined
+      : stock.find((s) => s.code === code)?.geometryId,
     slabId: custom ? undefined : stock.find((s) => s.code === code)?.slabId,
     moves: plan?.moves,
     code: custom ? undefined : code,
@@ -153,7 +238,11 @@ export function NestPanel({
           </button>
         </div>
       )}
-      <div style={{ display: applied ? "none" : "contents" }}>
+      <fieldset
+        disabled={busy}
+        onChange={() => report("")}
+        style={{ display: applied ? "none" : "contents" }}
+      >
         <p>
           {t(
             "Apply a complete layout to replace this stone’s estimated cost. Stock is not reserved.",
@@ -230,6 +319,52 @@ export function NestPanel({
           </button>
         )}
 
+        <div className="ds-fields">
+          <label>
+            {t("Cut spacing", "ჭრის დაშორება")} · mm
+            <input
+              type="number"
+              min="0"
+              step="any"
+              value={g}
+              onChange={(e) => {
+                G(e.target.value);
+                set(undefined);
+              }}
+            />
+          </label>
+          <label className="ds-check">
+            <input
+              type="checkbox"
+              checked={rotate}
+              onChange={(e) => {
+                R(e.target.checked);
+                set(undefined);
+              }}
+            />
+            {t("Allow quarter turns", "90°-ით ბრუნვის დაშვება")}
+          </label>
+        </div>
+        {!pending && (
+          <>
+            <button
+              type="button"
+              disabled={loading || units === null || !g || Number(g) < 0}
+              onClick={auto}
+            >
+              {busy
+                ? t("Comparing layouts…", "განლაგებების შედარება…")
+                : t("Find lowest cost", "ეკონომიური ფილის შერჩევა")}
+            </button>
+            <small>
+              {t(
+                "Compares complete layouts at available slab cost before credits. Confirmed remnants win ties. Unknown shapes are skipped.",
+                "სრული წყობები შედარდება ხელმისაწვდომი ქვის ფასით, ნარჩენის გამოკლებამდე. თანაბარ ფასზე უპირატესობა ნარჩენს აქვს. უცნობი ფორმები გამოტოვებულია.",
+              )}
+            </small>
+          </>
+        )}
+        {message && <strong role="status">{message}</strong>}
         {pending && (
           <div className="ds-sub">
             {batch.map((entry, i) => (
@@ -313,8 +448,8 @@ export function NestPanel({
                 choose(e.target.value);
                 set(undefined);
                 C("0");
-                W(s && !s.partial ? String(s.width) : "");
-                H(s && !s.partial ? String(s.height) : "");
+                W(s && (!s.partial || s.holes) ? String(s.width) : "");
+                H(s && (!s.partial || s.holes) ? String(s.height) : "");
               }}
             >
               <option value="">
@@ -334,7 +469,15 @@ export function NestPanel({
         )}
         {slab && (
           <>
-            {slab.partial && (
+            {holes && (
+              <p>
+                {t(
+                  "White areas are previous cuts. Verify origin and tool clearance.",
+                  "თეთრი ადგილები წინა ჭრებია. გადაამოწმე საწყისი წერტილი და ჭრის დაშორება.",
+                )}
+              </p>
+            )}
+            {slab.partial && !holes && (
               <p>
                 {t(
                   "Enter a measured clear rectangle within the remnant. Original dimensions are only limits.",
@@ -347,7 +490,6 @@ export function NestPanel({
                 [
                   [t("Width", "სიგანე"), w, W],
                   [t("Height", "სიმაღლე"), h, H],
-                  [t("Cut spacing", "ჭრის დაშორება"), g, G],
                 ] as const
               ).map(([name, value, change]) => (
                 <label key={name}>
@@ -356,6 +498,7 @@ export function NestPanel({
                     type="number"
                     min="0"
                     step="any"
+                    disabled={!!holes}
                     value={value}
                     onChange={(e) => {
                       change(e.target.value);
@@ -373,17 +516,6 @@ export function NestPanel({
                 )}
               </small>
             )}
-            <label className="ds-check">
-              <input
-                type="checkbox"
-                checked={rotate}
-                onChange={(e) => {
-                  R(e.target.checked);
-                  set(undefined);
-                }}
-              />
-              {t("Allow quarter turns", "90°-ით ბრუნვის დაშვება")}
-            </label>
             <button
               disabled={!valid || loading || units === null}
               onClick={() => {
@@ -399,6 +531,7 @@ export function NestPanel({
                       height,
                       Number(g),
                       rotate,
+                      holes,
                     ),
                   );
                 } catch {
@@ -435,12 +568,15 @@ export function NestPanel({
                 </strong>
                 <p>
                   {t("Used", "გამოყენებული")}{" "}
-                  {(100 * plan.utilization).toFixed(2)}% ·{" "}
-                  {t(
-                    "Unused rectangle area",
-                    "მართკუთხედის გამოუყენებელი ნაწილი",
-                  )}{" "}
-                  {(100 * (1 - plan.utilization)).toFixed(2)}%
+                  {(
+                    100 * (holes ? plan.net / slab.area : plan.utilization)
+                  ).toFixed(2)}
+                  % · {t("Unused area", "გამოუყენებელი ფართობი")}{" "}
+                  {(
+                    100 *
+                    (1 - (holes ? plan.net / slab.area : plan.utilization))
+                  ).toFixed(2)}
+                  %
                 </p>
                 {plan.placed.length !== plan.required && (
                   <p role="alert">
@@ -541,29 +677,30 @@ export function NestPanel({
                       {money(previousCost + amount)}
                     </strong>
                   )}
-                {plan.remaining.length === 0 && (
-                  <button
-                    type="button"
-                    disabled={
-                      !priced ||
-                      amount === undefined ||
-                      amount <= 0 ||
-                      batch.length >= 60
-                    }
-                    onClick={() =>
-                      applyPrice({
-                        id: stone.id,
-                        unit: units ? unitPath : undefined,
-                        sheets: [...batch.map((s) => s.sheet), sheet],
-                      })
-                    }
-                  >
-                    {t(
-                      "Use nesting cost in quote",
-                      "ნესტინგის ფასის გამოყენება შეთავაზებაში",
-                    )}
-                  </button>
-                )}
+                {plan.remaining.length === 0 &&
+                  plan.net <= slab.area + 0.00005 && (
+                    <button
+                      type="button"
+                      disabled={
+                        !priced ||
+                        amount === undefined ||
+                        amount <= 0 ||
+                        batch.length >= 60
+                      }
+                      onClick={() =>
+                        applyPrice({
+                          id: stone.id,
+                          unit: units ? unitPath : undefined,
+                          sheets: [...batch.map((s) => s.sheet), sheet],
+                        })
+                      }
+                    >
+                      {t(
+                        "Use nesting cost in quote",
+                        "ნესტინგის ფასის გამოყენება შეთავაზებაში",
+                      )}
+                    </button>
+                  )}
                 {plan.remaining.length > 0 && plan.placed.length > 0 && (
                   <button
                     type="button"
@@ -609,7 +746,7 @@ export function NestPanel({
             )}
           </>
         )}
-      </div>
+      </fieldset>
     </section>
   );
 }

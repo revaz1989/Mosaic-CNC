@@ -1,3 +1,4 @@
+import { remnant } from "@/server/services/remnant";
 import { notFound } from "next/navigation";
 import { setRequestLocale, getTranslations } from "next-intl/server";
 import { ArrowLeft, Printer } from "lucide-react";
@@ -54,6 +55,10 @@ export default async function SlabDetailPage({
 
   if (!slab) notFound();
 
+  const geometry = remnant({
+    ...slab,
+    movements: slab.movements.filter((m) => Number(m.areaChangeM2) !== 0),
+  });
   const reserved = isReserved(slab);
   const status = reserved ? "RESERVED" : slab.status;
   const canViewCosts = hasPermission(user.role, "STOCK_COSTS_VIEW");
@@ -306,6 +311,40 @@ export default async function SlabDetailPage({
         </Card>
       ) : null}
 
+      {geometry && (
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              {locale === "ka"
+                ? "ნარჩენის დადასტურებული კონტური"
+                : "Verified remnant geometry"}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <svg
+              role="img"
+              aria-label={slab.slabCode}
+              className="w-full max-h-80"
+              viewBox={"0 0 " + slab.widthMm + " " + slab.heightMm}
+            >
+              <rect width="100%" height="100%" fill="#37695f" />
+              {geometry.holes.map((ring, i) => (
+                <polygon
+                  key={i}
+                  points={ring.map((p) => p.join(",")).join(" ")}
+                  fill="white"
+                />
+              ))}
+            </svg>
+            <p className="mt-3 text-sm">
+              {locale === "ka"
+                ? "მწვანე — დარჩენილი ქვა · თეთრი — ამოჭრილი ნაწილი"
+                : "Green — remaining stone · White — previous cuts"}{" "}
+              · {Number(slab.remainingUsableAreaM2)} m²
+            </p>
+          </CardContent>
+        </Card>
+      )}
       <Card>
         <CardHeader>
           <CardTitle>{t("inventory.movementLog")}</CardTitle>

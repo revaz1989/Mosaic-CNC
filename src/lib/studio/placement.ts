@@ -59,7 +59,7 @@ export function move(
   )
     return;
   const min = Math.max(1e-7, gap - 1e-7);
-  for (const [i, other] of plan.placed.entries()) {
+  for (const [i, other] of [...plan.placed, ...plan.holes].entries()) {
     if (i === index) continue;
     const [x, y, u, v] = bounds(other);
     if (

@@ -1,3 +1,4 @@
+import { latestAreaChange } from "./remnant";
 import { approvedFiles } from "./cnc";
 import { readWorkflow } from "@/lib/production/workflow";
 import { AppError } from "@/lib/errors";
@@ -158,13 +159,14 @@ async function allocation(
           : []),
       ],
     },
+    include: { movements: latestAreaChange },
     orderBy: { id: "asc" },
   });
 
   const flow = readWorkflow(job.workflow);
   const files =
     approval && c.nesting?.length
-      ? approvedFiles(quoteId, design, c, snap.quantity, snap.materials)
+      ? approvedFiles(quoteId, design, c, snap.quantity, snap.materials, rows)
       : (flow.cnc ?? []);
   const nested = new Set(files.map((f) => f.materialId));
   const { selected, missing } = planStock(

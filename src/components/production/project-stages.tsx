@@ -213,6 +213,16 @@ export async function WorkshopActions({
                         step="0.0001"
                       />
                     </label>
+
+                    {flow.cnc?.length ? (
+                      <label className="flex gap-2 items-start">
+                        <input type="checkbox" name="confirmLayout" />
+                        {l(
+                          "Save remnant geometry. I verified the complete cut matches the DXF, slab dimensions and origin, with no extra cuts or damage.",
+                          "ნარჩენის კონტურის შენახვა. გადავამოწმე, რომ ჭრა, ფილის ზომები და საწყისი წერტილი ზუსტად ემთხვევა DXF-ს. სხვა ჭრა ან დაზიანება არ არის.",
+                        )}
+                      </label>
+                    ) : null}
                     <Input
                       name="notes"
                       maxLength={500}

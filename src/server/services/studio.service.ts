@@ -1,3 +1,4 @@
+import { latestAreaChange, remnant } from "./remnant";
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { linkRevision } from "./revisions";
@@ -64,6 +65,7 @@ export async function studioCatalog(ownJobId?: string): Promise<Catalog> {
           },
           select: {
             id: true,
+            movements: latestAreaChange,
             slabCode: true,
             widthMm: true,
             heightMm: true,
@@ -100,15 +102,23 @@ export async function studioCatalog(ownJobId?: string): Promise<Catalog> {
       color: s.color ?? "",
       photo: s.slabs.find((l) => l.image)?.image?.slabId ?? null,
       stock: s.slabs.map((l) => ({
+        ...remnant(l),
         slabId: l.id,
         code: l.slabCode,
         width: Number(l.widthMm),
         height: Number(l.heightMm),
-        partial: l.status === "PARTLY_USED",
+        partial:
+          l.status === "PARTLY_USED" ||
+          Number(l.remainingUsableAreaM2) + 0.00005 <
+            (Number(l.widthMm) * Number(l.heightMm)) / 1e6,
         mm: Number(l.thicknessMm ?? 0),
         area: Number(l.remainingUsableAreaM2),
         cost: l.currency === rates.currency ? Number(l.costPerM2) : 0,
-        remnant: !!l.parentSlabId || l.status === "PARTLY_USED",
+        remnant:
+          !!l.parentSlabId ||
+          l.status === "PARTLY_USED" ||
+          Number(l.remainingUsableAreaM2) + 0.00005 <
+            (Number(l.widthMm) * Number(l.heightMm)) / 1e6,
         photo: l.image?.slabId ?? null,
       })),
     })),

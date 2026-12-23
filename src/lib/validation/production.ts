@@ -46,6 +46,7 @@ export const workflowCommandSchema = z.discriminatedUnion("action", [
   z.strictObject({
     ...command,
     action: z.literal("consume"),
+    confirmLayout: checked.optional(),
     slabCode: z.string().trim().min(1).max(200),
     areaUsedM2: z.coerce.number().min(0.0001).max(99_999_999.9999),
     notes: z.string().trim().max(500).optional(),

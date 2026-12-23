@@ -1,3 +1,4 @@
+import { remnant } from "./remnant";
 import { gzipSync } from "node:zlib";
 import type { CncFile } from "@/lib/production/workflow";
 import { drawing, nest } from "@/lib/studio/nesting";
@@ -11,6 +12,7 @@ export function approvedFiles(
   c: Config,
   quantity: number,
   materials: string[],
+  stock: (Parameters<typeof remnant>[0] & { slabCode: string })[] = [],
 ) {
   const files: CncFile[] = [];
   for (const entry of c.nesting ?? []) {
@@ -19,8 +21,20 @@ export function approvedFiles(
     if (entry.unit) paths = unitCopies(entry.unit, paths);
     let copies = quantity;
     for (const s of entry.sheets) {
+      const slab = stock.find((row) => row.slabCode === s.code);
+      const shape = slab && remnant(slab);
+      if (shape?.geometryId !== s.geometryId) throw new ConflictError();
       const plan = replay(
-        nest(paths, copies, c.scale, s.width, s.height, s.gap, s.rotate),
+        nest(
+          paths,
+          copies,
+          c.scale,
+          s.width,
+          s.height,
+          s.gap,
+          s.rotate,
+          shape?.holes,
+        ),
         s,
       );
       if (!plan.placed.length) throw new ConflictError();
