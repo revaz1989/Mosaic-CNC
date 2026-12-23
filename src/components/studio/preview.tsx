@@ -271,12 +271,14 @@ export const Mosaic = memo(function Mosaic({
                       id={id + "-shape"}
                       fill={"url(#" + id + ")"}
                       fillRule="evenodd"
-                      stroke={v.gap ? "#a39e94" : "none"}
+                      stroke={v.gap ? "#fff" : "none"}
+                      strokeOpacity={0.8}
+                      vectorEffect="non-scaling-stroke"
                       strokeLinejoin="round"
-                      strokeWidth={v.gap ? Math.max(v.grout, 0.3 * scale) : 0}
+                      strokeWidth={v.gap ? 0.75 : 0}
                     >
                       {p.paths.map((d, j) => (
-                        <path key={j} d={d} />
+                        <path key={j} d={d} vectorEffect="non-scaling-stroke" />
                       ))}
                     </g>
                   </g>

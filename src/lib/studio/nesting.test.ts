@@ -1,3 +1,4 @@
+import { move, unitCopies } from "./placement";
 import { it, expect } from "vitest";
 import { nest, drawing } from "./nesting";
 import { scanDesign } from "./import";
@@ -65,4 +66,22 @@ it("accounts for spacing and only rotates when allowed", () => {
   expect(plan.placed).toHaveLength(1);
   expect(plan.utilization).toBeCloseTo(200 / 264);
   expect(() => nest([p[0] + p[0]], 1, 1, 100, 100, 1, true)).toThrow();
+});
+
+it("rejects overlap, clearance violations and out-of-bounds moves", () => {
+  const plan = nest(["M0,0L10,0L10,10L0,10Z"], 2, 1, 60, 50, 2, false);
+  expect(move(plan, 0, -1, 0, false, 2)).toBeUndefined();
+  expect(move(plan, 0, 1, 0, false, 2)).toBeUndefined();
+  expect(move(plan, 0, 12, 0, false, 2)).toBeUndefined();
+  const edited = move(plan, 0, 0, 17, true, 2)!;
+  expect(edited.net).toEqual(plan.net);
+  expect(drawing(edited)).not.toEqual(drawing(plan));
+});
+it("preserves handedness and rejects a wrong unit", () => {
+  const unit = "M0,0L12,0L0,5Z";
+  expect(unitCopies(unit, [unit, "M0,0L-12,0L0,5Z"])).toEqual([
+    unit,
+    "M0,0L-12,0L0,5Z",
+  ]);
+  expect(() => unitCopies(unit, ["M0,0L14,0L0,5Z"])).toThrow();
 });

@@ -1,4 +1,6 @@
 "use client";
+import { NestEditor } from "./nest-editor";
+import { unitCopies } from "@/lib/studio/placement";
 import { useState } from "react";
 import { nest, drawing } from "@/lib/studio/nesting";
 import type { Stone } from "@/lib/studio/model";
@@ -27,6 +29,11 @@ export function NestPanel({
   allowRemnants: boolean;
 }) {
   const t = (en: string, geo: string) => (ka ? geo : en);
+
+  const [mirrors, countMirrors] = useState(0);
+  const [units, setUnits] = useState<string[] | null>();
+  const [loading, loadingUnit] = useState(false),
+    [revision, refresh] = useState(0);
   const stock = stone.stock.filter(
     (s) => s.code && s.mm === mm && (allowRemnants || !s.remnant),
   );
@@ -81,6 +88,74 @@ export function NestPanel({
           "ერთი ფილის საცდელი განლაგება. შეთავაზება და მარაგი უცვლელია.",
         )}
       </p>
+
+      <label>
+        {t(
+          "Optional single piece DXF · mm",
+          "ერთეული დეტალის DXF · მმ (სურვილისამებრ)",
+        )}
+        <input
+          type="file"
+          accept=".dxf"
+          disabled={loading}
+          onChange={async (e) => {
+            const file = e.currentTarget.files?.[0];
+            e.currentTarget.value = "";
+            if (!file) return;
+            set(undefined);
+            loadingUnit(true);
+            try {
+              if (file.size > 5000000) throw Error("size");
+              const { scanDesign } = await import("@/lib/studio/import");
+              const scan = scanDesign({
+                kind: "dxf",
+                unit: "mm",
+                filename: file.name,
+                text: await file.text(),
+              });
+              const pieces = scan.pieces.filter((p) => !p.excluded);
+              if (pieces.length !== 1 || scan.issues.length)
+                throw Error("single");
+              const copies = unitCopies(pieces[0].d, paths);
+              countMirrors(copies.filter((v) => v !== pieces[0].d).length);
+              setUnits(copies);
+            } catch {
+              setUnits(null);
+            } finally {
+              loadingUnit(false);
+            }
+          }}
+        />
+      </label>
+      {units === null && (
+        <p role="alert">
+          {t(
+            "Use one closed matching contour in mm.",
+            "აირჩიე ერთი დახურული, შესაბამისი ზომის კონტური მმ-ში.",
+          )}
+        </p>
+      )}
+      {units && (
+        <p>
+          {t("Matched pieces per tile", "დამთხვევა ერთ ფილაში")} ·{" "}
+          {units.length} · {t("Mirrored", "სარკისებური")} {mirrors}.{" "}
+          {t(
+            "Unit orientation replaces assembly angles.",
+            "დეტალები ერთეული DXF-ის მიმართულებით განლაგდება.",
+          )}
+        </p>
+      )}
+      {units !== undefined && (
+        <button
+          type="button"
+          onClick={() => {
+            setUnits(undefined);
+            set(undefined);
+          }}
+        >
+          {t("Use full pattern", "სრული ნახაზის გამოყენება")}
+        </button>
+      )}
       <select
         aria-label={t("Slab", "ფილა")}
         value={code}
@@ -151,17 +226,28 @@ export function NestPanel({
             {t("Allow quarter turns", "90°-ით ბრუნვის დაშვება")}
           </label>
           <button
-            disabled={!valid}
+            disabled={!valid || loading || units === null}
             onClick={() => {
               C("0");
               try {
-                set(nest(paths, qty, scale, width, height, Number(g), rotate));
+                refresh((n) => n + 1);
+                set(
+                  nest(
+                    units ?? paths,
+                    qty,
+                    scale,
+                    width,
+                    height,
+                    Number(g),
+                    rotate,
+                  ),
+                );
               } catch {
                 set(null);
               }
             }}
           >
-            {t("Nest order", "შეკვეთის განლაგება")}
+            {t("Auto nest", "ავტომატური ნესტინგი")}
           </button>
           {plan === null && (
             <p role="alert">
@@ -173,21 +259,17 @@ export function NestPanel({
           )}
           {plan && (
             <>
-              <svg
-                viewBox={`0 0 ${width} ${height}`}
-                style={{ width: "100%", maxHeight: 380, background: "#f4f1e9" }}
-              >
-                <rect width={width} height={height} fill="#e2dbcd" />
-                {plan.placed.map((r, i) => (
-                  <polygon
-                    key={i}
-                    points={r.map((p) => p.join(",")).join(" ")}
-                    fill="#38695f"
-                    stroke="white"
-                    strokeWidth={width / 1000}
-                  />
-                ))}
-              </svg>
+              <NestEditor
+                key={revision}
+                plan={plan}
+                ka={ka}
+                gap={Number(g)}
+                rotate={rotate}
+                update={(p) => {
+                  set(p);
+                  C("0");
+                }}
+              />
               <strong>
                 {plan.placed.length}/{plan.required} {t("pieces", "დეტალი")} ·{" "}
                 {plan.net.toFixed(4)} m²
