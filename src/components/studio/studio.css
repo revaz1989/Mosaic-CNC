@@ -780,3 +780,86 @@
     top: 8px;
   }
 }
+
+.ds .ds-stock-sizes {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f3f6f3;
+  min-width: 0;
+}
+.ds .ds-stock-sizes button {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  text-align: left;
+  height: auto;
+  white-space: normal;
+  padding: 10px 12px;
+}
+.ds .ds-stock-sizes span {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.ds .ds-stock-sizes button[aria-pressed="true"],
+.ds .ds-nesting button[aria-pressed="true"] {
+  background: #e2efea;
+  border-color: #38766a;
+  color: #16483e;
+}
+.ds .ds-nest-toggle {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.ds .ds-nest-toggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: #246457;
+  margin: 0;
+}
+.ds .ds-nesting {
+  padding: clamp(16px, 2vw, 28px);
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ds .ds-nesting h3,
+.ds .ds-nesting p {
+  margin: 0;
+}
+.ds .ds-nesting label:not(.ds-check) {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.ds .ds-nesting input:not([type="checkbox"]),
+.ds .ds-nesting select {
+  max-width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+}
+.ds .ds-nesting .ds-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.ds .ds-nesting .ds-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
+  gap: 14px;
+}
+.ds .ds-nesting > button {
+  align-self: flex-start;
+  padding: 10px 18px;
+}
+.ds .ds-nesting svg {
+  border-radius: 10px;
+}

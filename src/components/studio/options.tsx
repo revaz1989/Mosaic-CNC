@@ -10,6 +10,7 @@ import {
   type Assignment,
   builtInId,
   setStone,
+  thicknessOptions,
   type Recipe,
   standard,
 } from "@/lib/studio/model";
@@ -49,6 +50,20 @@ type Props = {
   edit: () => void;
   saveColors: () => void;
 };
+
+function thicknessPatch(mm: number, c: Config, d: Design, cat: Catalog) {
+  return {
+    mm,
+    items: c.items.map((a) =>
+      setStone(
+        a,
+        cat.stones.find((s) => s.id === a.id),
+        mm,
+        d.defaultYield ?? cat.rates.defaultYieldPercent,
+      ),
+    ),
+  };
+}
 function Materials({
   d,
   c,
@@ -87,6 +102,11 @@ function Materials({
   );
   const assign = (row: Assignment, stone: typeof chosen) =>
     setStone(row, stone, c.mm, d.defaultYield ?? cat.rates.defaultYieldPercent);
+  const available =
+    chosen?.stock.filter(
+      (s) => s.mm > 0 && s.area > 0 && (a.remnant || !s.remnant),
+    ) ?? [];
+  const sizes = [...new Set(available.map((s) => s.mm))].sort((a, b) => a - b);
   const info = stoneInfo(chosen, c.mm, a.remnant);
   const update = (values: Partial<Assignment>) =>
     set({
@@ -116,6 +136,69 @@ function Materials({
         </h3>
         <small>{p.count} ×</small>
       </div>
+
+      {chosen && (
+        <section className="ds-stock-sizes">
+          <strong>
+            {t("Available slabs", "ხელმისაწვდომი ფილები")} · {chosen.name}
+          </strong>
+          {!sizes.includes(c.mm) && (
+            <p role="status">
+              {t("No available slab at", "ამ სისქის ფილა არ არის")} {c.mm} mm
+            </p>
+          )}
+          {sizes.length > 0 && (
+            <small>
+              {t(
+                "Choose thickness for the entire mosaic",
+                "აირჩიე სისქე მთელი მოზაიკისთვის",
+              )}
+            </small>
+          )}
+          {sizes.map((mm) => (
+            <button
+              type="button"
+              key={mm}
+              aria-pressed={c.mm === mm}
+              onClick={() => {
+                if (mm !== c.mm) set(thicknessPatch(mm, c, d, cat));
+              }}
+            >
+              <b>
+                {mm} mm {c.mm === mm ? "✓" : ""}
+              </b>
+              <span>
+                {[
+                  ...new Set(
+                    available
+                      .filter((s) => s.mm === mm)
+                      .map((s) =>
+                        [
+                          s.width && s.height
+                            ? s.width + " × " + s.height + " mm"
+                            : "",
+                          s.partial ? t("original size", "საწყისი ზომა") : "",
+                          s.area + " m²",
+                          s.remnant ? t("Remnant", "ნარჩენი") : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · "),
+                      ),
+                  ),
+                ].join(" / ")}
+              </span>
+            </button>
+          ))}
+          {!d.thicknesses.includes(c.mm) && (
+            <small>
+              {t(
+                "Outside design defaults. Verify cutting settings for this thickness.",
+                "ეს სისქე დიზაინის სიაში არ იყო. გადაამოწმე ჭრის პარამეტრები.",
+              )}
+            </small>
+          )}
+        </section>
+      )}
       <div className="ds-fields">
         <input
           type="search"
@@ -495,6 +578,7 @@ export function Option({
   onRecipe,
 }: Props) {
   const t = (e: string, k: string) => (ka ? k : e);
+  const [nesting, enableNesting] = useState(false);
   const [selected, select] = useState(0);
   const active = selected < c.items.length ? selected : 0;
   const view = useMemo(() => viewOf(d, c, cat), [d, c, cat]);
@@ -723,7 +807,19 @@ export function Option({
             )}
           </div>
         )}
+
+        {!multi && manage && (
+          <label className="ds-panel ds-nest-toggle">
+            <input
+              type="checkbox"
+              checked={nesting}
+              onChange={(e) => enableNesting(e.target.checked)}
+            />
+            {t("Enable slab nesting", "ფილაზე ნესტინგის ჩართვა")}
+          </label>
+        )}
         {!multi &&
+          nesting &&
           manage &&
           [...new Set(c.items.map((a) => a.id))].map((id) => {
             const stone = cat.stones.find((s) => s.id === id);
@@ -817,7 +913,7 @@ export function Option({
                 });
               }}
             >
-              {d.thicknesses.map((v) => (
+              {[...new Set([...thicknessOptions(d, c, cat), c.mm])].map((v) => (
                 <option key={v}>{v}</option>
               ))}
             </select>

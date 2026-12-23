@@ -34,21 +34,41 @@ export function NestPanel({
   const [units, setUnits] = useState<string[] | null>();
   const [loading, loadingUnit] = useState(false),
     [revision, refresh] = useState(0);
+
+  const [batch, setBatch] = useState<
+    { plan: ReturnType<typeof nest>; name: string; cost?: number }[]
+  >([]);
+  const pending = batch.at(-1)?.plan.remaining;
+  const previousCost = batch.reduce((sum, s) => sum + (s.cost ?? 0), 0);
+  const priced = batch.every((s) => s.cost !== undefined);
+  const [source, setSource] = useState("stock");
+  const [rate, setRate] = useState("");
+  const custom = source === "custom";
   const stock = stone.stock.filter(
-    (s) => s.code && s.mm === mm && (allowRemnants || !s.remnant),
+    (s) =>
+      s.code &&
+      !batch.some((b) => b.name === s.code) &&
+      s.mm === mm &&
+      (source === "remnant" ? allowRemnants && s.remnant : !s.remnant),
   );
   const [code, choose] = useState(""),
     [w, W] = useState(""),
     [h, H] = useState(""),
     [g, G] = useState("3"),
     [rotate, R] = useState(false);
-  const slab = stock.find((s) => s.code === code);
+
   const [plan, set] = useState<ReturnType<typeof nest> | null>(),
     [credit, C] = useState("0");
   const width = Number(w),
     height = Number(h),
     area = (width * height) / 1e6;
+
+  const slab = custom
+    ? { width, height, area, cost: Number(rate), partial: false }
+    : stock.find((s) => s.code === code);
   const valid =
+    (!custom || (Number.isFinite(Number(rate)) && Number(rate) >= 0)) &&
+    Number.isFinite(area) &&
     slab &&
     width > 0 &&
     height > 0 &&
@@ -66,26 +86,26 @@ export function NestPanel({
     (!deduct || (credit !== "" && +credit >= 0 && +credit <= left))
       ? (slab.area - (deduct ? +credit : 0)) * slab.cost
       : undefined;
-  function save() {
+  function save(plan: ReturnType<typeof nest>, name: string) {
     if (!plan) return;
     const url = URL.createObjectURL(
       new Blob([drawing(plan)], { type: "application/dxf" }),
     );
     const link = document.createElement("a");
     link.href = url;
-    link.download = code + "-layout.dxf";
+    link.download = name + "-layout.dxf";
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
   return (
-    <details className="ds-panel">
-      <summary>
+    <section className="ds-panel ds-nesting">
+      <h3>
         {t("Slab nesting", "ფილაზე ნესტინგი")} · {stone.name} · {mm} mm
-      </summary>
+      </h3>
       <p>
         {t(
-          "Trial layout for one slab. Does not change the quote or reserve stock.",
-          "ერთი ფილის საცდელი განლაგება. შეთავაზება და მარაგი უცვლელია.",
+          "Trial layout. The quote and stock stay unchanged.",
+          "საცდელი განლაგება. შეთავაზება და მარაგი უცვლელია.",
         )}
       </p>
 
@@ -97,7 +117,7 @@ export function NestPanel({
         <input
           type="file"
           accept=".dxf"
-          disabled={loading}
+          disabled={loading || !!pending}
           onChange={async (e) => {
             const file = e.currentTarget.files?.[0];
             e.currentTarget.value = "";
@@ -145,7 +165,7 @@ export function NestPanel({
           )}
         </p>
       )}
-      {units !== undefined && (
+      {!pending && units !== undefined && (
         <button
           type="button"
           onClick={() => {
@@ -156,31 +176,109 @@ export function NestPanel({
           {t("Use full pattern", "სრული ნახაზის გამოყენება")}
         </button>
       )}
-      <select
-        aria-label={t("Slab", "ფილა")}
-        value={code}
-        onChange={(e) => {
-          const s = stock.find((a) => a.code === e.target.value);
-          choose(e.target.value);
-          set(undefined);
-          C("0");
-          W(s && !s.partial ? String(s.width) : "");
-          H(s && !s.partial ? String(s.height) : "");
-        }}
-      >
-        <option value="">
-          {stock.length
-            ? t("Select slab", "აირჩიე ფილა")
-            : t("No matching stock", "შესაბამისი ფილა მარაგში არ არის")}
-        </option>
-        {stock.map((s) => (
-          <option key={s.code} value={s.code}>
-            {s.code} · {s.width} × {s.height} mm · {s.area} m² ·{" "}
-            {s.remnant ? t("Remnant", "ნარჩენი") : t("Full", "მთელი")} ·{" "}
-            {s.cost ? money(s.cost) + "/m²" : "—"}
-          </option>
+
+      {pending && (
+        <div className="ds-sub">
+          {batch.map((entry, i) => (
+            <p key={i}>
+              <button onClick={() => save(entry.plan, entry.name)}>
+                {entry.name} · {entry.plan.placed.length} · DXF ↓
+              </button>{" "}
+              {entry.cost !== undefined ? money(entry.cost) : "—"}
+            </p>
+          ))}
+          <strong>
+            {t("Remaining pieces", "დარჩენილი დეტალები")} · {pending.length}
+          </strong>
+          <button
+            onClick={() => {
+              setBatch([]);
+              set(undefined);
+              C("0");
+            }}
+          >
+            {t("Restart order layout", "განლაგების თავიდან დაწყება")}
+          </button>
+        </div>
+      )}
+      <div className="ds-tools">
+        {[
+          ["stock", t("Warehouse slab", "საწყობის ფილა")],
+          ["remnant", t("Remnant", "ნარჩენი")],
+          ["custom", t("Custom slab", "საკუთარი ზომები")],
+        ].map(([key, title]) => (
+          <button
+            type="button"
+            key={key}
+            aria-pressed={source === key}
+            onClick={() => {
+              if (source === key) return;
+              setSource(key);
+              choose("");
+              W("");
+              H("");
+              set(undefined);
+              C("0");
+            }}
+          >
+            {title}
+          </button>
         ))}
-      </select>
+      </div>
+      {custom ? (
+        <label>
+          {t("Price per m²", "ფასი მ²-ზე")} · {currency}
+          <input
+            type="number"
+            min="0"
+            step="any"
+            value={rate}
+            onChange={(e) => setRate(e.target.value)}
+          />
+        </label>
+      ) : (
+        <>
+          {!stock.length && (
+            <p role="status">
+              {source === "remnant" && !allowRemnants
+                ? t(
+                    "Enable usable remnants under Texture & cutting.",
+                    "ჩართე ნარჩენების გამოყენება ჭრის პარამეტრებში.",
+                  )
+                : t(
+                    "No matching slab at this thickness. Choose another thickness in Available slabs or enter a custom size.",
+                    "ამ სისქის ფილა არ არის. აირჩიე სხვა სისქე ხელმისაწვდომ ფილებში ან მიუთითე საკუთარი ზომები.",
+                  )}
+            </p>
+          )}
+          <select
+            disabled={!stock.length}
+            aria-label={t("Slab", "ფილა")}
+            value={code}
+            onChange={(e) => {
+              const s = stock.find((a) => a.code === e.target.value);
+              choose(e.target.value);
+              set(undefined);
+              C("0");
+              W(s && !s.partial ? String(s.width) : "");
+              H(s && !s.partial ? String(s.height) : "");
+            }}
+          >
+            <option value="">
+              {stock.length
+                ? t("Select slab", "აირჩიე ფილა")
+                : t("No matching stock", "შესაბამისი ფილა მარაგში არ არის")}
+            </option>
+            {stock.map((s) => (
+              <option key={s.code} value={s.code}>
+                {s.code} · {s.width} × {s.height} mm · {s.area} m² ·{" "}
+                {s.remnant ? t("Remnant", "ნარჩენი") : t("Full", "მთელი")} ·{" "}
+                {s.cost ? money(s.cost) + "/m²" : "—"}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
       {slab && (
         <>
           {slab.partial && (
@@ -214,6 +312,14 @@ export function NestPanel({
               </label>
             ))}
           </div>
+          {!valid && (
+            <small>
+              {t(
+                "Enter a positive usable size within the available area and a smaller cut spacing.",
+                "შეიყვანე ხელმისაწვდომი ფართობის შესაბამისი ზომები და ზომებზე ნაკლები ჭრის დაშორება.",
+              )}
+            </small>
+          )}
           <label className="ds-check">
             <input
               type="checkbox"
@@ -233,8 +339,8 @@ export function NestPanel({
                 refresh((n) => n + 1);
                 set(
                   nest(
-                    units ?? paths,
-                    qty,
+                    pending ?? units ?? paths,
+                    pending ? 1 : qty,
                     scale,
                     width,
                     height,
@@ -291,6 +397,15 @@ export function NestPanel({
                   )}
                 </p>
               )}
+              {!(slab.cost > 0) && (
+                <p>
+                  {t(
+                    "No price for this slab in",
+                    "ამ ფილის ფასი არ არის მითითებული",
+                  )}{" "}
+                  {currency}
+                </p>
+              )}
               {slab.cost > 0 && plan.placed.length > 0 && (
                 <>
                   <p>
@@ -345,6 +460,7 @@ export function NestPanel({
                     </strong>
                   )}
                   {amount !== undefined &&
+                    priced &&
                     baseCost !== undefined &&
                     priorMaterial !== undefined &&
                     plan.placed.length === plan.required && (
@@ -353,13 +469,55 @@ export function NestPanel({
                           "Estimated order cost with this slab only substituted",
                           "შეკვეთის სავარაუდო თვითღირებულება მხოლოდ ამ ფილის ჩანაცვლებით",
                         )}{" "}
-                        · {money(baseCost - priorMaterial + amount)}
+                        ·{" "}
+                        {money(
+                          baseCost - priorMaterial + previousCost + amount,
+                        )}
                       </p>
                     )}
                 </>
               )}
+
+              {pending &&
+                priced &&
+                amount !== undefined &&
+                plan.placed.length > 0 && (
+                  <strong>
+                    {t("Material across slabs", "მასალა ყველა ფილაზე")} ·{" "}
+                    {money(previousCost + amount)}
+                  </strong>
+                )}
+              {plan.remaining.length > 0 && plan.placed.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBatch([
+                      ...batch,
+                      {
+                        plan,
+                        name: custom ? "custom-" + (batch.length + 1) : code,
+                        cost: amount,
+                      },
+                    ]);
+                    set(undefined);
+                    choose("");
+                    C("0");
+                    if (!custom) {
+                      W("");
+                      H("");
+                    }
+                  }}
+                >
+                  {t("Continue on next slab", "შემდეგ ფილაზე გაგრძელება")} ·{" "}
+                  {plan.remaining.length}
+                </button>
+              )}
               {plan.placed.length > 0 && (
-                <button onClick={save}>
+                <button
+                  onClick={() =>
+                    save(plan, custom ? "custom-" + (batch.length + 1) : code)
+                  }
+                >
                   {t("Download layout DXF", "განლაგების DXF ჩამოტვირთვა")}
                 </button>
               )}
@@ -373,6 +531,6 @@ export function NestPanel({
           )}
         </>
       )}
-    </details>
+    </section>
   );
 }

@@ -348,3 +348,49 @@ it("offers a layered DXF importer and no browser sketch or manual creation", () 
     screen.queryByText(/Use sketch|enter verified measurements/),
   ).toBeNull();
 });
+
+it("shows available dimensions, applies a stock-only thickness and enables trial nesting on demand", () => {
+  const cat = structuredClone(catalog);
+  cat.stones[0].stock.push({
+    ...cat.stones[0].stock[0],
+    code: "TEST-05",
+    mm: 5,
+    width: 1500,
+    height: 1500,
+    area: 2.25,
+  });
+  render(<Studio {...sales} catalog={cat} initial={reference().id} manage />);
+  expect(screen.queryByText("Auto nest")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /5 mm.*1500 × 1500/ }));
+  expect(
+    (screen.getByLabelText("Thickness · mm") as HTMLSelectElement).value,
+  ).toBe("5");
+  fireEvent.click(screen.getByText("Apply to all"));
+  fireEvent.click(screen.getByLabelText("Enable slab nesting"));
+  fireEvent.change(screen.getByLabelText("Slab"), {
+    target: { value: "TEST-05" },
+  });
+  expect(
+    (
+      screen.getByLabelText("Width · mm", {
+        selector: ".ds-nesting input",
+      }) as HTMLInputElement
+    ).value,
+  ).toBe("1500");
+  fireEvent.click(screen.getByText("Custom slab"));
+  for (const [name, value] of [
+    ["Width · mm", "1200"],
+    ["Height · mm", "800"],
+    ["Price per m² · GEL", "100"],
+  ])
+    fireEvent.change(
+      screen.getByLabelText(name, { selector: ".ds-nesting input" }),
+      { target: { value } },
+    );
+  fireEvent.click(screen.getByText("Auto nest"));
+  expect(screen.getByText(/Selected material cost/).textContent).toContain(
+    "96.00",
+  );
+  fireEvent.click(screen.getByLabelText("Enable slab nesting"));
+  expect(screen.queryByText("Auto nest")).toBeNull();
+});

@@ -352,3 +352,13 @@ describe("Design Studio", () => {
     expect(groupNames(dup).filter(Boolean)).toHaveLength(1);
   });
 });
+
+it("prices a non-default thickness only if available for selected stones", () => {
+  const cat = structuredClone(catalog);
+  const c = { ...conf, mm: 5 };
+  expect(calculate(d, c, cat).valid).toBe(false);
+  for (const stone of cat.stones)
+    stone.stock.push({ ...stone.stock[0], mm: 5, cost: 75 });
+  const p = valid(c, d, cat);
+  expect(p.consumption.every((x) => x.rate === 75)).toBe(true);
+});

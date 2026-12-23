@@ -69,7 +69,7 @@ it("accounts for spacing and only rotates when allowed", () => {
 });
 
 it("rejects overlap, clearance violations and out-of-bounds moves", () => {
-  const plan = nest(["M0,0L10,0L10,10L0,10Z"], 2, 1, 60, 50, 2, false);
+  const plan = nest(["M0,0L10,0L10,10L0,10Z"], 2, 1, 50, 60, 2, false);
   expect(move(plan, 0, -1, 0, false, 2)).toBeUndefined();
   expect(move(plan, 0, 1, 0, false, 2)).toBeUndefined();
   expect(move(plan, 0, 12, 0, false, 2)).toBeUndefined();
@@ -84,4 +84,13 @@ it("preserves handedness and rejects a wrong unit", () => {
     "M0,0L-12,0L0,5Z",
   ]);
   expect(() => unitCopies(unit, ["M0,0L14,0L0,5Z"])).toThrow();
+});
+
+it("carries unplaced paths to the next slab without changing scale or duplicating parts", () => {
+  const paths = ["M0,0L10,0L10,20L0,20Z"];
+  const a = nest(paths, 2, 2, 22, 42, 2, false);
+  expect(a.remaining).toEqual(paths);
+  const b = nest(a.remaining, 1, 2, 22, 42, 2, false);
+  expect(b.remaining).toEqual([]);
+  expect(a.net + b.net).toBeCloseTo(0.0016);
 });

@@ -2,6 +2,7 @@ import { Decimal as D, money } from "@/lib/decimal";
 import { checkFeasibility, resolveCutRate } from "@/lib/costing/machine";
 import {
   configSchema,
+  thicknessOptions,
   type Design,
   type Catalog,
   type Config,
@@ -73,7 +74,7 @@ export function calculate(d: Design, raw: Config, cat: Catalog) {
   if (
     !coverage.isPositive() ||
     coverage.isZero() ||
-    !d.thicknesses.includes(o.mm)
+    !thicknessOptions(d, o, cat).includes(o.mm)
   )
     return { valid: false as const, problems: ["dimensions"] };
   const { qty, requested } = orderQuantity(o, coverage);

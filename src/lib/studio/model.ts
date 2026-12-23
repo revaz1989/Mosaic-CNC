@@ -172,12 +172,22 @@ export const configSchema = z
   .refine((c) => c.method !== "margin" || c.percent < 100);
 export type Config = z.infer<typeof configSchema>;
 
-export function matchesDesign(config: Config, design: Design) {
+export function thicknessOptions(design: Design, config: Config, cat: Catalog) {
+  const values = new Set(design.thicknesses);
+  for (const item of config.items) {
+    const stone = cat.stones.find((s) => s.id === item.id);
+    for (const slab of stone?.stock ?? [])
+      if (slab.mm > 0 && slab.area > 0 && (item.remnant || !slab.remnant))
+        values.add(slab.mm);
+  }
+  return [...values].sort((a, b) => a - b);
+}
+export function matchesDesign(config: Config, design: Design, cat: Catalog) {
   return (
     config.design === design.id &&
     config.version === design.version &&
     config.items.length === design.parts.length &&
-    design.thicknesses.includes(config.mm)
+    thicknessOptions(design, config, cat).includes(config.mm)
   );
 }
 export const boardSchema = z

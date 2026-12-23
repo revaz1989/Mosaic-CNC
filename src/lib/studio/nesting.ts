@@ -40,7 +40,7 @@ function profile(points: Point[], step: number): Shape {
   }
   return { ring, w, h, lo, hi };
 }
-export function nest(
+function pack(
   paths: string[],
   qty: number,
   scale: number,
@@ -48,6 +48,7 @@ export function nest(
   height: number,
   gap: number,
   rotate: boolean,
+  transpose: boolean,
 ) {
   if (
     ![qty, scale, width, height, gap].every(Number.isFinite) ||
@@ -69,7 +70,10 @@ export function nest(
   const top = Array<number>(cols).fill(margin);
   const shapes = paths
     .map((path) => {
-      let r = outline(path).map(([x, y]): Point => [x * scale, y * scale]);
+      let r = outline(path).map(
+        ([x, y]): Point =>
+          transpose ? [y * scale, x * scale] : [x * scale, y * scale],
+      );
       if (!areaOf(r) || r.length > 8000) throw Error("outline");
       const variants: Shape[] = [];
       for (let i = 0; i < (rotate ? 4 : 1); i++) {
@@ -82,13 +86,14 @@ export function nest(
           variants.push(profile(r, step));
         r = r.map(([x, y]) => [-y, x]);
       }
-      return { variants, area: areaOf(r) };
+      return { variants, area: areaOf(r), path };
     })
     .sort((a, b) => b.area - a.area);
+  const remaining: string[] = [];
   const placed: Point[][] = [];
   let net = 0;
   for (let k = 0; k < qty; k++)
-    for (const { variants, area } of shapes) {
+    for (const { variants, area, path } of shapes) {
       let best: { s: Shape; i: number; y: number; score: number } | undefined;
       for (const s of variants)
         for (let i = 0; i * step + s.w <= width - gap; i++) {
@@ -99,7 +104,10 @@ export function nest(
           if (score <= height - margin && (!best || score < best.score))
             best = { s, i, y, score };
         }
-      if (!best) continue;
+      if (!best) {
+        remaining.push(path);
+        continue;
+      }
       const { s, i, y } = best;
       for (let j = 0; j < s.hi.length; j++)
         for (
@@ -115,12 +123,49 @@ export function nest(
     }
   return {
     placed,
+    remaining,
     net: net / 1e6,
     required: paths.length * qty,
     utilization: net / (width * height),
     width,
     height,
   };
+}
+
+export function nest(
+  paths: string[],
+  qty: number,
+  scale: number,
+  width: number,
+  height: number,
+  gap: number,
+  rotate: boolean,
+) {
+  const first = pack(paths, qty, scale, width, height, gap, rotate, false);
+  const other = pack(paths, qty, scale, height, width, gap, rotate, true);
+  function footprint(p: typeof first) {
+    let x = 0,
+      y = 0;
+    for (const ring of p.placed)
+      for (const [a, b] of ring) {
+        x = Math.max(x, a);
+        y = Math.max(y, b);
+      }
+    return Math.min(x * p.height, y * p.width);
+  }
+  if (
+    other.remaining.length < first.remaining.length ||
+    (other.remaining.length === first.remaining.length &&
+      footprint(other) < footprint(first))
+  ) {
+    return {
+      ...other,
+      width,
+      height,
+      placed: other.placed.map((r) => r.map(([a, b]): Point => [b, a])),
+    };
+  }
+  return first;
 }
 export function drawing(plan: ReturnType<typeof nest>) {
   const rows = [

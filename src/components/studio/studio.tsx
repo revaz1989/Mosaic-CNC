@@ -129,7 +129,8 @@ function OpenStudio(props: StudioProps) {
   const draft = preview ?? saved?.board;
   const design =
     initial === undefined ? designs[0] : designs.find((d) => d.id === initial);
-  const usable = (c: Config) => designs.some((d) => matchesDesign(c, d));
+  const usable = (c: Config) =>
+    designs.some((d) => matchesDesign(c, d, props.catalog));
   if (
     !design ||
     (boardId !== undefined && !saved) ||
@@ -275,7 +276,9 @@ function StudioEditor(
       setBoard({ ...board, options: options.map((a, j) => (i === j ? c : a)) });
   }
   function load(b: Board, saved?: Saved) {
-    if (!b.options.every((c) => library.some((d) => matchesDesign(c, d)))) {
+    if (
+      !b.options.every((c) => library.some((d) => matchesDesign(c, d, cat)))
+    ) {
       notify(
         t(
           "A saved design is unavailable. Check the library.",

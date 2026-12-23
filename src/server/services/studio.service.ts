@@ -234,7 +234,7 @@ export async function variants(ds: Design[], catalog: Catalog) {
             ?.materialId ?? "";
       });
     }
-    if (matchesDesign(config, d))
+    if (matchesDesign(config, d, catalog))
       result.push({
         id: v.id,
         name: v.name,
@@ -346,7 +346,8 @@ export async function createDesign(source: Source, review: Review) {
 }
 export async function storeVariant(name: string, config: Config) {
   const d = (await designs([config.design]))[0];
-  if (!d || !matchesDesign(config, d)) throw Error("stale");
+  if (!d || !matchesDesign(config, d, await studioCatalog()))
+    throw Error("stale");
   return prisma.$transaction(async (tx) => {
     if (config.design === builtInId)
       await tx.pattern.upsert({
