@@ -271,22 +271,9 @@ export const Mosaic = memo(function Mosaic({
                       id={id + "-shape"}
                       fill={"url(#" + id + ")"}
                       fillRule="evenodd"
-                      stroke={
-                        i === active && !mini && !repeat
-                          ? "#d6a553"
-                          : v.gap
-                            ? "#a39e94"
-                            : "#ebe6db"
-                      }
+                      stroke={v.gap ? "#a39e94" : "none"}
                       strokeLinejoin="round"
-                      strokeWidth={Math.max(
-                        i === active && !mini && !repeat
-                          ? 2 * scale
-                          : 0.15 * scale,
-                        v.gap && !mini
-                          ? Math.max(v.grout, (repeat ? 1.25 : 0.65) * scale)
-                          : 0,
-                      )}
+                      strokeWidth={v.gap ? Math.max(v.grout, 0.3 * scale) : 0}
                     >
                       {p.paths.map((d, j) => (
                         <path key={j} d={d} />

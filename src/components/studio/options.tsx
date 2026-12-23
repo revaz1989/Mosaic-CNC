@@ -13,9 +13,17 @@ import {
   type Recipe,
   standard,
 } from "@/lib/studio/model";
-import { calculate, stoneInfo, type Result } from "@/lib/studio/price";
+import { Decimal as D } from "@/lib/decimal";
+import {
+  orderQuantity,
+  calculate,
+  stoneInfo,
+  type Result,
+} from "@/lib/studio/price";
 import { Mosaic, viewOf, tint, ViewControls } from "./preview";
 import { Num } from "./controls";
+import { NestPanel } from "./nest-panel";
+import { surfaceLayout, parseVectors } from "@/lib/studio/surface";
 import { Costs, Summary } from "./costs";
 
 type Props = {
@@ -491,6 +499,9 @@ export function Option({
   const active = selected < c.items.length ? selected : 0;
   const view = useMemo(() => viewOf(d, c, cat), [d, c, cat]);
   const result = useMemo(() => calculate(d, c, cat), [d, c, cat]);
+  const [pitch, setPitch] = useState<{ id: string; value: string }>();
+  const manual = pitch?.id === d.id ? pitch.value : undefined;
+  const vectors = manual ? parseVectors(manual) : undefined;
   const net = d.parts.reduce((a, p) => a + p.area, 0);
   return (
     <article className={multi ? "ds-option ds-multi" : "ds-option"}>
@@ -565,9 +576,40 @@ export function Option({
               </button>
             </div>
           )}
+          {view.installed && (
+            <details>
+              <summary>
+                {t("Adjust repeat preview", "წყობის გასწორება")}
+              </summary>
+              <label>
+                {t(
+                  "Right tile X Y, next row X Y · drawing mm",
+                  "მარჯვენა ფილის X Y, შემდეგი რიგის X Y · ნახაზის მმ",
+                )}
+                <input
+                  placeholder={surfaceLayout(view)?.vectors.join(", ")}
+                  value={manual ?? ""}
+                  onChange={(e) =>
+                    setPitch({ id: d.id, value: e.target.value })
+                  }
+                />
+              </label>
+              <small>
+                {manual && !vectors
+                  ? t(
+                      "Enter four values with independent directions",
+                      "შეიყვანე ოთხი რიცხვი ორი დამოუკიდებელი მიმართულებისთვის",
+                    )
+                  : t(
+                      "Preview only. Clear to reset.",
+                      "მხოლოდ წინასწარი ნახვა. გასასუფთავებლად წაშალე მნიშვნელობები.",
+                    )}
+              </small>
+            </details>
+          )}
           <Mosaic
             key={d.id + String(view.installed)}
-            view={view}
+            view={vectors ? { ...view, repeat: vectors } : view}
             active={active}
             onSelect={select}
             ka={ka}
@@ -681,6 +723,60 @@ export function Option({
             )}
           </div>
         )}
+        {!multi &&
+          manage &&
+          [...new Set(c.items.map((a) => a.id))].map((id) => {
+            const stone = cat.stones.find((s) => s.id === id);
+            const parts = d.parts.filter((p, i) => c.items[i]?.id === id);
+            const paths = parts.flatMap((p) => p.paths);
+            const qty = result.valid
+              ? result.quantity
+              : d.coverage > 0 &&
+                  Number.isFinite(c.target) &&
+                  Number.isFinite(c.allowance) &&
+                  Number.isFinite(c.extra) &&
+                  Number.isFinite(c.scale) &&
+                  c.scale > 0
+                ? orderQuantity(
+                    c,
+                    new D(c.scale).pow(2).mul(d.coverage),
+                  ).qty.toNumber()
+                : 0;
+            const allowRemnants = c.items.every(
+              (a) => a.id !== id || a.remnant,
+            );
+            return stone &&
+              Number.isSafeInteger(qty) &&
+              qty > 0 &&
+              parts.every((p) => p.paths.length === p.count) ? (
+              <NestPanel
+                key={JSON.stringify([
+                  id,
+                  d.id,
+                  d.version,
+                  parts.map((p) => p.key),
+                  qty,
+                  c.scale,
+                  c.mm,
+                  allowRemnants,
+                ])}
+                baseCost={result.valid ? result.order.cost : undefined}
+                priorMaterial={
+                  result.valid
+                    ? result.consumption.find((s) => s.id === id)?.cost
+                    : undefined
+                }
+                stone={stone}
+                paths={paths}
+                qty={qty}
+                scale={c.scale}
+                mm={c.mm}
+                ka={ka}
+                currency={cat.rates.currency}
+                allowRemnants={allowRemnants}
+              />
+            ) : null;
+          })}
         {!multi && (
           <section className="ds-panel">
             <h3>{t("Order breakdown", "შეკვეთის დეტალები")}</h3>

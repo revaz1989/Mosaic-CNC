@@ -35,6 +35,25 @@ export function stoneInfo(
     photo: stock.find((s) => s.photo)?.photo ?? stone?.photo ?? null,
   };
 }
+export function orderQuantity(o: Config, coverage: D) {
+  const requested = o.asSample
+    ? coverage
+    : o.byArea
+      ? new D(o.target)
+      : coverage.mul(o.target);
+  const qty = o.asSample
+    ? new D(1)
+    : o.byArea
+      ? requested
+          .mul(new D(100).add(o.allowance))
+          .div(100)
+          .div(coverage)
+          .toSignificantDigits(15)
+          .ceil()
+          .add(o.extra)
+      : new D(o.target);
+  return { qty, requested };
+}
 export function calculate(d: Design, raw: Config, cat: Catalog) {
   const parsed = configSchema.safeParse(raw);
   if (
@@ -57,22 +76,7 @@ export function calculate(d: Design, raw: Config, cat: Catalog) {
     !d.thicknesses.includes(o.mm)
   )
     return { valid: false as const, problems: ["dimensions"] };
-  const requested = o.asSample
-    ? coverage
-    : o.byArea
-      ? new D(o.target)
-      : coverage.mul(o.target);
-  const qty = o.asSample
-    ? new D(1)
-    : o.byArea
-      ? requested
-          .mul(new D(100).add(o.allowance))
-          .div(100)
-          .div(coverage)
-          .toSignificantDigits(15)
-          .ceil()
-          .add(o.extra)
-      : new D(o.target);
+  const { qty, requested } = orderQuantity(o, coverage);
   if (!qty.isInt() || qty.lt(1) || qty.gt(10000000)) problems.add("quantity");
   if (d.legacy && (!o.reviewed || !d.width || !d.height))
     problems.add("legacy");

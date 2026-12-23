@@ -1,3 +1,4 @@
+import { pieceGrid } from "./lattice";
 import type { Component, Shape, Point } from "./model";
 
 type Vectors = NonNullable<Shape["repeat"]>;
@@ -93,7 +94,8 @@ export function surfaceLayout(tile: Tile) {
   if (tile.repeat) return { vectors: tile.repeat, kind: "saved" as const };
   const [, , w, h] = tile.box;
   if (!(w > 0 && h > 0) || !tile.parts.some((p) => p.paths.length)) return;
-  const grid = translatedGrid(tile);
+  const grid =
+    translatedGrid(tile) ?? pieceGrid(tile.parts.flatMap((p) => p.paths));
   return grid
     ? { vectors: grid, kind: "estimated" as const }
     : {

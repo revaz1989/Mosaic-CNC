@@ -67,6 +67,10 @@ export type Stone = {
   photo: string | null;
   profiles?: Recipe[];
   stock: {
+    code?: string;
+    width?: number;
+    height?: number;
+    partial?: boolean;
     mm: number;
     area: number;
     cost: number;
