@@ -391,6 +391,20 @@ it("shows available dimensions, applies a stock-only thickness and enables trial
   expect(screen.getByText(/Selected material cost/).textContent).toContain(
     "96.00",
   );
+  expect(screen.queryByText("Use nesting cost in quote")).toBeNull();
+  fireEvent.change(
+    screen.getByLabelText("Width · mm", { selector: ".ds-nesting input" }),
+    { target: { value: "4000" } },
+  );
+  fireEvent.change(
+    screen.getByLabelText("Height · mm", { selector: ".ds-nesting input" }),
+    { target: { value: "3000" } },
+  );
+  fireEvent.click(screen.getByText("Auto nest"));
+  fireEvent.click(screen.getByText("Use nesting cost in quote"));
+  expect(screen.getByText("Nesting applied to quote")).toBeTruthy();
+  fireEvent.click(screen.getByText("Use standard price"));
+  expect(screen.queryByText("Nesting applied to quote")).toBeNull();
   fireEvent.click(screen.getByLabelText("Enable slab nesting"));
   expect(screen.queryByText("Auto nest")).toBeNull();
 });

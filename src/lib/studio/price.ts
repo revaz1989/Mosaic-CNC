@@ -1,3 +1,5 @@
+import { nest } from "./nesting";
+import { unitCopies } from "./placement";
 import { Decimal as D, money } from "@/lib/decimal";
 import { checkFeasibility, resolveCutRate } from "@/lib/costing/machine";
 import {
@@ -55,6 +57,64 @@ export function orderQuantity(o: Config, coverage: D) {
       : new D(o.target);
   return { qty, requested };
 }
+
+function layoutCosts(d: Design, o: Config, cat: Catalog, qty: number) {
+  const costs = new Map<string, { area: D; cost: D }>();
+  const used = new Set<string>();
+  for (const entry of o.nesting ?? []) {
+    const stone = cat.stones.find((s) => s.id === entry.id);
+    const parts = d.parts.filter((_, i) => o.items[i].id === entry.id);
+    if (
+      !stone ||
+      costs.has(entry.id) ||
+      !parts.length ||
+      parts.some((p) => !p.count || p.paths.length !== p.count)
+    )
+      throw Error("layout");
+    const allow = o.items.every((a) => a.id !== entry.id || a.remnant);
+    let paths = parts.flatMap((p) => p.paths);
+    if (entry.unit) paths = unitCopies(entry.unit, paths);
+    let area = new D(0),
+      cost = new D(0),
+      copies = qty;
+    for (const sheet of entry.sheets) {
+      const { width, height, code, gap, rotate, credit, rate } = sheet;
+      if (code) {
+        const stock = stone.stock.find((s) => s.code === code);
+        if (
+          !stock ||
+          used.has(code) ||
+          stock.mm !== o.mm ||
+          (!allow && stock.remnant) ||
+          stock.area !== sheet.area ||
+          stock.cost !== rate ||
+          !stock.width ||
+          !stock.height ||
+          width > stock.width ||
+          height > stock.height
+        )
+          throw Error("stock");
+        used.add(code);
+      } else if ((width * height) / 1e6 !== sheet.area) throw Error("area");
+      if ((width * height) / 1e6 > sheet.area + 0.00005) throw Error("size");
+      const plan = nest(paths, copies, o.scale, width, height, gap, rotate);
+      if (
+        !plan.placed.length ||
+        credit > Math.max(0, sheet.area - plan.net) ||
+        credit >= sheet.area
+      )
+        throw Error("credit");
+      const charged = new D(sheet.area).minus(credit);
+      area = area.add(charged);
+      cost = cost.add(charged.mul(rate));
+      paths = plan.remaining;
+      copies = 1;
+    }
+    if (paths.length) throw Error("incomplete");
+    costs.set(entry.id, { area, cost: money(cost) });
+  }
+  return costs;
+}
 export function calculate(d: Design, raw: Config, cat: Catalog) {
   const parsed = configSchema.safeParse(raw);
   if (
@@ -97,6 +157,12 @@ export function calculate(d: Design, raw: Config, cat: Catalog) {
     rates.elecPrice <= 0
   )
     problems.add("rates");
+  let layouts: ReturnType<typeof layoutCosts>;
+  try {
+    layouts = layoutCosts(d, o, cat, qty.toNumber());
+  } catch {
+    return { valid: false as const, problems: ["layout"] };
+  }
   const netArea = sum(d.parts.map((p) => new D(p.area))).mul(scale.pow(2));
   const parts = d.parts.map((p, i) => {
     const a = o.items[i],
@@ -107,7 +173,7 @@ export function calculate(d: Design, raw: Config, cat: Catalog) {
     )
       warnings.add("thickness");
     const { cost, available, photo } = stoneInfo(stone, o.mm, a.remnant);
-    if (!stone || cost.lte(0)) problems.add("price");
+    if (!stone || (cost.lte(0) && !layouts.has(a.id))) problems.add("price");
     const cut = a.cut ?? p.cut * o.scale,
       pierces = a.pierces ?? p.pierces;
     if (
@@ -214,9 +280,16 @@ export function calculate(d: Design, raw: Config, cat: Catalog) {
       rate: Number(supply?.unitCost ?? e.rate),
     };
   });
-  function batch(n: D, sample: boolean) {
+  function batch(n: D, sample: boolean, order = false) {
     const material = sum(
-      stones.map((g) => D.max(g.gross.mul(n), g.minimum).mul(g.cost)),
+      stones.map((g) => {
+        const plan = layouts.get(g.id);
+        return plan
+          ? order
+            ? plan.cost
+            : plan.cost.div(qty)
+          : D.max(g.gross.mul(n), g.minimum).mul(g.cost);
+      }),
     );
     const overhead = n
       .mul(rates.overheadPerTile)
@@ -256,7 +329,7 @@ export function calculate(d: Design, raw: Config, cat: Catalog) {
       consumables,
     };
   }
-  const b = batch(qty, !!o.asSample),
+  const b = batch(qty, !!o.asSample, true),
     sample = batch(new D(1), true);
   const actual = coverage.mul(qty);
   if (
@@ -271,15 +344,16 @@ export function calculate(d: Design, raw: Config, cat: Catalog) {
   if (b.net.lt(money(b.cost))) problems.add("loss");
   if (problems.size) return { valid: false as const, problems: [...problems] };
   const consumption = stones.map((g) => {
-    const required = D.max(g.minimum, g.gross.mul(qty));
+    const layout = layouts.get(g.id);
+    const required = layout?.area ?? D.max(g.minimum, g.gross.mul(qty));
     if (required.gt(g.available)) warnings.add("stock");
     return {
       id: g.id,
       name: g.name,
       required: required.toNumber(),
       available: g.available,
-      rate: g.cost.toNumber(),
-      cost: round(required.mul(g.cost)),
+      rate: layout ? layout.cost.div(required).toNumber() : g.cost.toNumber(),
+      cost: layout ? layout.cost.toNumber() : round(required.mul(g.cost)),
     };
   });
   const profit = b.net.sub(money(b.cost));

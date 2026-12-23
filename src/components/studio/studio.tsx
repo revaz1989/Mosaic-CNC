@@ -220,6 +220,30 @@ function StudioEditor(
     const current = options[i];
     const updated = { ...current, ...patch };
     if (
+      current.nesting?.length &&
+      (
+        [
+          "mm",
+          "scale",
+          "target",
+          "byArea",
+          "asSample",
+          "extra",
+          "allowance",
+        ] as const
+      ).some((k) => updated[k] !== current[k])
+    )
+      updated.nesting = undefined;
+    if (
+      current.nesting?.length &&
+      updated.items.some(
+        (a, j) =>
+          a.id !== current.items[j].id ||
+          a.remnant !== current.items[j].remnant,
+      )
+    )
+      updated.nesting = undefined;
+    if (
       !multi &&
       !previous &&
       baseline.valid &&
@@ -259,7 +283,13 @@ function StudioEditor(
             cat.rates.defaultYieldPercent,
           );
         });
-        return { ...c, items };
+        return {
+          ...c,
+          items,
+          nesting: items.some((a, k) => a.id !== c.items[k].id)
+            ? undefined
+            : c.nesting,
+        };
       }),
     });
   }
@@ -832,6 +862,18 @@ function StudioEditor(
               {cat.vat > 0 && t(" incl. VAT", " დღგ-ით")} ·{" "}
               {formatCurrency(String(modal.price), cat.rates.currency, locale)}
             </b>
+            {!!options[modal.i].nesting?.length && (
+              <p>
+                {t(
+                  "Nesting applied to quote",
+                  "შეთავაზებაში გამოყენებულია ნესტინგი",
+                )}{" "}
+                ·{" "}
+                {options[modal.i].nesting
+                  ?.map((n) => cat.stones.find((s) => s.id === n.id)?.name)
+                  .join(", ")}
+              </p>
+            )}
             {difference(modal.price)}
             {revisionId && previous?.amendment && (
               <p className="ds-alert">

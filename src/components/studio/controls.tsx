@@ -79,6 +79,10 @@ export const issues: Record<string, [string, string]> = {
   ],
   bed: ["Outside machine limits", "ზომები დანადგარის ლიმიტს აჭარბებს"],
   machine: ["Check machine constraints", "შეამოწმე დანადგარის შეზღუდვები"],
+  layout: [
+    "Recheck nesting, stock and prices or remove the applied layout.",
+    "გადაამოწმე ნესტინგი, მარაგი და ფასები ან მოხსენი ნესტინგის ფასი.",
+  ],
   price: [
     "Choose stock with a price at this thickness and currency",
     "აირჩიე ამ სისქისა და ვალუტის ფასიანი მარაგი",

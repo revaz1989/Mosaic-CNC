@@ -578,7 +578,7 @@ export function Option({
   onRecipe,
 }: Props) {
   const t = (e: string, k: string) => (ka ? k : e);
-  const [nesting, enableNesting] = useState(false);
+  const [nesting, enableNesting] = useState(!!c.nesting?.length);
   const [selected, select] = useState(0);
   const active = selected < c.items.length ? selected : 0;
   const view = useMemo(() => viewOf(d, c, cat), [d, c, cat]);
@@ -808,12 +808,56 @@ export function Option({
           </div>
         )}
 
+        {!!c.nesting?.length && (
+          <section className="ds-panel">
+            <strong>
+              {t(
+                "Nesting applied to quote",
+                "შეთავაზებაში გამოყენებულია ნესტინგი",
+              )}
+            </strong>
+            {c.nesting.map((entry) => (
+              <div className="ds-row" key={entry.id}>
+                <span>
+                  {cat.stones.find((s) => s.id === entry.id)?.name} ·{" "}
+                  {entry.sheets
+                    .reduce((v, s) => v + (s.area - s.credit) * s.rate, 0)
+                    .toFixed(2)}{" "}
+                  {cat.rates.currency} ·{" "}
+                  {entry.sheets
+                    .map((s) => s.code ?? t("Custom slab", "საკუთარი ზომები"))
+                    .join(", ")}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    update({
+                      nesting: c.nesting?.filter((v) => v.id !== entry.id),
+                    })
+                  }
+                >
+                  {t("Use standard price", "ჩვეულებრივი ფასის დაბრუნება")}
+                </button>
+              </div>
+            ))}
+            <small>
+              {t(
+                "Changing quantity, scale, thickness or stone resets nesting prices.",
+                "რაოდენობის, მასშტაბის, სისქის ან ქვის შეცვლისას ნესტინგის ფასი მოიხსნება.",
+              )}
+            </small>
+          </section>
+        )}
         {!multi && manage && (
           <label className="ds-panel ds-nest-toggle">
             <input
               type="checkbox"
               checked={nesting}
-              onChange={(e) => enableNesting(e.target.checked)}
+              onChange={(e) => {
+                enableNesting(e.target.checked);
+                if (!e.target.checked && c.nesting?.length)
+                  update({ nesting: undefined });
+              }}
             />
             {t("Enable slab nesting", "ფილაზე ნესტინგის ჩართვა")}
           </label>
@@ -869,6 +913,15 @@ export function Option({
                 mm={c.mm}
                 ka={ka}
                 currency={cat.rates.currency}
+                applied={!!c.nesting?.some((v) => v.id === id)}
+                applyPrice={(entry) =>
+                  update({
+                    nesting: [
+                      ...(c.nesting ?? []).filter((v) => v.id !== id),
+                      entry,
+                    ],
+                  })
+                }
                 allowRemnants={allowRemnants}
               />
             ) : null;

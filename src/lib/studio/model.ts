@@ -134,8 +134,30 @@ const assignment = z.object({
   profile: z.enum(["standard", "fine", "fast", "manual"]),
 });
 export type Assignment = z.infer<typeof assignment>;
+
+const layoutPrice = z.object({
+  id: label,
+  unit: z.string().min(1).max(80000).optional(),
+  sheets: z
+    .array(
+      z.object({
+        code: label.optional(),
+        width: positive,
+        height: positive,
+        gap: amount,
+        rotate: z.boolean(),
+        credit: amount,
+        rate: positive,
+        area: positive,
+      }),
+    )
+    .min(1)
+    .max(60),
+});
+export type LayoutPrice = z.infer<typeof layoutPrice>;
 export const configSchema = z
   .object({
+    nesting: z.array(layoutPrice).max(32).optional(),
     design: label,
     version: positive.int(),
     title: label,

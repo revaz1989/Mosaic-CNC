@@ -36,6 +36,83 @@ const catalog: Catalog = {
   })),
 };
 const conf = standard(d, catalog);
+it("prices two custom sheets once for the whole order without a catalog rate", () => {
+  const cat = structuredClone(catalog);
+  const stone = cat.stones.find((s) => s.id === conf.items[0].id)!;
+  stone.stock = [];
+  const sheet = {
+    width: 302,
+    height: 145,
+    area: (302 * 145) / 1e6,
+    rate: 100,
+    credit: 0,
+    gap: 1,
+    rotate: true,
+  };
+  const c = {
+    ...conf,
+    byArea: false,
+    target: 2,
+    nesting: [{ id: stone.id, sheets: [sheet, sheet] }],
+  };
+  const p = valid(c, d, cat);
+  expect(p.consumption.find((s) => s.id === stone.id)?.cost).toBe(8.76);
+  expect(calculate(d, { ...c, target: 3 }, cat).valid).toBe(false);
+});
+it("recalculates official totals and validates applied layouts against inventory", () => {
+  const cat = structuredClone(catalog);
+  const stone = cat.stones.find((s) => s.id === conf.items[0].id)!;
+  Object.assign(stone.stock[0], {
+    width: 1000,
+    height: 1000,
+    code: "TEST",
+    area: 1,
+    cost: 100,
+  });
+  const sheet = {
+    width: 1000,
+    height: 1000,
+    code: "TEST",
+    area: 1,
+    rate: 100,
+    credit: 0.25,
+    gap: 3,
+    rotate: true,
+  };
+  const base = {
+    ...conf,
+    asSample: true,
+    percent: 20,
+    method: "markup" as const,
+    minimum: 0,
+    discount: 0,
+  };
+  const c = { ...base, nesting: [{ id: stone.id, sheets: [sheet] }] };
+  const p = valid(c, d, cat),
+    old = valid(base, d, cat);
+  expect(p.consumption.find((s) => s.id === stone.id)?.cost).toBe(75);
+  expect(p.material).toBeCloseTo(
+    old.material - old.consumption.find((s) => s.id === stone.id)!.cost + 75,
+    1,
+  );
+  expect(p.order.sale).toBeCloseTo(p.order.cost * 1.2, 1);
+  expect(p.machine).toBe(old.machine);
+  for (const patch of [
+    { rate: 1 },
+    { credit: 1 },
+    { width: 1 },
+    { area: 2 },
+    { code: "missing" },
+  ]) {
+    expect(
+      calculate(
+        d,
+        { ...c, nesting: [{ id: stone.id, sheets: [{ ...sheet, ...patch }] }] },
+        cat,
+      ).valid,
+    ).toBe(false);
+  }
+});
 function valid(
   c: Config = conf,
   design: Design = d,

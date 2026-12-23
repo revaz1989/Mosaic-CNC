@@ -185,6 +185,7 @@ export async function quoteStudio(
 ) {
   const user = await requirePermission("QUOTES_CREATE");
   const config = configSchema.parse(value);
+  if (config.nesting?.length) await requirePermission("PATTERNS_MANAGE");
   const previous = name.optional().parse(previousQuoteId);
   const [r] = await resolveBoard(
     { options: [config], base: 0, locked: false },
