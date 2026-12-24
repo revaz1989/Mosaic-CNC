@@ -172,21 +172,23 @@ export default async function ClientPortal({
                   currency={q.currency}
                 />
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-sm">
-                  {q.design && (
+                  {(q.design || q.vat > 0) && (
                     <span>
-                      {ka ? "დღგ-ის გარეშე" : "Net"} {fmt(q.net)} ·{" "}
-                      {ka ? "დღგ" : "VAT"} {fmt(q.vat)}
+                      {ka ? "დღგ-ის გარეშე" : "Net"}{" "}
+                      <span className="whitespace-nowrap">{fmt(q.net)}</span> ·{" "}
+                      {ka ? "დღგ" : "VAT"}{" "}
+                      <span className="whitespace-nowrap">{fmt(q.vat)}</span>
                     </span>
                   )}
                   <b className="text-lg">
-                    {q.design
+                    {q.design || q.vat > 0
                       ? ka
                         ? "სულ"
                         : "Total"
                       : ka
                         ? "თანხა დღგ-ის გარეშე"
                         : "Net"}{" "}
-                    {fmt(q.total)}
+                    <span className="whitespace-nowrap">{fmt(q.total)}</span>
                   </b>
                 </div>
                 {q.repliedAt && (

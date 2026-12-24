@@ -14,6 +14,7 @@ import {
 } from "@/lib/production/workflow";
 import {
   bindCncSlab,
+  deleteTestProject,
   setProjectArchived,
   runJobCommand,
 } from "./production.service";
@@ -21,6 +22,7 @@ import {
 const db = vi.hoisted(() => ({
   $queryRaw: vi.fn(),
   productionJob: {
+    deleteMany: vi.fn(),
     updateMany: vi.fn(),
     findUniqueOrThrow: vi.fn(),
     update: vi.fn(),
@@ -28,7 +30,9 @@ const db = vi.hoisted(() => ({
   projectStage: { createMany: vi.fn(), update: vi.fn() },
   slab: { findFirst: vi.fn(), updateMany: vi.fn() },
   jobConsumption: { findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn() },
-  stockMovement: { create: vi.fn() },
+  journalEntry: { findFirst: vi.fn() },
+  revenueEntry: { findFirst: vi.fn() },
+  stockMovement: { findFirst: vi.fn(), create: vi.fn() },
   order: { updateMany: vi.fn() },
   quote: { findUnique: vi.fn() },
   auditLog: { create: vi.fn() },
@@ -444,4 +448,54 @@ it("persists observed CNC cuts in the same stock movement and invalidates an out
   expect(
     remnant({ ...updated, movements: [{ id: "later", metadata: null }] }),
   ).toBeUndefined();
+});
+
+describe("permanent test project deletion", () => {
+  const job = {
+    version: 1,
+    jobNumber: "JOB-1",
+    orderId: "order",
+    workflow: { archivedAt: "2026-01-01" },
+  };
+  const remove = () => deleteTestProject("job", 1, "JOB-1", actor);
+  beforeEach(() => {
+    db.productionJob.findUniqueOrThrow.mockResolvedValue(job);
+    db.productionJob.deleteMany.mockResolvedValue({ count: 1 });
+    for (const table of [
+      db.slab,
+      db.stockMovement,
+      db.jobConsumption,
+      db.revenueEntry,
+      db.journalEntry,
+    ])
+      table.findFirst.mockResolvedValue(null);
+  });
+  it("requires admin and an archived matching version and number", async () => {
+    await expect(
+      deleteTestProject("job", 1, "JOB-1", { id: "x", role: "OPERATOR" }),
+    ).rejects.toThrow("errors.forbidden");
+    await expect(deleteTestProject("job", 1, "wrong", actor)).rejects.toThrow();
+    await expect(deleteTestProject("job", 2, "JOB-1", actor)).rejects.toThrow();
+    db.productionJob.findUniqueOrThrow.mockResolvedValue({
+      ...job,
+      workflow: {},
+    });
+    await expect(remove()).rejects.toThrow();
+    expect(db.productionJob.deleteMany).not.toHaveBeenCalled();
+  });
+  it.each([
+    "slab",
+    "stockMovement",
+    "jobConsumption",
+    "revenueEntry",
+    "journalEntry",
+  ] as const)("protects linked %s", async (k) => {
+    db[k].findFirst.mockResolvedValue({ id: "linked" });
+    expect(await remove()).toBe(false);
+    expect(db.productionJob.deleteMany).not.toHaveBeenCalled();
+  });
+  it("deletes and audits eligible projects", async () => {
+    expect(await remove()).toBe(true);
+    expect(db.auditLog.create).toHaveBeenCalledOnce();
+  });
 });

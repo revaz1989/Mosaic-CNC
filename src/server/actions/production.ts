@@ -11,6 +11,7 @@ import { isAppError } from "@/lib/errors";
 import { z } from "zod";
 import {
   bindCncSlab,
+  deleteTestProject,
   setProjectArchived,
   createJob,
   runJobCommand,
@@ -162,4 +163,31 @@ export async function bindCncAction(
   ])
     revalidatePath("/[locale]/" + path, "page");
   return { success: true };
+}
+
+export async function deleteTestAction(
+  id: string,
+  version: number,
+  confirmation: string,
+) {
+  try {
+    const actor = await requirePermission("JOBS_MANAGE");
+    if (
+      !z
+        .tuple([
+          z.string().min(1),
+          z.number().int().nonnegative(),
+          z.string().min(1),
+        ])
+        .safeParse([id, version, confirmation]).success
+    )
+      return "error";
+    if (!(await deleteTestProject(id, version, confirmation, actor)))
+      return "blocked";
+    revalidatePath("/[locale]/production/jobs", "page");
+    revalidatePath("/[locale]/dashboard", "page");
+    return "deleted";
+  } catch {
+    return "error";
+  }
 }

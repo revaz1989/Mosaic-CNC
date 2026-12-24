@@ -1,3 +1,4 @@
+import { DeleteTest } from "@/components/production/delete-test";
 import { ProjectMini } from "@/components/production/project-mini";
 import { readBoardView, type BoardParams } from "@/lib/production/board-view";
 import { laneOf } from "@/lib/production/board";
@@ -45,14 +46,26 @@ export default async function JobsPage({
             {archived.length}
           </summary>
           {archived.map((j) => (
-            <a
-              className="flex items-center gap-3 py-2 underline"
+            <div
               key={j.id}
-              href={"/" + locale + "/production/jobs/" + j.id}
+              className="flex flex-wrap items-center justify-between gap-2 border-b py-2"
             >
-              <ProjectMini art={j} />
-              {j.jobNumber}
-            </a>
+              <a
+                className="flex items-center gap-3 py-2 underline"
+                href={"/" + locale + "/production/jobs/" + j.id}
+              >
+                <ProjectMini art={j} />
+                {j.jobNumber}
+              </a>
+              {user.role === "ADMIN" && (
+                <DeleteTest
+                  id={j.id}
+                  version={j.version}
+                  number={j.jobNumber}
+                  ka={locale === "ka"}
+                />
+              )}
+            </div>
           ))}
         </details>
       )}

@@ -8,7 +8,12 @@ import {
 import type { Design } from "@/lib/studio/model";
 import { Decimal, area } from "@/lib/decimal";
 import { nextJobNumber } from "@/lib/codes";
-import { AppError, ConflictError, NotFoundError } from "@/lib/errors";
+import {
+  ForbiddenError,
+  AppError,
+  ConflictError,
+  NotFoundError,
+} from "@/lib/errors";
 import { assertPermission } from "@/lib/permissions";
 import {
   PROJECT_STAGE_KINDS,
@@ -281,6 +286,7 @@ export async function listJobs() {
     return {
       id: job.id,
       jobNumber: job.jobNumber,
+      version: job.version,
       archived: !!flow.archivedAt,
       records: job.stages.map((r) => ({
         kind: r.kind,
@@ -946,4 +952,78 @@ export async function bindCncSlab(
       },
     });
   });
+}
+
+export async function deleteTestProject(
+  id: string,
+  version: number,
+  confirmation: string,
+  actor: Actor,
+) {
+  if (actor.role !== "ADMIN") throw new ForbiddenError();
+  return prisma.$transaction(
+    async (tx) => {
+      const j = await tx.productionJob.findUniqueOrThrow({
+        where: { id },
+        select: {
+          version: true,
+          workflow: true,
+          jobNumber: true,
+          orderId: true,
+          quoteId: true,
+          pendingQuoteId: true,
+        },
+      });
+      if (
+        !readWorkflow(j.workflow).archivedAt ||
+        version !== j.version ||
+        confirmation !== j.jobNumber ||
+        !confirmation
+      )
+        throw new ConflictError();
+      const refs = [id, j.orderId, j.quoteId, j.pendingQuoteId].filter(
+        (v): v is string => !!v,
+      );
+      if (
+        j.pendingQuoteId ||
+        (await tx.slab.findFirst({
+          where: { reservedJobId: id },
+          select: { id: true },
+        })) ||
+        (await tx.stockMovement.findFirst({
+          where: { jobId: id },
+          select: { id: true },
+        })) ||
+        (await tx.jobConsumption.findFirst({
+          where: { jobId: id },
+          select: { id: true },
+        })) ||
+        (j.orderId &&
+          (await tx.revenueEntry.findFirst({
+            where: { orderId: j.orderId },
+            select: { id: true },
+          }))) ||
+        (await tx.journalEntry.findFirst({
+          where: { sourceId: { in: refs } },
+          select: { id: true },
+        }))
+      )
+        return false;
+      const result = await tx.productionJob.deleteMany({
+        where: { id, version, consumptions: { none: {} } },
+      });
+      if (result.count !== 1) throw new ConflictError();
+      await tx.auditLog.create({
+        data: {
+          actorId: actor.id,
+          entityId: id,
+          entityType: "ProductionJob",
+          action: "production.deleteTestProject",
+          metadata: { jobNumber: j.jobNumber, orderId: j.orderId, version },
+        },
+      });
+      return true;
+    },
+    { isolationLevel: "Serializable" },
+  );
 }

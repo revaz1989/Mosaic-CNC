@@ -15,9 +15,9 @@ import { Hint } from "@/components/shared/hint";
 import type { ClientReply } from "@/generated/prisma";
 
 const base =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 disabled:opacity-60";
-const primary = " border-[#193b36] bg-[#193b36] text-white hover:bg-[#28574f]";
-const light = " border-stone-300 bg-white text-[#193b36] hover:bg-stone-100";
+  "inline-flex w-full sm:w-auto min-h-11 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-700 disabled:opacity-60";
+const primary = " border-[#394925] bg-[#394925] text-white hover:bg-[#526638]";
+const light = " border-stone-300 bg-white text-[#394925] hover:bg-stone-100";
 const red = " border-rose-200 bg-white text-rose-800 hover:bg-rose-50";
 
 export function ClientResponse({
@@ -70,7 +70,7 @@ export function ClientResponse({
     return (
       <p
         role="status"
-        className="flex items-center gap-2 text-sm font-semibold text-teal-900"
+        className="flex items-center gap-2 text-sm font-semibold text-lime-900"
       >
         <Check size={18} />
         {ka ? "პასუხი გაგზავნილია" : "Response sent"}
@@ -138,7 +138,7 @@ export function ClientResponse({
                     : "Could not send your response. Please try again."}
             </p>
           )}
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2">
             <Hint
               text={
                 ka
@@ -187,7 +187,7 @@ export function ClientResponse({
         </form>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2">
             {items.map(({ key, label, hint, icon: Icon, style }) => (
               <Hint text={hint} key={key}>
                 <button
