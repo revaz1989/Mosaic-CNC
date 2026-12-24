@@ -1,3 +1,5 @@
+import { ProjectMini, type Art } from "@/components/production/project-mini";
+import { dashboardArt } from "@/server/services/production.service";
 import "./today.css";
 import {
   CircleAlert,
@@ -32,6 +34,7 @@ type Task = {
   detail: string;
   urgent?: boolean;
   stage?: number;
+  art?: Art;
 };
 
 function WorkList({
@@ -48,9 +51,10 @@ function WorkList({
   more: string;
 }) {
   if (!rows.length) return null;
-  const items = rows.map(({ href, label, detail, urgent, stage }) => (
+  const items = rows.map(({ href, label, detail, urgent, stage, art }) => (
     <li key={href}>
       <Link href={href} className="td-row group">
+        {art && <ProjectMini art={art} />}
         <span className="td-copy">
           <span className="td-id">{label}</span>
           <span className={urgent ? "td-urgent" : "td-detail"}>{detail}</span>
@@ -137,11 +141,18 @@ export default async function DashboardPage({
   const canReceive = hasPermission(user.role, "SLABS_CREATE");
   const more = ka ? "სხვა ჩანაწერები" : "Show more";
   const now = new Date();
+  const artwork =
+    production && (production.stalled.length || production.next.length)
+      ? await dashboardArt(
+          [...production.stalled, ...production.next].map((j) => j.id),
+        )
+      : null;
   const stalled: Task[] = (production?.stalled ?? []).map((job) => ({
     href:
       job.pendingQuoteId && sales
         ? `/quotes/${job.pendingQuoteId}`
         : `/production/jobs/${job.id}`,
+    art: artwork?.get(job.id),
     label: job.jobNumber,
     detail: job.pendingQuoteId
       ? ka
@@ -155,6 +166,7 @@ export default async function DashboardPage({
     if (job.shortage)
       stalled.push({
         href: `/production/jobs/${job.id}`,
+        art: artwork?.get(job.id),
         label: job.jobNumber,
         detail: ka
           ? "დაჯავშნილი მასალა არასაკმარისია"
@@ -192,6 +204,7 @@ export default async function DashboardPage({
         .filter(Boolean)
         .join(" · "),
       detail: taskLabel(job),
+      art: artwork?.get(job.id),
       stage: phase(job.step),
     }));
   const ready: Task[] = (sales?.ready ?? []).map((order) => ({

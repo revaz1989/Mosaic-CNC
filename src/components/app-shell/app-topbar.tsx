@@ -20,11 +20,11 @@ export async function AppTopbar({
   const t = await getTranslations();
 
   return (
-    <header className="no-print h-14 border-b border-[var(--color-border)] bg-[var(--color-card)]">
+    <header className="olive-bar no-print h-14 border-b border-[var(--color-border)] bg-[var(--color-card)]">
       <div className="mx-auto flex h-full max-w-[1600px] items-center justify-between gap-1 px-2 md:gap-3 md:px-6">
         <div className="flex min-w-0 items-center gap-1">
           <MobileNavigation sections={sections} />
-          <span className="font-brand truncate text-lg font-bold text-[#193b36] md:text-xl">
+          <span className="font-brand truncate text-lg font-bold text-[#364326] md:text-xl">
             {t("app.name")}
           </span>
         </div>

@@ -1,3 +1,4 @@
+import { ProjectMini } from "@/components/production/project-mini";
 import { readBoardView, type BoardParams } from "@/lib/production/board-view";
 import { laneOf } from "@/lib/production/board";
 import { redirect } from "next/navigation";
@@ -45,10 +46,11 @@ export default async function JobsPage({
           </summary>
           {archived.map((j) => (
             <a
-              className="block py-2 underline"
+              className="flex items-center gap-3 py-2 underline"
               key={j.id}
               href={"/" + locale + "/production/jobs/" + j.id}
             >
+              <ProjectMini art={j} />
               {j.jobNumber}
             </a>
           ))}

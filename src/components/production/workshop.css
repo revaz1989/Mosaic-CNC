@@ -1,7 +1,7 @@
 .wp-board,
 .wp-progress {
   container-type: inline-size;
-  color: #193b36;
+  color: #364326;
 }
 .wp-board {
   display: grid;
@@ -19,7 +19,7 @@
 }
 .wp-board :is(button, a):focus-visible,
 .wp-path button:focus-visible {
-  outline: 3px solid #158578;
+  outline: 3px solid #64783f;
   outline-offset: 2px;
 }
 .wp-toolbar,
@@ -79,9 +79,9 @@
   padding: 8px 14px;
   font-size: 13px;
   font-weight: 600;
-  background: #193b36;
+  background: #364326;
   color: white;
-  border-color: #193b36;
+  border-color: #364326;
 }
 .wp-create:hover,
 .wp-more:hover {
@@ -154,7 +154,7 @@
   font-variant-numeric: tabular-nums;
   font-size: clamp(24px, 3cqw, 33px);
   font-weight: 650;
-  color: #193b36;
+  color: #364326;
   line-height: 1.2;
 }
 .wp-legend {
@@ -369,8 +369,8 @@
 }
 .wp-drawing {
   flex: none;
-  width: 70px;
-  height: 70px;
+  width: clamp(74px, 9cqw, 104px);
+  aspect-ratio: 1;
   display: grid;
   place-items: center;
   background: #f4f3ee;
@@ -387,7 +387,7 @@
 .wp-id {
   font-size: 12px;
   font-weight: 650;
-  color: #287166;
+  color: #53672e;
   font-variant-numeric: tabular-nums;
   gap: 3px;
   width: fit-content;
@@ -682,8 +682,8 @@
     display: none;
   }
   .wp-drawing {
-    width: 55px;
-    height: 55px;
+    width: 62px;
+    height: 62px;
   }
   .wp-path :is(.wp-now, .wp-held) button,
   .wp-path button,

@@ -27,7 +27,7 @@ export default async function LoginPage({
   const t = await getTranslations();
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[var(--color-muted)] p-4">
+    <main className="olive-entry flex min-h-screen items-center justify-center bg-[var(--color-muted)] p-4">
       <div className="w-full max-w-sm">
         <div className="mb-6 flex items-center justify-between">
           <div>

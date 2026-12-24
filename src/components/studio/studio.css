@@ -1,7 +1,7 @@
 .ds {
-  --ink: #203734;
-  --muted: #596967;
-  --edge: #dbdfd9;
+  --ink: #303b23;
+  --muted: #5b6552;
+  --edge: #d9deca;
   color: var(--ink);
   font:
     14px/1.45 system-ui,
@@ -118,9 +118,9 @@
   border-color: #618177;
 }
 .ds button.ds-main {
-  background: #193b36;
+  background: #364326;
   color: #fff;
-  border-color: #193b36;
+  border-color: #364326;
 }
 .ds button.ds-main:not(:disabled):hover {
   background: #315c55;
@@ -677,7 +677,7 @@
   background: white;
 }
 .ds a.ds-primary {
-  background: #193b36;
+  background: #364326;
   color: white;
 }
 .ds a.ds-link:hover {

@@ -277,42 +277,7 @@ export async function listJobs() {
         hold = "stock";
       else if (step === "resume") hold = "paused";
     }
-    const geo = job.pattern?.geometry as {
-      studio?: Design;
-      svg?: string;
-    } | null;
-    const linked =
-      flow.linkedDesign?.id === job.patternId && !snap
-        ? flow.linkedDesign
-        : undefined;
-    const shape = snap?.design ?? linked ?? (!job.quoteId ? geo?.studio : null);
-    const drawing =
-      shape?.parts?.length && shape.box?.length === 4
-        ? {
-            box: shape.box.join(" "),
-            size: snap
-              ? [
-                  snap.design.width * snap.studio.config.scale,
-                  snap.design.height * snap.studio.config.scale,
-                  snap.studio.config.mm,
-                ]
-              : null,
-            paths: shape.parts.map((p, i) => ({
-              d: p.paths.join(" "),
-              key: p.key,
-              material: snap?.studio.materials[i] ?? null,
-              count:
-                Number.isSafeInteger(p.count) && p.count > 0 ? p.count : null,
-              fill: snap
-                ? tint(
-                    snap.studio.materials[i] ?? "",
-                    snap.price.details[i]?.color ?? "",
-                    i,
-                  )
-                : ["#637e77", "#b19773", "#d7d0c0"][i % 3],
-            })),
-          }
-        : null;
+    const { drawing, linked, legacy } = projectArt(job, flow, snap);
     return {
       id: job.id,
       jobNumber: job.jobNumber,
@@ -330,11 +295,7 @@ export async function listJobs() {
       designRequested: !!flow.designRequest,
       unassigned: linkable(job, quote) && !flow.linkedDesign,
       drawing,
-      legacy:
-        linked?.svg ??
-        (!job.quoteId && !drawing && typeof geo?.svg === "string"
-          ? geo.svg
-          : null),
+      legacy,
       revision: quote?.revision ?? null,
       tiles: job.tileQuantity,
       minutes: job.plannedDurationMinutes,
@@ -347,8 +308,101 @@ export async function listJobs() {
   });
 }
 
+function projectArt(
+  job: Pick<ProductionJob, "patternId" | "quoteId"> & {
+    pattern: { geometry: unknown } | null;
+  },
+  flow: ReturnType<typeof readWorkflow>,
+  snap: ReturnType<typeof studioSnapshot>,
+) {
+  const geo = job.pattern?.geometry as {
+    studio?: Design;
+    svg?: string;
+  } | null;
+  const linked =
+    flow.linkedDesign?.id === job.patternId && !snap
+      ? flow.linkedDesign
+      : undefined;
+  const shape = snap?.design ?? linked ?? (!job.quoteId ? geo?.studio : null);
+  const drawing =
+    shape?.parts?.length && shape.box?.length === 4
+      ? {
+          box: shape.box.join(" "),
+          size: snap
+            ? [
+                snap.design.width * snap.studio.config.scale,
+                snap.design.height * snap.studio.config.scale,
+                snap.studio.config.mm,
+              ]
+            : null,
+          paths: shape.parts.map((p, i) => ({
+            d: p.paths.join(" "),
+            key: p.key,
+            material: snap?.studio.materials[i] ?? null,
+            count:
+              Number.isSafeInteger(p.count) && p.count > 0 ? p.count : null,
+            fill: snap
+              ? tint(
+                  snap.studio.materials[i] ?? "",
+                  snap.price.details[i]?.color ?? "",
+                  i,
+                )
+              : ["#637e77", "#b19773", "#d7d0c0"][i % 3],
+          })),
+        }
+      : null;
+
+  return {
+    drawing,
+    linked,
+    legacy:
+      linked?.svg ??
+      (!job.quoteId && !drawing && typeof geo?.svg === "string"
+        ? geo.svg
+        : null),
+  };
+}
+
+export async function dashboardArt(ids: string[]) {
+  const jobs = await prisma.productionJob.findMany({
+    where: { id: { in: ids } },
+    select: {
+      id: true,
+      workflow: true,
+      patternId: true,
+      tileQuantity: true,
+      quoteId: true,
+      pattern: { select: { geometry: true } },
+      order: { select: { quoteId: true } },
+    },
+  });
+  const quotes = await prisma.quote.findMany({
+    where: { id: { in: jobs.flatMap((j) => (j.quoteId ? [j.quoteId] : [])) } },
+    select: {
+      id: true,
+      calculationInput: true,
+      calculationOutput: true,
+      status: true,
+      quotedPrice: true,
+      currency: true,
+      productionCost: true,
+    },
+  });
+  const byId = new Map(quotes.map((q) => [q.id, q]));
+  return new Map(
+    jobs.map((j) => {
+      const q = byId.get(j.quoteId ?? "") ?? null;
+      const snap =
+        validQuote(j, q) && (!j.order || j.order.quoteId === j.quoteId)
+          ? studioSnapshot(q)
+          : null;
+      const { drawing, legacy } = projectArt(j, readWorkflow(j.workflow), snap);
+      return [j.id, { drawing, legacy }] as const;
+    }),
+  );
+}
 function validQuote(
-  job: ProductionJob,
+  job: Pick<ProductionJob, "quoteId" | "patternId" | "tileQuantity">,
   quote: Pick<
     Quote,
     | "calculationInput"

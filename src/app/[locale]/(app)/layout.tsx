@@ -28,12 +28,12 @@ export default async function AppLayout({
 
   return (
     <div className="grid min-h-screen grid-cols-[minmax(0,1fr)] md:grid-cols-[240px_minmax(0,1fr)]">
-      <aside className="no-print hidden bg-[#193b36] text-[var(--color-sidebar-foreground)] md:block">
+      <aside className="no-print hidden olive-nav text-[var(--color-sidebar-foreground)] md:block">
         <AppSidebar sections={sections} />
       </aside>
       <div className="flex min-h-screen min-w-0 flex-col">
         <AppTopbar user={user} locale={locale} sections={sections} />
-        <main className="flex-1 p-4 md:p-6">
+        <main className="olive-workspace flex-1 p-4 md:p-6">
           <div className="mx-auto w-full max-w-[1600px]">{children}</div>
         </main>
       </div>

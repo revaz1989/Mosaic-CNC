@@ -102,7 +102,7 @@ export function AppSidebar({
 
   return (
     <nav
-      className="sticky top-0 flex max-h-dvh flex-col gap-1 overflow-y-auto p-3 text-white"
+      className="olive-menu sticky top-0 flex max-h-dvh flex-col gap-1 overflow-y-auto p-3 text-white"
       aria-label={ka ? "მთავარი მენიუ" : "Main menu"}
     >
       {sections.map((section) => {
@@ -119,7 +119,7 @@ export function AppSidebar({
                 "flex items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors",
                 section.titleKey ? "py-2" : "py-3",
                 active
-                  ? "bg-[#f3eee3] text-[#193b36]"
+                  ? "bg-[#eef1d8] text-[#313c20] shadow-sm"
                   : "text-white/90 hover:bg-white/10",
               )}
             >
@@ -172,7 +172,7 @@ export function MobileNavigation({ sections }: NavigationProps) {
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/45" />
         <Dialog.Content
           aria-describedby={undefined}
-          className="fixed inset-y-0 left-0 z-50 flex w-[min(86vw,320px)] flex-col overflow-hidden bg-[#193b36] text-white shadow-xl"
+          className="fixed inset-y-0 left-0 z-50 flex w-[min(86vw,320px)] flex-col overflow-hidden olive-nav text-white shadow-xl"
         >
           <div className="flex items-center justify-between px-5 pt-3">
             <Dialog.Title className="text-sm font-semibold">

@@ -37,32 +37,32 @@
 
 :root {
   --radius: 0.625rem;
-  --background: oklch(0.99 0 0);
-  --foreground: oklch(0.21 0.02 260);
+  --background: #f7f8f3;
+  --foreground: #28311f;
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.21 0.02 260);
+  --card-foreground: #28311f;
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.21 0.02 260);
-  --primary: oklch(0.45 0.14 260);
+  --popover-foreground: #28311f;
+  --primary: #495c2e;
   --primary-foreground: oklch(0.98 0 0);
-  --secondary: oklch(0.96 0.01 260);
-  --secondary-foreground: oklch(0.32 0.03 260);
-  --muted: oklch(0.96 0.01 260);
-  --muted-foreground: oklch(0.55 0.02 260);
-  --accent: oklch(0.95 0.02 260);
-  --accent-foreground: oklch(0.32 0.03 260);
+  --secondary: #e8edd9;
+  --secondary-foreground: #364326;
+  --muted: #f0f2e9;
+  --muted-foreground: #58634c;
+  --accent: #e6ecd6;
+  --accent-foreground: #313c20;
   --destructive: oklch(0.58 0.22 27);
   --destructive-foreground: oklch(0.98 0 0);
   --success: oklch(0.62 0.15 150);
   --success-foreground: oklch(0.99 0 0);
   --warning: oklch(0.75 0.15 80);
   --warning-foreground: oklch(0.27 0.03 80);
-  --border: oklch(0.91 0.01 260);
-  --input: oklch(0.91 0.01 260);
-  --ring: oklch(0.45 0.14 260);
-  --sidebar: oklch(0.21 0.02 260);
-  --sidebar-foreground: oklch(0.96 0.01 260);
-  --sidebar-border: oklch(0.3 0.02 260);
+  --border: #dce1d2;
+  --input: #cdd5be;
+  --ring: #657843;
+  --sidebar: #303b21;
+  --sidebar-foreground: #f6f8ed;
+  --sidebar-border: #536338;
 }
 
 * {
@@ -97,4 +97,110 @@ body {
   .print-only {
     display: block !important;
   }
+}
+
+@media screen {
+  .olive-nav {
+    background: linear-gradient(158deg, #3c4929, var(--sidebar) 42%, #232e18);
+    scrollbar-color: #819162 transparent;
+  }
+  .olive-menu {
+    scrollbar-width: thin;
+    scrollbar-color: #80905d transparent;
+  }
+  .olive-menu a,
+  .olive-menu summary {
+    border-radius: 10px;
+  }
+  .olive-menu a:not([aria-current]) svg {
+    color: #cbd7a6;
+  }
+  .olive-menu a[aria-current] {
+    box-shadow: inset 4px 0 #aebe78;
+  }
+  .olive-menu details[open] summary {
+    color: #e3eabe;
+  }
+  .olive-bar {
+    background: #fcfcf7;
+    box-shadow: 0 2px 12px #2633180a;
+  }
+  .olive-workspace,
+  main.olive-entry {
+    background:
+      radial-gradient(ellipse 84% 540px at top right, #c3cd9e, transparent),
+      linear-gradient(145deg, #e3e8d1, #f6f7ef 740px) #f6f7ef;
+  }
+  main.olive-entry.flex {
+    background:
+      linear-gradient(108deg, #2f3b20fa, #536630c9),
+      url("/today-stone.svg") center / auto 176px;
+  }
+  main.olive-entry.flex > div {
+    background: #fffef9;
+    border-radius: 20px;
+    padding: clamp(16px, 4vw, 32px);
+    box-shadow: 0 22px 60px #18230d44;
+  }
+  .olive-workspace :where(table) {
+    background: #fff;
+  }
+  .olive-workspace :where(thead) {
+    background: #edf1e4;
+    color: #39482a;
+  }
+  .olive-workspace :where(tbody tr:hover) {
+    background: #f5f7ef;
+  }
+  .olive-workspace
+    :where(
+      input:not(
+        [type="checkbox"],
+        [type="radio"],
+        [type="range"],
+        [type="color"]
+      ),
+      select,
+      textarea
+    ) {
+    background-color: white;
+  }
+  .olive-workspace
+    :where(section, article, div, details).border:is(
+      .rounded-xl,
+      .rounded-lg
+    ):not([class*="bg-"]) {
+    background-color: #fff;
+  }
+  .olive-workspace :where(.rounded-xl.border, .wp-job) {
+    box-shadow: 0 3px 12px #2c391609;
+  }
+  .wp-job .wp-drawing {
+    background: radial-gradient(#fff, #eef0e5);
+    border-color: #d5dcc6;
+    border-radius: 14px;
+  }
+  .wp-drawing svg:not(.lucide) {
+    min-width: 0;
+    min-height: 0;
+  }
+}
+.project-mini {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: #f3f4ec;
+  border: 1px solid #dfe4d3;
+  border-radius: 11px;
+  padding: 4px;
+  color: #61724d;
+}
+.td-row .project-mini svg:not(.lucide),
+.project-mini svg:not(.lucide) {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
 }

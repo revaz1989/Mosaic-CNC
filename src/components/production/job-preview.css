@@ -14,13 +14,13 @@
   background: white;
   padding: 3px;
   border-radius: 7px 0;
-  color: #22554a;
+  color: #485a2e;
 }
 .wp-drawing:hover {
-  border-color: #337d6e;
+  border-color: #657943;
 }
 .wp-drawing:hover > span {
-  background: #193b36;
+  background: #364326;
   color: #fff;
 }
 .wp-shade {
@@ -39,7 +39,7 @@
   width: min(800px, calc(100vw - 28px));
   height: fit-content;
   max-height: 92dvh;
-  color: #193b36;
+  color: #364326;
   font-size: 14px;
   border-radius: 18px;
   background: white;
@@ -75,7 +75,7 @@
   flex: none;
 }
 .wp-dialog > header {
-  background: #193b36;
+  background: #364326;
   color: white;
 }
 .wp-dialog > header h2 {
@@ -236,7 +236,7 @@
   font-size: 13px;
 }
 .wp-dialog footer a {
-  background: #193b36;
+  background: #364326;
   color: white;
   min-height: 42px;
   padding: 10px 14px;

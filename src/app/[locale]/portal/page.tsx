@@ -44,7 +44,7 @@ export default async function ClientPortal({
   );
   const waiting = quotes.filter(needsReply).length;
   return (
-    <main className="min-h-screen bg-[#f6f5f1] text-[#193b36]">
+    <main className="olive-entry min-h-screen bg-[#f6f5f1] text-[#374625]">
       <div className="mx-auto max-w-4xl space-y-6 px-4 py-6">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <span className="font-brand inline-flex items-center gap-2 text-2xl font-bold">
@@ -71,7 +71,7 @@ export default async function ClientPortal({
             <LogoutButton locale={locale} />
           </div>
         </header>
-        <div className="rounded-2xl bg-[#193b36] px-5 py-5 text-white sm:px-7">
+        <div className="rounded-2xl bg-[#374625] px-5 py-5 text-white sm:px-7">
           <p className="mb-2 flex items-center gap-2 text-xs font-medium text-teal-100">
             {preview ? (
               <>
