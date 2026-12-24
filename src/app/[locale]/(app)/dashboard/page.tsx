@@ -1,3 +1,11 @@
+import "./today.css";
+import {
+  CircleAlert,
+  MessagesSquare,
+  PackageCheck,
+  Boxes,
+  Truck,
+} from "lucide-react";
 import { replyLabel } from "@/lib/client-reply";
 import { redirect } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -23,32 +31,40 @@ type Task = {
   label: string;
   detail: string;
   urgent?: boolean;
+  stage?: number;
 };
 
 function WorkList({
   title,
+  icon: Icon,
+  alert = false,
   rows,
   more,
 }: {
   title: string;
+  icon: LucideIcon;
+  alert?: boolean;
   rows: Task[];
   more: string;
 }) {
   if (!rows.length) return null;
-  const items = rows.map(({ href, label, detail, urgent }) => (
+  const items = rows.map(({ href, label, detail, urgent, stage }) => (
     <li key={href}>
-      <Link
-        href={href}
-        className="group flex items-center justify-between gap-4 rounded-md px-3 py-3 hover:bg-stone-50"
-      >
-        <span className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span className="break-words font-medium text-[#193b36] group-hover:underline">
-            {label}
-          </span>
-          <span className={urgent ? "text-amber-900" : "text-slate-600"}>
-            {detail}
-          </span>
+      <Link href={href} className="td-row group">
+        <span className="td-copy">
+          <span className="td-id">{label}</span>
+          <span className={urgent ? "td-urgent" : "td-detail"}>{detail}</span>
         </span>
+        {stage !== undefined && (
+          <span className="td-track" aria-hidden>
+            {[0, 1, 2, 3, 4].map((i) => (
+              <i
+                key={i}
+                className={i < stage ? "past" : i === stage ? "current" : ""}
+              />
+            ))}
+          </span>
+        )}{" "}
         <ArrowRight
           className="size-4 shrink-0 text-slate-500 group-hover:text-[#193b36]"
           aria-hidden
@@ -58,8 +74,12 @@ function WorkList({
   ));
 
   return (
-    <section className="rounded-xl border bg-white p-2 text-sm">
-      <h2 className="px-3 py-2 font-semibold">{title}</h2>
+    <section className={alert ? "td-panel td-alert" : "td-panel"}>
+      <h2>
+        <Icon size={19} aria-hidden />
+        {title}
+        <b>{items.length}</b>
+      </h2>
       <ul className="divide-y">{items.slice(0, 5)}</ul>
       {items.length > 5 && (
         <details>
@@ -84,17 +104,15 @@ function Shortcut({
   value?: string;
   icon: LucideIcon;
 }) {
+  const Target = href.startsWith("#") ? "a" : Link;
   return (
-    <Link
-      href={href}
-      className="flex flex-wrap items-center gap-2 px-4 py-3 text-sm hover:bg-stone-50"
-    >
+    <Target href={href} className="td-short">
       <Icon className="size-4 text-[#193b36]" aria-hidden />
       {label}
-      <span className="ml-auto font-semibold tabular-nums">
+      <span className="td-value">
         {value ?? <ArrowRight className="size-4" aria-hidden />}
       </span>
-    </Link>
+    </Target>
   );
 }
 
@@ -174,6 +192,7 @@ export default async function DashboardPage({
         .filter(Boolean)
         .join(" · "),
       detail: taskLabel(job),
+      stage: phase(job.step),
     }));
   const ready: Task[] = (sales?.ready ?? []).map((order) => ({
     href: `/orders/${order.id}`,
@@ -210,9 +229,14 @@ export default async function DashboardPage({
     day: "2-digit",
   }).format(now);
 
+  const free = Number(stock?.available._sum.remainingUsableAreaM2 ?? 0);
+  const held = Number(stock?.reserved._sum.remainingUsableAreaM2 ?? 0);
+  const ratio = free + held ? (100 * free) / (free + held) : 0;
+  const area = (n: number) => formatNumber(n, locale) + (ka ? " მ²" : " m²");
+  const side = stock || tax || hasPermission(user.role, "FINANCE_VIEW");
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
+    <div className="td-page">
+      <header className="td-head">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight text-[#193b36]">
             {ka ? "დღეს" : "Today"}
@@ -222,7 +246,7 @@ export default async function DashboardPage({
         {(canQuote || canReceive) && (
           <Link
             href={canQuote ? "/calculator" : "/inventory/slabs/new"}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#193b36] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#27584f]"
+            className="td-new"
           >
             <Plus className="size-4" aria-hidden />
             {canQuote ? t("costing.newQuote") : t("inventory.newSlab")}
@@ -230,41 +254,81 @@ export default async function DashboardPage({
         )}
       </header>
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(290px,35%)]">
-        <div className="space-y-4">
+      {(sales || production) && (
+        <div className="td-metrics">
+          {sales && (
+            <Shortcut
+              icon={ClipboardList}
+              href="/orders"
+              label={t("dashboard.openOrders")}
+              value={formatNumber(sales.count, locale)}
+            />
+          )}
+          {production && (
+            <Shortcut
+              icon={Factory}
+              href="/production/jobs"
+              label={t("dashboard.activeJobs")}
+              value={formatNumber(production.count, locale)}
+            />
+          )}
+          {sales && (
+            <Shortcut
+              icon={MessagesSquare}
+              href={replies.length ? "#replies" : "/quotes"}
+              label={ka ? "კლიენტების პასუხები" : "Client replies"}
+              value={formatNumber(replies.length, locale)}
+            />
+          )}
+          {sales && (
+            <Shortcut
+              icon={Truck}
+              href={ready.length ? "#ready" : "/orders"}
+              label={ka ? "ჩასაბარებელი" : "Ready for handover"}
+              value={formatNumber(ready.length, locale)}
+            />
+          )}
+        </div>
+      )}
+      <div className={side ? "td-layout" : "td-stack"}>
+        <div className="td-stack">
           <WorkList
-            title={ka ? "კლიენტების პასუხები" : "Client replies"}
-            rows={replies}
-            more={more}
-          />
-          <WorkList
+            alert
+            icon={CircleAlert}
             title={t("dashboard.needsAttention")}
             rows={stalled}
             more={more}
           />
           <WorkList
-            title={
-              ka
-                ? "მზადაა ჩასაბარებლად"
-                : "Orders ready for delivery or handover"
-            }
-            rows={ready}
-            more={more}
-          />
-          <WorkList
+            icon={Factory}
             title={ka ? "წარმოების რიგი" : "Production queue"}
             rows={jobs}
             more={more}
           />
-          <WorkList
-            title={
-              ka
-                ? "თავისუფალი ფილები არ არის"
-                : "Materials without available slabs"
-            }
-            rows={unavailable}
-            more={more}
-          />
+          {replies.length > 0 && (
+            <div id="replies">
+              <WorkList
+                icon={MessagesSquare}
+                title={ka ? "კლიენტების პასუხები" : "Client replies"}
+                rows={replies}
+                more={more}
+              />
+            </div>
+          )}
+          {ready.length > 0 && (
+            <div id="ready">
+              <WorkList
+                icon={PackageCheck}
+                title={
+                  ka
+                    ? "მზადაა ჩასაბარებლად"
+                    : "Orders ready for delivery or handover"
+                }
+                rows={ready}
+                more={more}
+              />
+            </div>
+          )}
           {empty && (
             <section className="space-y-3 rounded-xl border bg-white p-5 text-sm">
               {hasPermission(user.role, "AUDIT_VIEW") && !stock ? (
@@ -290,54 +354,83 @@ export default async function DashboardPage({
           )}
         </div>
 
-        {(production || sales || stock || tax) && (
-          <aside className="space-y-4">
-            <div className="divide-y overflow-hidden rounded-xl border bg-white">
-              {sales && (
-                <Shortcut
-                  icon={ClipboardList}
-                  href="/orders"
-                  label={t("dashboard.openOrders")}
-                  value={formatNumber(sales.count, locale)}
-                />
-              )}
-              {production && (
-                <Shortcut
-                  icon={Factory}
-                  href="/production/jobs"
-                  label={t("dashboard.activeJobs")}
-                  value={formatNumber(production.count, locale)}
-                />
-              )}
-              {stock && (
-                <>
-                  <Shortcut
-                    icon={Layers}
-                    href="/inventory/slabs"
-                    label={ka ? "ხელმისაწვდომი მარაგი" : "Available stock"}
-                    value={`${formatNumber(stock.available._sum.remainingUsableAreaM2?.toString() ?? 0, locale)} m²`}
-                  />
-                  <Shortcut
-                    icon={Layers}
-                    href="/inventory/slabs?status=RESERVED"
-                    label={t("dashboard.reserved")}
-                    value={`${formatNumber(stock.reserved._sum.remainingUsableAreaM2?.toString() ?? 0, locale)} m²`}
-                  />
+        {side && (
+          <aside className="td-stack">
+            {stock && (
+              <section className="td-panel">
+                <h2>
+                  <Boxes size={19} aria-hidden />
+                  {ka ? "ქვის მარაგი" : "Stone inventory"}
+                </h2>
+                <div className="td-stock">
+                  <div
+                    className="td-ring"
+                    style={{
+                      background:
+                        free + held
+                          ? `conic-gradient(#64783f ${ratio}%,#d3ae7e 0)`
+                          : "#e6ebe9",
+                    }}
+                  >
+                    <div>
+                      <strong>
+                        {free + held ? Math.round(ratio) + "%" : "—"}
+                      </strong>
+                      {ka ? "თავისუფალი" : "Available"}
+                    </div>
+                  </div>
+                  <div>
+                    <Shortcut
+                      icon={Layers}
+                      href="/inventory/slabs"
+                      label={ka ? "თავისუფალი" : "Available"}
+                      value={area(free)}
+                    />
+                    <Shortcut
+                      icon={Layers}
+                      href="/inventory/slabs?status=RESERVED"
+                      label={t("dashboard.reserved")}
+                      value={area(held)}
+                    />
+                  </div>
+                </div>
+                <p className="td-note">
+                  {ka
+                    ? "თავისუფალი მარაგიდან ნარჩენია"
+                    : "Remnants within available stock"}{" "}
+                  ·{" "}
+                  {area(Number(stock.remnants._sum.remainingUsableAreaM2 ?? 0))}
+                </p>
+              </section>
+            )}
+            {(stock || hasPermission(user.role, "FINANCE_VIEW")) && (
+              <div className="td-panel">
+                {stock && (
                   <Shortcut
                     icon={ScanLine}
                     href="/inventory/scan"
                     label={t("inventory.scanSlab")}
                   />
-                </>
-              )}
-              {hasPermission(user.role, "FINANCE_VIEW") && (
-                <Shortcut
-                  icon={Wallet}
-                  href="/finance"
-                  label={t("nav.finance")}
-                />
-              )}
-            </div>
+                )}
+                {hasPermission(user.role, "FINANCE_VIEW") && (
+                  <Shortcut
+                    icon={Wallet}
+                    href="/finance"
+                    label={t("nav.finance")}
+                  />
+                )}
+              </div>
+            )}
+            <WorkList
+              icon={Layers}
+              title={
+                ka
+                  ? "თავისუფალი ფილები არ არის"
+                  : "Materials without available slabs"
+              }
+              rows={unavailable}
+              more={more}
+            />
             {tax &&
               (tax.threshold.status !== "ok" || tax.returns.length > 0) && (
                 <section className="rounded-xl border bg-white p-4 text-sm">
