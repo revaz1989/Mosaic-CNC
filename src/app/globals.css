@@ -204,3 +204,8 @@ body {
   min-width: 0;
   min-height: 0;
 }
+
+.olive-workspace form select {
+  min-width: 0;
+  max-width: 100%;
+}

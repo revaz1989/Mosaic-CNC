@@ -66,10 +66,10 @@ export function CustomReportForms({
   const selectedSections = values?.sections ?? current.sections;
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[minmax(280px,0.9fr)_1.1fr]">
+    <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(280px,0.9fr)_minmax(0,1.1fr)]">
       <form action={formAction} className="flex flex-col gap-4">
         <input type="hidden" name="locale" value={locale} />
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <div className="flex flex-col gap-2 md:col-span-2">
             <Label htmlFor="custom-report-name">
               {t("accounting.reportFormName")}

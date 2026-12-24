@@ -43,11 +43,17 @@ function safeId(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value : undefined;
 }
 
-function stringParam(value: string | string[] | undefined): string | string[] | undefined {
+function stringParam(
+  value: string | string[] | undefined,
+): string | string[] | undefined {
   return typeof value === "string" || Array.isArray(value) ? value : undefined;
 }
 
-function localizedName(value: unknown, fallback: string, locale: string): string {
+function localizedName(
+  value: unknown,
+  fallback: string,
+  locale: string,
+): string {
   if (value && typeof value === "object" && !Array.isArray(value)) {
     const record = value as Record<string, unknown>;
     const localized = record[locale];
@@ -101,7 +107,8 @@ export default async function AccountingReportsPage({
     listCustomReports(user.id),
   ]);
   const selectedAccountId =
-    safeId(sp.accountId) && accounts.some((account) => account.id === sp.accountId)
+    safeId(sp.accountId) &&
+    accounts.some((account) => account.id === sp.accountId)
       ? String(sp.accountId)
       : accounts[0]?.id;
   const [trialBalance, generalLedger, accountCard, journalOrders, chess] =
@@ -111,7 +118,7 @@ export default async function AccountingReportsPage({
       getAccountCard(selectedAccountId, filters),
       getJournalOrderSummary(filters),
       getChessStatement(filters),
-  ]);
+    ]);
   const exportParams = new URLSearchParams();
   if (fromStr) exportParams.set("from", fromStr);
   if (toStr) exportParams.set("to", toStr);
@@ -177,10 +184,13 @@ export default async function AccountingReportsPage({
       <form
         action={`/${locale}/finance/reports`}
         method="get"
-        className="flex flex-wrap items-end gap-3"
+        className="flex flex-wrap items-end gap-3 [&>div]:max-w-full [&_select]:max-w-full"
       >
         <div className="flex flex-col gap-1">
-          <label htmlFor="from" className="text-xs text-[var(--color-muted-foreground)]">
+          <label
+            htmlFor="from"
+            className="text-xs text-[var(--color-muted-foreground)]"
+          >
             {t("finance.from")}
           </label>
           <input
@@ -192,7 +202,10 @@ export default async function AccountingReportsPage({
           />
         </div>
         <div className="flex flex-col gap-1">
-          <label htmlFor="to" className="text-xs text-[var(--color-muted-foreground)]">
+          <label
+            htmlFor="to"
+            className="text-xs text-[var(--color-muted-foreground)]"
+          >
             {t("finance.to")}
           </label>
           <input
@@ -204,7 +217,10 @@ export default async function AccountingReportsPage({
           />
         </div>
         <div className="flex min-w-64 flex-col gap-1">
-          <label htmlFor="accountId" className="text-xs text-[var(--color-muted-foreground)]">
+          <label
+            htmlFor="accountId"
+            className="text-xs text-[var(--color-muted-foreground)]"
+          >
             {t("accounting.accountCard")}
           </label>
           <select
@@ -215,7 +231,8 @@ export default async function AccountingReportsPage({
           >
             {accounts.map((account) => (
               <option key={account.id} value={account.id}>
-                {account.code} - {localizedName(account.nameI18n, account.name, locale)}
+                {account.code} -{" "}
+                {localizedName(account.nameI18n, account.name, locale)}
               </option>
             ))}
           </select>
@@ -226,7 +243,10 @@ export default async function AccountingReportsPage({
         <fieldset className="flex basis-full flex-wrap gap-3 pt-1">
           <legend className="sr-only">{t("accounting.reportSections")}</legend>
           {sectionOptions.map((section) => (
-            <label key={section.key} className="flex items-center gap-2 text-sm">
+            <label
+              key={section.key}
+              className="flex items-center gap-2 text-sm"
+            >
               <input
                 type="checkbox"
                 name="sections"
@@ -261,51 +281,79 @@ export default async function AccountingReportsPage({
       </Card>
 
       {sectionSet.has("trialBalance") ? (
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("accounting.trialBalance")}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("accounting.code")}</TableHead>
-                  <TableHead>{t("accounting.name")}</TableHead>
-                  <TableHead className="text-right">{t("accounting.debit")}</TableHead>
-                  <TableHead className="text-right">{t("accounting.credit")}</TableHead>
-                  <TableHead className="text-right">{t("accounting.balance")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {trialBalance.rows.map(({ account, debit, credit, balance }) => (
-                  <TableRow key={account.id}>
-                    <TableCell className="font-mono">{account.code}</TableCell>
-                    <TableCell>{localizedName(account.nameI18n, account.name, locale)}</TableCell>
-                    <TableCell className="text-right">{formatCurrency(debit, "GEL", locale)}</TableCell>
-                    <TableCell className="text-right">{formatCurrency(credit, "GEL", locale)}</TableCell>
-                    <TableCell className="text-right font-medium">
-                      {formatCurrency(balance, "GEL", locale)}
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("accounting.trialBalance")}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t("accounting.code")}</TableHead>
+                    <TableHead>{t("accounting.name")}</TableHead>
+                    <TableHead className="text-right">
+                      {t("accounting.debit")}
+                    </TableHead>
+                    <TableHead className="text-right">
+                      {t("accounting.credit")}
+                    </TableHead>
+                    <TableHead className="text-right">
+                      {t("accounting.balance")}
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {trialBalance.rows.map(
+                    ({ account, debit, credit, balance }) => (
+                      <TableRow key={account.id}>
+                        <TableCell className="font-mono">
+                          {account.code}
+                        </TableCell>
+                        <TableCell>
+                          {localizedName(
+                            account.nameI18n,
+                            account.name,
+                            locale,
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {formatCurrency(debit, "GEL", locale)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {formatCurrency(credit, "GEL", locale)}
+                        </TableCell>
+                        <TableCell className="text-right font-medium">
+                          {formatCurrency(balance, "GEL", locale)}
+                        </TableCell>
+                      </TableRow>
+                    ),
+                  )}
+                  <TableRow className="font-semibold">
+                    <TableCell colSpan={2}>{t("accounting.totals")}</TableCell>
+                    <TableCell className="text-right">
+                      {formatCurrency(trialBalance.totals.debit, "GEL", locale)}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {formatCurrency(
+                        trialBalance.totals.credit,
+                        "GEL",
+                        locale,
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {formatCurrency(
+                        trialBalance.totals.difference,
+                        "GEL",
+                        locale,
+                      )}
                     </TableCell>
                   </TableRow>
-                ))}
-                <TableRow className="font-semibold">
-                  <TableCell colSpan={2}>{t("accounting.totals")}</TableCell>
-                  <TableCell className="text-right">
-                    {formatCurrency(trialBalance.totals.debit, "GEL", locale)}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    {formatCurrency(trialBalance.totals.credit, "GEL", locale)}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    {formatCurrency(trialBalance.totals.difference, "GEL", locale)}
-                  </TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
-          </div>
-        </CardContent>
-      </Card>
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
       ) : null}
 
       {sectionSet.has("accountCard") && accountCard ? (
@@ -318,19 +366,29 @@ export default async function AccountingReportsPage({
           <CardContent>
             <div className="mb-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
               <div>
-                <p className="text-[var(--color-muted-foreground)]">{t("accounting.openingBalance")}</p>
-                <p className="font-semibold">{formatCurrency(accountCard.openingBalance, "GEL", locale)}</p>
+                <p className="text-[var(--color-muted-foreground)]">
+                  {t("accounting.openingBalance")}
+                </p>
+                <p className="font-semibold">
+                  {formatCurrency(accountCard.openingBalance, "GEL", locale)}
+                </p>
               </div>
               <div>
-                <p className="text-[var(--color-muted-foreground)]">{t("accounting.periodTurnover")}</p>
+                <p className="text-[var(--color-muted-foreground)]">
+                  {t("accounting.periodTurnover")}
+                </p>
                 <p className="font-semibold">
                   {formatCurrency(accountCard.totals.debit, "GEL", locale)} /{" "}
                   {formatCurrency(accountCard.totals.credit, "GEL", locale)}
                 </p>
               </div>
               <div>
-                <p className="text-[var(--color-muted-foreground)]">{t("accounting.closingBalance")}</p>
-                <p className="font-semibold">{formatCurrency(accountCard.closingBalance, "GEL", locale)}</p>
+                <p className="text-[var(--color-muted-foreground)]">
+                  {t("accounting.closingBalance")}
+                </p>
+                <p className="font-semibold">
+                  {formatCurrency(accountCard.closingBalance, "GEL", locale)}
+                </p>
               </div>
             </div>
             <div className="overflow-x-auto">
@@ -342,42 +400,81 @@ export default async function AccountingReportsPage({
                     <TableHead>{t("accounting.sourceNumber")}</TableHead>
                     <TableHead>{t("accounting.memo")}</TableHead>
                     <TableHead>{t("accounting.currency")}</TableHead>
-                    <TableHead className="text-right">{t("accounting.exchangeRate")}</TableHead>
-                    <TableHead className="text-right">{t("accounting.foreignDebit")}</TableHead>
-                    <TableHead className="text-right">{t("accounting.foreignCredit")}</TableHead>
-                    <TableHead className="text-right">{t("accounting.baseDebit")}</TableHead>
-                    <TableHead className="text-right">{t("accounting.baseCredit")}</TableHead>
-                    <TableHead className="text-right">{t("accounting.runningBalance")}</TableHead>
+                    <TableHead className="text-right">
+                      {t("accounting.exchangeRate")}
+                    </TableHead>
+                    <TableHead className="text-right">
+                      {t("accounting.foreignDebit")}
+                    </TableHead>
+                    <TableHead className="text-right">
+                      {t("accounting.foreignCredit")}
+                    </TableHead>
+                    <TableHead className="text-right">
+                      {t("accounting.baseDebit")}
+                    </TableHead>
+                    <TableHead className="text-right">
+                      {t("accounting.baseCredit")}
+                    </TableHead>
+                    <TableHead className="text-right">
+                      {t("accounting.runningBalance")}
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {accountCard.rows.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={11} className="text-[var(--color-muted-foreground)]">
+                      <TableCell
+                        colSpan={11}
+                        className="text-[var(--color-muted-foreground)]"
+                      >
                         {t("accounting.noReportRows")}
                       </TableCell>
                     </TableRow>
                   ) : (
                     accountCard.rows.map((line) => (
                       <TableRow key={line.id}>
-                        <TableCell className="whitespace-nowrap">{formatDate(line.entry.date, locale)}</TableCell>
-                        <TableCell className="font-mono">{line.entry.entryNumber}</TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          {formatDate(line.entry.date, locale)}
+                        </TableCell>
+                        <TableCell className="font-mono">
+                          {line.entry.entryNumber}
+                        </TableCell>
                         <TableCell className="font-mono text-[var(--color-muted-foreground)]">
                           {line.entry.sourceNumber ?? "-"}
                         </TableCell>
-                        <TableCell>{line.entry.memo ?? line.description ?? "-"}</TableCell>
-                        <TableCell className="font-mono">{line.currencyCode}</TableCell>
+                        <TableCell>
+                          {line.entry.memo ?? line.description ?? "-"}
+                        </TableCell>
+                        <TableCell className="font-mono">
+                          {line.currencyCode}
+                        </TableCell>
                         <TableCell className="text-right font-mono">
                           {line.exchangeRate.toString()}
                         </TableCell>
                         <TableCell className="text-right">
-                          {formatForeignAmount(line.foreignDebit, line.currencyCode, locale)}
+                          {formatForeignAmount(
+                            line.foreignDebit,
+                            line.currencyCode,
+                            locale,
+                          )}
                         </TableCell>
                         <TableCell className="text-right">
-                          {formatForeignAmount(line.foreignCredit, line.currencyCode, locale)}
+                          {formatForeignAmount(
+                            line.foreignCredit,
+                            line.currencyCode,
+                            locale,
+                          )}
                         </TableCell>
-                        <TableCell className="text-right">{formatCurrency(line.debit.toString(), "GEL", locale)}</TableCell>
-                        <TableCell className="text-right">{formatCurrency(line.credit.toString(), "GEL", locale)}</TableCell>
+                        <TableCell className="text-right">
+                          {formatCurrency(line.debit.toString(), "GEL", locale)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {formatCurrency(
+                            line.credit.toString(),
+                            "GEL",
+                            locale,
+                          )}
+                        </TableCell>
                         <TableCell className="text-right font-medium">
                           {formatCurrency(line.runningBalance, "GEL", locale)}
                         </TableCell>
@@ -392,166 +489,253 @@ export default async function AccountingReportsPage({
       ) : null}
 
       {sectionSet.has("generalLedger") ? (
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("accounting.generalLedger")}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("accounting.date")}</TableHead>
-                  <TableHead>{t("accounting.entryNumber")}</TableHead>
-                  <TableHead>{t("accounting.sourceNumber")}</TableHead>
-                  <TableHead>{t("accounting.account")}</TableHead>
-                  <TableHead>{t("accounting.description")}</TableHead>
-                  <TableHead>{t("accounting.currency")}</TableHead>
-                  <TableHead className="text-right">{t("accounting.exchangeRate")}</TableHead>
-                  <TableHead className="text-right">{t("accounting.foreignDebit")}</TableHead>
-                  <TableHead className="text-right">{t("accounting.foreignCredit")}</TableHead>
-                  <TableHead className="text-right">{t("accounting.baseDebit")}</TableHead>
-                  <TableHead className="text-right">{t("accounting.baseCredit")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {generalLedger.rows.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={11} className="text-[var(--color-muted-foreground)]">
-                      {t("accounting.noReportRows")}
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  generalLedger.rows.map((line) => (
-                    <TableRow key={line.id}>
-                      <TableCell className="whitespace-nowrap">{formatDate(line.entry.date, locale)}</TableCell>
-                      <TableCell className="font-mono">{line.entry.entryNumber}</TableCell>
-                      <TableCell className="font-mono text-[var(--color-muted-foreground)]">
-                        {line.entry.sourceNumber ?? "-"}
-                      </TableCell>
-                      <TableCell>
-                        <span className="font-mono">{line.account.code}</span>{" "}
-                        {localizedName(line.account.nameI18n, line.account.name, locale)}
-                      </TableCell>
-                      <TableCell>{line.description ?? line.entry.memo ?? "-"}</TableCell>
-                      <TableCell className="font-mono">{line.currencyCode}</TableCell>
-                      <TableCell className="text-right font-mono">
-                        {line.exchangeRate.toString()}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {formatForeignAmount(line.foreignDebit, line.currencyCode, locale)}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {formatForeignAmount(line.foreignCredit, line.currencyCode, locale)}
-                      </TableCell>
-                      <TableCell className="text-right">{formatCurrency(line.debit.toString(), "GEL", locale)}</TableCell>
-                      <TableCell className="text-right">{formatCurrency(line.credit.toString(), "GEL", locale)}</TableCell>
-                    </TableRow>
-                  ))
-                )}
-                <TableRow className="font-semibold">
-                  <TableCell colSpan={9}>{t("accounting.totals")}</TableCell>
-                  <TableCell className="text-right">{formatCurrency(generalLedger.totals.debit, "GEL", locale)}</TableCell>
-                  <TableCell className="text-right">{formatCurrency(generalLedger.totals.credit, "GEL", locale)}</TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
-          </div>
-        </CardContent>
-      </Card>
-      ) : null}
-
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        {sectionSet.has("journalOrders") ? (
         <Card>
           <CardHeader>
-            <CardTitle>{t("accounting.journalOrderSummary")}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("accounting.sourceType")}</TableHead>
-                  <TableHead className="text-right">{t("accounting.entries")}</TableHead>
-                  <TableHead className="text-right">{t("accounting.debit")}</TableHead>
-                  <TableHead className="text-right">{t("accounting.credit")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {journalOrders.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={4} className="text-[var(--color-muted-foreground)]">
-                      {t("accounting.noReportRows")}
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  journalOrders.map((row) => (
-                    <TableRow key={row.sourceType}>
-                      <TableCell>{sourceLabel(row.sourceType)}</TableCell>
-                      <TableCell className="text-right">{row.entryCount}</TableCell>
-                      <TableCell className="text-right">{formatCurrency(row.debit, "GEL", locale)}</TableCell>
-                      <TableCell className="text-right">{formatCurrency(row.credit, "GEL", locale)}</TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-        ) : null}
-
-        {sectionSet.has("chess") ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("accounting.chessStatement")}</CardTitle>
+            <CardTitle>{t("accounting.generalLedger")}</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>{t("accounting.debitAccount")}</TableHead>
-                    {chess.creditAccounts.map((account) => (
-                      <TableHead key={account.code} className="min-w-32 text-right">
-                        {account.code}
-                      </TableHead>
-                    ))}
-                    <TableHead className="text-right">{t("accounting.totals")}</TableHead>
+                    <TableHead>{t("accounting.date")}</TableHead>
+                    <TableHead>{t("accounting.entryNumber")}</TableHead>
+                    <TableHead>{t("accounting.sourceNumber")}</TableHead>
+                    <TableHead>{t("accounting.account")}</TableHead>
+                    <TableHead>{t("accounting.description")}</TableHead>
+                    <TableHead>{t("accounting.currency")}</TableHead>
+                    <TableHead className="text-right">
+                      {t("accounting.exchangeRate")}
+                    </TableHead>
+                    <TableHead className="text-right">
+                      {t("accounting.foreignDebit")}
+                    </TableHead>
+                    <TableHead className="text-right">
+                      {t("accounting.foreignCredit")}
+                    </TableHead>
+                    <TableHead className="text-right">
+                      {t("accounting.baseDebit")}
+                    </TableHead>
+                    <TableHead className="text-right">
+                      {t("accounting.baseCredit")}
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {chess.rows.length === 0 ? (
+                  {generalLedger.rows.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={chess.creditAccounts.length + 2} className="text-[var(--color-muted-foreground)]">
+                      <TableCell
+                        colSpan={11}
+                        className="text-[var(--color-muted-foreground)]"
+                      >
                         {t("accounting.noReportRows")}
                       </TableCell>
                     </TableRow>
                   ) : (
-                    chess.rows.map((row) => (
-                      <TableRow key={row.debitAccount.code}>
-                        <TableCell>
-                          <span className="font-mono">{row.debitAccount.code}</span>{" "}
-                          {localizedName(row.debitAccount.nameI18n, row.debitAccount.name, locale)}
+                    generalLedger.rows.map((line) => (
+                      <TableRow key={line.id}>
+                        <TableCell className="whitespace-nowrap">
+                          {formatDate(line.entry.date, locale)}
                         </TableCell>
-                        {row.cells.map((cell) => (
-                          <TableCell key={cell.creditAccountCode} className="text-right">
-                            {Number(cell.amount) === 0 ? "-" : formatCurrency(cell.amount, "GEL", locale)}
-                          </TableCell>
-                        ))}
-                        <TableCell className="text-right font-semibold">
-                          {formatCurrency(row.total, "GEL", locale)}
+                        <TableCell className="font-mono">
+                          {line.entry.entryNumber}
+                        </TableCell>
+                        <TableCell className="font-mono text-[var(--color-muted-foreground)]">
+                          {line.entry.sourceNumber ?? "-"}
+                        </TableCell>
+                        <TableCell>
+                          <span className="font-mono">{line.account.code}</span>{" "}
+                          {localizedName(
+                            line.account.nameI18n,
+                            line.account.name,
+                            locale,
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          {line.description ?? line.entry.memo ?? "-"}
+                        </TableCell>
+                        <TableCell className="font-mono">
+                          {line.currencyCode}
+                        </TableCell>
+                        <TableCell className="text-right font-mono">
+                          {line.exchangeRate.toString()}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {formatForeignAmount(
+                            line.foreignDebit,
+                            line.currencyCode,
+                            locale,
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {formatForeignAmount(
+                            line.foreignCredit,
+                            line.currencyCode,
+                            locale,
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {formatCurrency(line.debit.toString(), "GEL", locale)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {formatCurrency(
+                            line.credit.toString(),
+                            "GEL",
+                            locale,
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                  <TableRow className="font-semibold">
+                    <TableCell colSpan={9}>{t("accounting.totals")}</TableCell>
+                    <TableCell className="text-right">
+                      {formatCurrency(
+                        generalLedger.totals.debit,
+                        "GEL",
+                        locale,
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {formatCurrency(
+                        generalLedger.totals.credit,
+                        "GEL",
+                        locale,
+                      )}
+                    </TableCell>
+                  </TableRow>
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        {sectionSet.has("journalOrders") ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>{t("accounting.journalOrderSummary")}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t("accounting.sourceType")}</TableHead>
+                    <TableHead className="text-right">
+                      {t("accounting.entries")}
+                    </TableHead>
+                    <TableHead className="text-right">
+                      {t("accounting.debit")}
+                    </TableHead>
+                    <TableHead className="text-right">
+                      {t("accounting.credit")}
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {journalOrders.length === 0 ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={4}
+                        className="text-[var(--color-muted-foreground)]"
+                      >
+                        {t("accounting.noReportRows")}
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    journalOrders.map((row) => (
+                      <TableRow key={row.sourceType}>
+                        <TableCell>{sourceLabel(row.sourceType)}</TableCell>
+                        <TableCell className="text-right">
+                          {row.entryCount}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {formatCurrency(row.debit, "GEL", locale)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {formatCurrency(row.credit, "GEL", locale)}
                         </TableCell>
                       </TableRow>
                     ))
                   )}
                 </TableBody>
               </Table>
-            </div>
-            <p className="mt-3 text-xs text-[var(--color-muted-foreground)]">
-              {t("accounting.chessHint")}
-            </p>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        ) : null}
+
+        {sectionSet.has("chess") ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>{t("accounting.chessStatement")}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{t("accounting.debitAccount")}</TableHead>
+                      {chess.creditAccounts.map((account) => (
+                        <TableHead
+                          key={account.code}
+                          className="min-w-32 text-right"
+                        >
+                          {account.code}
+                        </TableHead>
+                      ))}
+                      <TableHead className="text-right">
+                        {t("accounting.totals")}
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {chess.rows.length === 0 ? (
+                      <TableRow>
+                        <TableCell
+                          colSpan={chess.creditAccounts.length + 2}
+                          className="text-[var(--color-muted-foreground)]"
+                        >
+                          {t("accounting.noReportRows")}
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      chess.rows.map((row) => (
+                        <TableRow key={row.debitAccount.code}>
+                          <TableCell>
+                            <span className="font-mono">
+                              {row.debitAccount.code}
+                            </span>{" "}
+                            {localizedName(
+                              row.debitAccount.nameI18n,
+                              row.debitAccount.name,
+                              locale,
+                            )}
+                          </TableCell>
+                          {row.cells.map((cell) => (
+                            <TableCell
+                              key={cell.creditAccountCode}
+                              className="text-right"
+                            >
+                              {Number(cell.amount) === 0
+                                ? "-"
+                                : formatCurrency(cell.amount, "GEL", locale)}
+                            </TableCell>
+                          ))}
+                          <TableCell className="text-right font-semibold">
+                            {formatCurrency(row.total, "GEL", locale)}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+              <p className="mt-3 text-xs text-[var(--color-muted-foreground)]">
+                {t("accounting.chessHint")}
+              </p>
+            </CardContent>
+          </Card>
         ) : null}
       </div>
     </div>

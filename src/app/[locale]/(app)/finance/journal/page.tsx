@@ -39,7 +39,11 @@ function stringParam(value: string | string[] | undefined) {
   return typeof value === "string" ? value : undefined;
 }
 
-function localizedName(value: unknown, fallback: string, locale: string): string {
+function localizedName(
+  value: unknown,
+  fallback: string,
+  locale: string,
+): string {
   if (value && typeof value === "object" && !Array.isArray(value)) {
     const record = value as Record<string, unknown>;
     const localized = record[locale];
@@ -174,7 +178,7 @@ export default async function JournalPage({
           <form
             action={`/${locale}/finance/journal`}
             method="get"
-            className="grid gap-3 md:grid-cols-4 xl:grid-cols-6"
+            className="grid grid-cols-1 gap-3 md:grid-cols-4 xl:grid-cols-6"
           >
             <div className="flex flex-col gap-1 md:col-span-2">
               <label
@@ -235,7 +239,8 @@ export default async function JournalPage({
                 className={controlClass}
               >
                 <option value="">{t("common.all")}</option>
-                {filter.sourceType && !sourceTypes.includes(filter.sourceType) ? (
+                {filter.sourceType &&
+                !sourceTypes.includes(filter.sourceType) ? (
                   <option value={filter.sourceType}>
                     {sourceLabel(filter.sourceType)}
                   </option>
@@ -297,8 +302,12 @@ export default async function JournalPage({
               >
                 <option value="">{t("common.all")}</option>
                 {filter.currencyCode &&
-                !currencies.some((currency) => currency.code === filter.currencyCode) ? (
-                  <option value={filter.currencyCode}>{filter.currencyCode}</option>
+                !currencies.some(
+                  (currency) => currency.code === filter.currencyCode,
+                ) ? (
+                  <option value={filter.currencyCode}>
+                    {filter.currencyCode}
+                  </option>
                 ) : null}
                 {currencies.map((currency) => (
                   <option key={currency.code} value={currency.code}>
@@ -323,7 +332,8 @@ export default async function JournalPage({
                 <option value="">{t("common.all")}</option>
                 {accounts.map((account) => (
                   <option key={account.id} value={account.id}>
-                    {account.code} - {localizedName(account.nameI18n, account.name, locale)}
+                    {account.code} -{" "}
+                    {localizedName(account.nameI18n, account.name, locale)}
                   </option>
                 ))}
               </select>
@@ -433,8 +443,12 @@ export default async function JournalPage({
                       {t("accounting.exchangeRate")}
                     </TableHead>
                     <TableHead>{t("accounting.status")}</TableHead>
-                    <TableHead className="text-right">{t("accounting.debit")}</TableHead>
-                    <TableHead className="text-right">{t("accounting.credit")}</TableHead>
+                    <TableHead className="text-right">
+                      {t("accounting.debit")}
+                    </TableHead>
+                    <TableHead className="text-right">
+                      {t("accounting.credit")}
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -445,7 +459,9 @@ export default async function JournalPage({
                         <TableCell className="whitespace-nowrap text-[var(--color-muted-foreground)]">
                           {formatDate(entry.date, locale)}
                         </TableCell>
-                        <TableCell className="font-mono">{entry.entryNumber}</TableCell>
+                        <TableCell className="font-mono">
+                          {entry.entryNumber}
+                        </TableCell>
                         <TableCell>{sourceLabel(entry.sourceType)}</TableCell>
                         <TableCell className="font-mono text-[var(--color-muted-foreground)]">
                           {entry.sourceNumber ?? "-"}
@@ -459,11 +475,15 @@ export default async function JournalPage({
                               .join(" / ")}
                           </div>
                         </TableCell>
-                        <TableCell className="font-mono">{entry.currencyCode}</TableCell>
+                        <TableCell className="font-mono">
+                          {entry.currencyCode}
+                        </TableCell>
                         <TableCell className="text-right font-mono">
                           {entry.exchangeRate.toString()}
                         </TableCell>
-                        <TableCell>{t(`accounting.entryStatus.${entry.status}`)}</TableCell>
+                        <TableCell>
+                          {t(`accounting.entryStatus.${entry.status}`)}
+                        </TableCell>
                         <TableCell className="text-right">
                           {formatCurrency(totals.debit, "GEL", locale)}
                         </TableCell>
