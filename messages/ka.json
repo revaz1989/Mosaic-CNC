@@ -249,6 +249,7 @@
     "kind": "ტიპი",
     "kind_all": "ყველა ფილა",
     "kind_purchased": "შეძენილი",
+    "kind_reuse": "თავისუფალი ნარჩენები",
     "kind_remnant": "ნარჩენები",
     "showing": "ნაჩვენებია {from}–{to} / {total}",
     "details": "დეტალები",

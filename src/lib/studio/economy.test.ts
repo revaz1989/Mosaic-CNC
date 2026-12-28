@@ -73,3 +73,25 @@ it("skips unavailable thickness, missing rate and infeasible geometry", async ()
     ).best,
   ).toBeUndefined();
 });
+
+it("can prioritize old stock while retaining the cheaper comparison", async () => {
+  const r = await cheapest(
+    [slab, { ...old, cost: 300 }],
+    paths,
+    1,
+    1,
+    5,
+    2,
+    true,
+    true,
+    true,
+  );
+  expect(r.best?.sheets[0].slab.code).toBe("used");
+  expect(r.lowest?.cost).toBe(1);
+  expect(r.best?.cost).toBe(1.5);
+});
+it("uses a remnant before a new sheet for mixed batches", async () => {
+  const r = await cheapest([slab, old], paths, 3, 1, 5, 2, true, true, true);
+  expect(r.best?.sheets.map((x) => x.slab.code)).toEqual(["used", "new"]);
+  expect(r.best?.sheets.at(-1)?.plan.remaining).toHaveLength(0);
+});

@@ -25,7 +25,11 @@ export const createSlabSchema = z.object({
 export type CreateSlabInput = z.infer<typeof createSlabSchema>;
 
 // Optional slab photo (validated in the action — it's a File, not a zod field).
-export const SLAB_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+export const SLAB_IMAGE_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+] as const;
 export const SLAB_IMAGE_MAX_BYTES = 5 * 1024 * 1024; // 5 MB
 
 // Dimensions and cost are fixed at creation (they define the area/cost basis).
@@ -57,7 +61,7 @@ export const splitOffcutSchema = z.object({
 });
 export type SplitOffcutInput = z.infer<typeof splitOffcutSchema>;
 
-export const SLAB_KINDS = ["all", "purchased", "remnant"] as const;
+export const SLAB_KINDS = ["all", "purchased", "remnant", "reuse"] as const;
 
 export const slabFilterSchema = z.object({
   q: z.string().trim().max(200).optional(),

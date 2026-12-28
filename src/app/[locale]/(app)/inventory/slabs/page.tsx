@@ -1,3 +1,5 @@
+import { SlabQr } from "@/components/inventory/slab-qr";
+import { remnant } from "@/server/services/remnant";
 import { setRequestLocale, getTranslations } from "next-intl/server";
 import { Plus, Printer, Tags } from "lucide-react";
 import { Link } from "@/i18n/navigation";
@@ -78,7 +80,9 @@ export default async function SlabsPage({
   const to = Math.min(page * pageSize, total);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
-  function pageHref(targetPage: number) {
+  const ka = locale === "ka",
+    grid = sp.view !== "table";
+  function pageHref(targetPage: number, table = !grid, quick?: string) {
     const p = new URLSearchParams();
     if (filter.q) p.set("q", filter.q);
     if (filter.status) p.set("status", filter.status);
@@ -87,6 +91,17 @@ export default async function SlabsPage({
     if (filter.batch) p.set("batch", filter.batch);
     if (filter.groupId) p.set("groupId", filter.groupId);
     if (filter.kind && filter.kind !== "all") p.set("kind", filter.kind);
+
+    if (table) p.set("view", "table");
+    if (quick) {
+      p.delete("kind");
+      p.delete("status");
+      if (quick === "full") {
+        p.set("kind", "purchased");
+        p.set("status", "IN_STOCK");
+      } else if (quick === "reuse") p.set("kind", "reuse");
+      else if (quick !== "all") p.set("status", quick);
+    }
     p.set("page", String(targetPage));
     return `/inventory/slabs?${p.toString()}`;
   }
@@ -131,7 +146,7 @@ export default async function SlabsPage({
           {
             label: t("dashboard.remnantArea"),
             data: summary.remnants,
-            href: "/inventory/slabs?kind=remnant",
+            href: "/inventory/slabs?kind=reuse",
           },
         ].map(({ label, data, href }) => (
           <div key={label} className="rounded-xl border bg-white px-4 py-3">
@@ -167,6 +182,7 @@ export default async function SlabsPage({
       </div>
 
       <SlabFilters
+        table={!grid}
         materials={materials.map((m) => ({ id: m.id, name: m.name }))}
         suppliers={suppliers}
         current={{
@@ -181,6 +197,38 @@ export default async function SlabsPage({
         canExport={canExport}
       />
 
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
+          {[
+            ["all", ka ? "ყველა" : "All"],
+            ["full", ka ? "მთელი ფილები" : "Full slabs"],
+            ["reuse", ka ? "ნარჩენები" : "Remnants"],
+            ["RESERVED", ka ? "დაჯავშნილი" : "Reserved"],
+            ["CONSUMED", ka ? "ამოწურული" : "Depleted"],
+          ].map(([key, label]) => (
+            <Link
+              key={key}
+              className="rounded-full border bg-white px-4 py-2 text-sm hover:bg-accent"
+              href={pageHref(1, !grid, key)}
+            >
+              {label}
+            </Link>
+          ))}
+        </div>
+        <div className="flex gap-2">
+          {[ka ? "ბარათები" : "Cards", ka ? "ცხრილი" : "Table"].map(
+            (label, i) => (
+              <Button
+                key={label}
+                asChild
+                variant={grid === (i === 0) ? "default" : "outline"}
+              >
+                <Link href={pageHref(page, i === 1)}>{label}</Link>
+              </Button>
+            ),
+          )}
+        </div>
+      </div>
       <Card>
         <CardContent className="pt-6">
           {rows.length === 0 ? (
@@ -189,130 +237,274 @@ export default async function SlabsPage({
             </p>
           ) : (
             <>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-16">
-                      {t("inventory.photo")}
-                    </TableHead>
-                    <TableHead>{t("inventory.slabCode")}</TableHead>
-                    <TableHead>{t("inventory.material")}</TableHead>
-                    <TableHead>{t("common.status")}</TableHead>
-                    <TableHead className="text-right">
-                      {t("inventory.remainingArea")}
-                    </TableHead>
-                    {canViewCosts && (
-                      <TableHead className="text-right">
-                        {t("inventory.costPerM2")}
-                      </TableHead>
-                    )}
-                    <TableHead className="text-right">
-                      {t("common.actions")}
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {rows.map((s) => (
-                    <TableRow key={s.id}>
-                      <TableCell>
-                        {s.image ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={`/api/v1/slabs/${s.id}/image`}
-                            alt=""
-                            className="size-12 rounded border border-[var(--color-border)] object-cover"
-                            loading="lazy"
-                          />
-                        ) : (
-                          <div
-                            className="size-12 rounded bg-[var(--color-muted)]"
-                            aria-hidden
-                          />
-                        )}
-                      </TableCell>
-                      <TableCell className="font-mono">
+              {grid ? (
+                <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr))]">
+                  {rows.map((s) => {
+                    const width = Number(s.widthMm),
+                      height = Number(s.heightMm),
+                      left = Number(s.remainingUsableAreaM2),
+                      original = Number(s.originalAreaM2),
+                      used = original
+                        ? Math.min(
+                            100,
+                            Math.max(0, 100 * (1 - left / original)),
+                          )
+                        : 0;
+                    const shape = remnant(s),
+                      status = isReserved(s) ? "RESERVED" : s.status;
+
+                    return (
+                      <article
+                        key={s.id}
+                        className="overflow-hidden rounded-2xl border bg-white shadow-sm"
+                      >
                         <Link
-                          href={`/inventory/slabs/${s.id}`}
-                          className="text-[var(--color-primary)] hover:underline"
+                          href={"/inventory/slabs/" + s.id}
+                          className="block hover:bg-stone-50"
                         >
-                          {s.slabCode}
+                          <div className="relative flex h-48 items-center justify-center bg-[#eff0e7]">
+                            {s.image && (
+                              <div
+                                role="img"
+                                aria-label={s.material.name}
+                                className="absolute inset-0 bg-cover bg-center"
+                                style={{
+                                  backgroundImage:
+                                    "url(/api/v1/slabs/" + s.id + "/image)",
+                                }}
+                              />
+                            )}
+                            {(!s.image || shape) && width > 0 && height > 0 && (
+                              <svg
+                                className={
+                                  s.image
+                                    ? "absolute right-2 bottom-2 h-24 w-36 rounded bg-white/95 p-2"
+                                    : "h-36 w-4/5"
+                                }
+                                viewBox={`0 0 ${width} ${height}`}
+                              >
+                                <path
+                                  fill={shape ? "#667749" : "#c5c9b5"}
+                                  fillRule="evenodd"
+                                  d={
+                                    "M0 0H" +
+                                    width +
+                                    "V" +
+                                    height +
+                                    "H0Z" +
+                                    (shape?.holes
+                                      .map((r) => "M" + r.join("L") + "Z")
+                                      .join("") ?? "")
+                                  }
+                                />
+                              </svg>
+                            )}
+                            <span className="absolute top-3 left-3">
+                              <SlabStatusBadge
+                                status={status}
+                                label={t(`slabStatus.${status}`)}
+                              />
+                            </span>
+                          </div>
+                          <div className="space-y-2 p-4 text-sm">
+                            <div className="flex justify-between gap-2">
+                              <strong className="break-all text-lg">
+                                {s.material.name}
+                              </strong>
+                              <span>{s.slabCode}</span>
+                            </div>
+                            <p>
+                              {width || "—"} × {height || "—"} ×{" "}
+                              {s.thicknessMm?.toString() || "—"} mm
+                            </p>
+                            {(shape ||
+                              status === "PARTLY_USED" ||
+                              s.parentSlabId ||
+                              (used > 0 && left > 0)) && (
+                              <p className="text-xs">
+                                {shape
+                                  ? ka
+                                    ? "დადასტურებული კონტური"
+                                    : "Verified contour"
+                                  : used > 0
+                                    ? ka
+                                      ? "კონტური დაუდასტურებელია"
+                                      : "Unverified outline"
+                                    : t("inventory.remnant")}
+                              </p>
+                            )}
+                            <div className="flex justify-between">
+                              <span>
+                                {ka ? "გამოყენება" : "Used"} {used.toFixed(1)}%
+                              </span>
+                              <b>
+                                {left} m² {ka ? "დარჩა" : "left"}
+                              </b>
+                            </div>
+                            <div className="h-2 overflow-hidden rounded bg-[#e2e8d2]">
+                              <div
+                                className="h-full bg-[#657747]"
+                                style={{ width: used + "%" }}
+                              />
+                            </div>
+                            <p>
+                              {ka ? "მდებარეობა" : "Location"} ·{" "}
+                              {s.location || "—"}
+                            </p>
+                            {canViewCosts && (
+                              <p>
+                                {formatCurrency(
+                                  s.costPerM2.toString(),
+                                  s.currency,
+                                  locale,
+                                )}
+                                /m² ·{" "}
+                                {formatCurrency(
+                                  String(Number(s.costPerM2) * left),
+                                  s.currency,
+                                  locale,
+                                )}
+                              </p>
+                            )}
+                          </div>
                         </Link>
-                        {s.parentSlabId ? (
-                          <span
-                            className="ml-2 rounded bg-[var(--color-accent)] px-1.5 py-0.5 align-middle font-sans text-[10px] font-medium uppercase tracking-wide text-[var(--color-muted-foreground)]"
-                            title={
-                              s.parentSlab
-                                ? t("inventory.remnantOf", {
-                                    code: s.parentSlab.slabCode,
-                                  })
-                                : undefined
-                            }
-                          >
-                            {t("inventory.remnant")}
-                          </span>
-                        ) : null}
-                      </TableCell>
-                      <TableCell>
-                        {s.material.name}
-                        {s.material.color ? (
-                          <span className="text-[var(--color-muted-foreground)]">
-                            {" "}
-                            · {s.material.color}
-                          </span>
-                        ) : null}
-                      </TableCell>
-                      <TableCell>
-                        <SlabStatusBadge
-                          status={isReserved(s) ? "RESERVED" : s.status}
-                          label={t(
-                            `slabStatus.${isReserved(s) ? "RESERVED" : s.status}`,
-                          )}
-                        />
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {formatNumber(
-                          s.remainingUsableAreaM2.toString(),
-                          locale,
-                        )}{" "}
-                        m²
-                      </TableCell>
+                        <Link
+                          href={"/inventory/labels?slabIds=" + s.id}
+                          className="flex items-center justify-between border-t px-4 py-1 text-sm"
+                        >
+                          {t("inventory.printLabel")}
+                          <SlabQr value={s.barcodeValue} />
+                        </Link>
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-16">
+                        {t("inventory.photo")}
+                      </TableHead>
+                      <TableHead>{t("inventory.slabCode")}</TableHead>
+                      <TableHead>{t("inventory.material")}</TableHead>
+                      <TableHead>{t("common.status")}</TableHead>
+                      <TableHead className="text-right">
+                        {t("inventory.remainingArea")}
+                      </TableHead>
                       {canViewCosts && (
-                        <TableCell className="text-right">
-                          {formatCurrency(
-                            s.costPerM2.toString(),
-                            s.currency,
-                            locale,
+                        <TableHead className="text-right">
+                          {t("inventory.costPerM2")}
+                        </TableHead>
+                      )}
+                      <TableHead className="text-right">
+                        {t("common.actions")}
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {rows.map((s) => (
+                      <TableRow key={s.id}>
+                        <TableCell>
+                          {s.image ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={`/api/v1/slabs/${s.id}/image`}
+                              alt=""
+                              className="size-12 rounded border border-[var(--color-border)] object-cover"
+                              loading="lazy"
+                            />
+                          ) : (
+                            <div
+                              className="size-12 rounded bg-[var(--color-muted)]"
+                              aria-hidden
+                            />
                           )}
                         </TableCell>
-                      )}
-                      <TableCell>
-                        <div className="flex justify-end gap-2">
-                          <Button asChild variant="outline" size="icon">
-                            <Link
-                              href={`/inventory/labels?slabIds=${s.id}`}
-                              aria-label={`${t("inventory.printLabel")} ${s.slabCode}`}
-                              title={`${t("inventory.printLabel")} ${s.slabCode}`}
+                        <TableCell className="font-mono">
+                          <Link
+                            href={`/inventory/slabs/${s.id}`}
+                            className="text-[var(--color-primary)] hover:underline"
+                          >
+                            {s.slabCode}
+                          </Link>
+                          {s.parentSlabId ? (
+                            <span
+                              className="ml-2 rounded bg-[var(--color-accent)] px-1.5 py-0.5 align-middle font-sans text-[10px] font-medium uppercase tracking-wide text-[var(--color-muted-foreground)]"
+                              title={
+                                s.parentSlab
+                                  ? t("inventory.remnantOf", {
+                                      code: s.parentSlab.slabCode,
+                                    })
+                                  : undefined
+                              }
                             >
-                              <Printer className="size-4" />
-                              <span className="sr-only">
-                                {t("inventory.printLabel")}
-                              </span>
-                            </Link>
-                          </Button>
-                          {canDelete && !isReserved(s) ? (
-                            <DeleteButton
-                              action={deleteSlabAction}
-                              id={s.id}
-                              locale={locale}
-                              label={s.slabCode}
-                            />
+                              {t("inventory.remnant")}
+                            </span>
                           ) : null}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                        </TableCell>
+                        <TableCell>
+                          {s.material.name}
+                          {s.material.color ? (
+                            <span className="text-[var(--color-muted-foreground)]">
+                              {" "}
+                              · {s.material.color}
+                            </span>
+                          ) : null}
+                        </TableCell>
+                        <TableCell>
+                          <SlabStatusBadge
+                            status={isReserved(s) ? "RESERVED" : s.status}
+                            label={t(
+                              `slabStatus.${isReserved(s) ? "RESERVED" : s.status}`,
+                            )}
+                          />
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {formatNumber(
+                            s.remainingUsableAreaM2.toString(),
+                            locale,
+                          )}{" "}
+                          m²
+                        </TableCell>
+                        {canViewCosts && (
+                          <TableCell className="text-right">
+                            {formatCurrency(
+                              s.costPerM2.toString(),
+                              s.currency,
+                              locale,
+                            )}
+                          </TableCell>
+                        )}
+                        <TableCell>
+                          <div className="flex justify-end gap-2">
+                            <Button asChild variant="outline" size="icon">
+                              <Link
+                                href={`/inventory/labels?slabIds=${s.id}`}
+                                aria-label={`${t("inventory.printLabel")} ${s.slabCode}`}
+                                title={`${t("inventory.printLabel")} ${s.slabCode}`}
+                              >
+                                <Printer className="size-4" />
+                                <span className="sr-only">
+                                  {t("inventory.printLabel")}
+                                </span>
+                              </Link>
+                            </Button>
+                            {canDelete && !isReserved(s) ? (
+                              <DeleteButton
+                                action={deleteSlabAction}
+                                id={s.id}
+                                locale={locale}
+                                label={s.slabCode}
+                              />
+                            ) : null}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
 
               <div className="mt-4 flex items-center justify-between text-sm">
                 <span className="text-[var(--color-muted-foreground)]">

@@ -29,11 +29,13 @@ const selectClass =
 export function SlabFilters({
   materials,
   suppliers,
+  table = false,
   current,
   canExport,
 }: {
   materials: Option[];
   suppliers: Option[];
+  table?: boolean;
   current: SlabFilterValues;
   canExport: boolean;
 }) {
@@ -56,8 +58,16 @@ export function SlabFilters({
 
   function apply(overrides: SlabFilterValues) {
     const merged = { ...current, q, ...overrides };
+    if (overrides.kind === "reuse") delete merged.status;
+    else if (overrides.status && merged.kind === "reuse") delete merged.kind;
     const qs = buildQuery(merged);
-    router.push(qs ? `${pathname}?${qs}` : pathname);
+    router.push(
+      table
+        ? pathname + "?view=table&" + qs
+        : qs
+          ? `${pathname}?${qs}`
+          : pathname,
+    );
   }
 
   const exportQuery = buildQuery({ ...current, q });

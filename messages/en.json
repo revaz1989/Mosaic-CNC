@@ -249,6 +249,7 @@
     "kind": "Kind",
     "kind_all": "All slabs",
     "kind_purchased": "Purchased",
+    "kind_reuse": "Available remnants",
     "kind_remnant": "Remnants",
     "showing": "Showing {from}–{to} of {total}",
     "details": "Details",

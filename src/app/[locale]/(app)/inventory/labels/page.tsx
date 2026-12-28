@@ -1,3 +1,4 @@
+import { SlabQr } from "@/components/inventory/slab-qr";
 import { inventoryUser } from "../access";
 import { setRequestLocale, getTranslations } from "next-intl/server";
 import { getSlabsForLabels } from "@/server/services/inventory.service";
@@ -88,6 +89,7 @@ export default async function LabelsPage({
                     {formatNumber(s.widthMm.toString(), locale, 0)} x{" "}
                     {formatNumber(s.heightMm.toString(), locale, 0)} mm
                   </span>
+                  <SlabQr value={s.barcodeValue} />
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={`/api/v1/labels/slabs/${s.id}/barcode`}

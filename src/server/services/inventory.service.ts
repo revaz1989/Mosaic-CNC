@@ -1,3 +1,4 @@
+import { latestAreaChange } from "./remnant";
 import { prisma } from "@/lib/db";
 import { Decimal, areaM2, costPerM2, money, area } from "@/lib/decimal";
 import { nextSlabCode } from "@/lib/codes";
@@ -399,7 +400,12 @@ function buildWhere(filter: SlabFilterInput): Prisma.SlabWhereInput {
     where.status = filter.status;
   }
   // Remnants (offcuts) are slabs with a parent; purchased slabs have none.
-  if (filter.kind === "remnant") where.parentSlabId = { not: null };
+  if (filter.kind === "reuse" && !filter.status)
+    where.AND = [
+      AVAILABLE_STOCK,
+      { OR: [{ parentSlabId: { not: null } }, { status: "PARTLY_USED" }] },
+    ];
+  else if (filter.kind === "remnant") where.parentSlabId = { not: null };
   else if (filter.kind === "purchased") where.parentSlabId = null;
   if (filter.materialId) where.materialId = filter.materialId;
   if (filter.supplierId) where.supplierId = filter.supplierId;
@@ -410,6 +416,7 @@ function buildWhere(filter: SlabFilterInput): Prisma.SlabWhereInput {
     where.OR = [
       { slabCode: { contains: filter.q, mode: "insensitive" } },
       { barcodeValue: { contains: filter.q, mode: "insensitive" } },
+      { location: { contains: filter.q, mode: "insensitive" } },
       { notes: { contains: filter.q, mode: "insensitive" } },
       { batchCode: { contains: filter.q, mode: "insensitive" } },
       { material: { name: { contains: filter.q, mode: "insensitive" } } },
@@ -432,7 +439,7 @@ export async function listSlabs(filter: SlabFilterInput) {
   const [rows, total] = await Promise.all([
     prisma.slab.findMany({
       where,
-      include: slabListInclude,
+      include: { ...slabListInclude, movements: latestAreaChange },
       orderBy: { createdAt: "desc" },
       skip: (filter.page - 1) * filter.pageSize,
       take: filter.pageSize,
@@ -534,7 +541,10 @@ export async function getStockSummary() {
     prisma.slab.aggregate({ where: AVAILABLE_STOCK, ...totals }),
     prisma.slab.aggregate({ where: RESERVED_STOCK, ...totals }),
     prisma.slab.aggregate({
-      where: { ...AVAILABLE_STOCK, parentSlabId: { not: null } },
+      where: {
+        ...AVAILABLE_STOCK,
+        OR: [{ parentSlabId: { not: null } }, { status: "PARTLY_USED" }],
+      },
       ...totals,
     }),
   ]);

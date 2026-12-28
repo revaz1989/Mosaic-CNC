@@ -94,10 +94,25 @@ describe("production slab reservations", () => {
     expect(db.slab.aggregate.mock.calls.map(([arg]) => arg.where)).toEqual([
       AVAILABLE_STOCK,
       RESERVED_STOCK,
-      { ...AVAILABLE_STOCK, parentSlabId: { not: null } },
+      {
+        ...AVAILABLE_STOCK,
+        OR: [{ parentSlabId: { not: null } }, { status: "PARTLY_USED" }],
+      },
     ]);
   });
 
+  it("restricts reusable stock to available partial slabs and offcuts, retaining location search", async () => {
+    await listSlabs({ q: "Shelf A", kind: "reuse", page: 1, pageSize: 50 });
+    expect(db.slab.findMany.mock.calls[0][0].where).toMatchObject({
+      AND: [
+        AVAILABLE_STOCK,
+        { OR: [{ parentSlabId: { not: null } }, { status: "PARTLY_USED" }] },
+      ],
+      OR: expect.arrayContaining([
+        { location: { contains: "Shelf A", mode: "insensitive" } },
+      ]),
+    });
+  });
   it("applies search and reservation filters together", async () => {
     await listSlabs({ q: "marble", status: "RESERVED", page: 1, pageSize: 50 });
     expect(db.slab.findMany.mock.calls[0][0].where).toMatchObject({

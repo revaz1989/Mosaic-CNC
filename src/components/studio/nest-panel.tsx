@@ -65,9 +65,15 @@ export function NestPanel({
   const [code, choose] = useState(""),
     [w, W] = useState(""),
     [h, H] = useState(""),
-    [g, G] = useState("3"),
+    [bridge, B] = useState("2"),
+    [kerf, K] = useState("1"),
+    [reuse, prefer] = useState(false),
     [rotate, R] = useState(false);
 
+  const g =
+    bridge !== "" && kerf !== "" && +bridge >= 0 && +kerf >= 0
+      ? String(+(+bridge + +kerf).toFixed(6))
+      : "";
   const [plan, set] = useState<ReturnType<typeof nest> | null>(),
     [credit, C] = useState("0");
   const width = Number(w),
@@ -85,7 +91,7 @@ export function NestPanel({
     wait(true);
     report("");
     try {
-      const { best, eligible, limited } = await cheapest(
+      const { best, lowest, trials, eligible, limited } = await cheapest(
         stone.stock,
         units ?? paths,
         qty,
@@ -94,6 +100,7 @@ export function NestPanel({
         Number(g),
         rotate,
         allowRemnants,
+        allowRemnants && reuse,
       );
       if (!best) {
         report(
@@ -134,9 +141,21 @@ export function NestPanel({
       refresh((n) => n + 1);
       set(p);
       report(
-        t("Lowest cost found", "ნაპოვნი ყველაზე დაბალი ფასი") +
+        (reuse && allowRemnants
+          ? t("Remnants first", "ჯერ ნარჩენები")
+          : t("Lowest cost found", "ნაპოვნი ყველაზე დაბალი ფასი")) +
           " · " +
           money(best.cost) +
+          (lowest && lowest.cost < best.cost - 1e-8
+            ? " · " +
+              t("Lowest cost found", "ნაპოვნი მინიმუმი") +
+              " " +
+              money(lowest.cost)
+            : "") +
+          " · " +
+          trials +
+          " " +
+          t("trials", "ცდა") +
           " · " +
           best.sheets.map((x) => x.slab.code).join(" + ") +
           " · " +
@@ -321,32 +340,83 @@ export function NestPanel({
 
         <div className="ds-fields">
           <label>
-            {t("Cut spacing", "ჭრის დაშორება")} · mm
+            {t("Clear web after cut", "ჭრის შემდეგ დაშორება")} · mm
             <input
               type="number"
               min="0"
               step="any"
-              value={g}
+              value={bridge}
               onChange={(e) => {
-                G(e.target.value);
+                B(e.target.value);
+                report("");
                 set(undefined);
               }}
             />
           </label>
+          <label>
+            {t("Kerf", "ჭრის სიგანე")} · mm
+            <input
+              type="number"
+              min="0"
+              step="any"
+              value={kerf}
+              onChange={(e) => {
+                K(e.target.value);
+                set(undefined);
+                report("");
+              }}
+            />
+          </label>
+          <small>
+            {t("Total clearance", "სრული დაშორება")} · {g || "—"} mm ·{" "}
+            {t(
+              "Verify kerf and grain before cutting",
+              "ჭრამდე გადაამოწმე ჭრის სიგანე და ძარღვის მიმართულება",
+            )}
+          </small>
           <label className="ds-check">
             <input
               type="checkbox"
               checked={rotate}
               onChange={(e) => {
                 R(e.target.checked);
+                report("");
                 set(undefined);
               }}
             />
-            {t("Allow quarter turns", "90°-ით ბრუნვის დაშვება")}
+            {t(
+              "Allow quarter turns · off locks grain orientation",
+              "90° ბრუნვა · გამორთვისას მიმართულება უცვლელია",
+            )}
           </label>
         </div>
         {!pending && (
           <>
+            {!allowRemnants && (
+              <small>
+                {t(
+                  "Enable Include usable remnants for each group of this stone to compare offcuts.",
+                  "ნარჩენების შესადარებლად ამ ქვის ყველა ჯგუფში ჩართე ნარჩენების გამოყენება.",
+                )}
+              </small>
+            )}{" "}
+            {allowRemnants && (
+              <label className="ds-check">
+                <input
+                  type="checkbox"
+                  checked={reuse}
+                  onChange={(e) => {
+                    prefer(e.target.checked);
+                    report("");
+                    set(undefined);
+                  }}
+                />
+                {t(
+                  "Use remnants first, even if more expensive",
+                  "ჯერ ნარჩენები, თუნდაც უფრო ძვირი იყოს",
+                )}
+              </label>
+            )}
             <button
               type="button"
               disabled={loading || units === null || !g || Number(g) < 0}
@@ -354,12 +424,14 @@ export function NestPanel({
             >
               {busy
                 ? t("Comparing layouts…", "განლაგებების შედარება…")
-                : t("Find lowest cost", "ეკონომიური ფილის შერჩევა")}
+                : reuse && allowRemnants
+                  ? t("Plan remnants first", "ჯერ ნარჩენებზე განაწილება")
+                  : t("Find lowest cost", "ეკონომიური ფილის შერჩევა")}
             </button>
             <small>
               {t(
-                "Compares complete layouts at available slab cost before credits. Confirmed remnants win ties. Unknown shapes are skipped.",
-                "სრული წყობები შედარდება ხელმისაწვდომი ქვის ფასით, ნარჩენის გამოკლებამდე. თანაბარ ფასზე უპირატესობა ნარჩენს აქვს. უცნობი ფორმები გამოტოვებულია.",
+                "Compares full orders before offcut credits. Remnants first minimizes new slabs, then maximizes parts cut from remnants. Unknown contours are skipped.",
+                "ფასები შედარდება ნარჩენის ღირებულების გამოკლებამდე. ნარჩენების რეჟიმი ჯერ ამცირებს ახალი ფილების რაოდენობას, შემდეგ ზრდის ნარჩენიდან დაჭრილ ფართობს. უცნობი კონტურები გამოტოვებულია.",
               )}
             </small>
           </>
@@ -368,19 +440,56 @@ export function NestPanel({
         {pending && (
           <div className="ds-sub">
             {batch.map((entry, i) => (
-              <p key={i}>
-                <button onClick={() => save(entry.plan, entry.name)}>
+              <div key={entry.name + i}>
+                <button
+                  type="button"
+                  onClick={() => save(entry.plan, entry.name)}
+                >
                   {entry.name} · {entry.plan.placed.length} · DXF ↓
                 </button>{" "}
                 {entry.cost !== undefined ? money(entry.cost) : "—"}
-              </p>
+                <Yield
+                  used={entry.plan.net}
+                  area={entry.sheet.area}
+                  rate={entry.sheet.rate}
+                  currency={currency}
+                  ka={ka}
+                />
+                <details>
+                  <summary>
+                    {t("Review or adjust layout", "განლაგების ნახვა და შეცვლა")}{" "}
+                    · {entry.sheet.width} × {entry.sheet.height} mm
+                  </summary>
+                  <NestEditor
+                    ka={ka}
+                    plan={entry.plan}
+                    rotate={entry.sheet.rotate}
+                    gap={entry.sheet.gap}
+                    update={(p) =>
+                      setBatch((old) =>
+                        old.map((b, k) =>
+                          k !== i
+                            ? b
+                            : {
+                                ...b,
+                                plan: p,
+                                sheet: { ...b.sheet, moves: p.moves },
+                              },
+                        ),
+                      )
+                    }
+                  />
+                </details>
+              </div>
             ))}
             <strong>
-              {t("Remaining pieces", "დარჩენილი დეტალები")} · {pending.length}
+              {t("Remaining pieces", "დარჩენილი დეტალები")} ·{" "}
+              {plan ? plan.remaining.length : pending.length}
             </strong>
             <button
               onClick={() => {
                 setBatch([]);
+                report("");
                 set(undefined);
                 C("0");
               }}
@@ -566,18 +675,58 @@ export function NestPanel({
                   {plan.placed.length}/{plan.required} {t("pieces", "დეტალი")} ·{" "}
                   {plan.net.toFixed(4)} m²
                 </strong>
-                <p>
-                  {t("Used", "გამოყენებული")}{" "}
-                  {(
-                    100 * (holes ? plan.net / slab.area : plan.utilization)
-                  ).toFixed(2)}
-                  % · {t("Unused area", "გამოუყენებელი ფართობი")}{" "}
-                  {(
-                    100 *
-                    (1 - (holes ? plan.net / slab.area : plan.utilization))
-                  ).toFixed(2)}
-                  %
-                </p>
+                <Yield
+                  used={plan.net}
+                  area={slab.area}
+                  rate={slab.cost}
+                  currency={currency}
+                  ka={ka}
+                />
+                {batch.length > 0 && (
+                  <div className="ds-sub">
+                    <b>
+                      {t("All slabs", "ყველა ფილა")} · {batch.length + 1}
+                    </b>
+                    <p>
+                      {t("Pieces", "დეტალები")} ·{" "}
+                      {batch.reduce(
+                        (n, b) => n + b.plan.placed.length,
+                        plan.placed.length,
+                      )}{" "}
+                      / {qty * (units ?? paths).length}
+                    </p>
+                    {priced && slab.cost > 0 && (
+                      <p>
+                        {t(
+                          "Value outside parts before credits",
+                          "დეტალებს გარეთ დარჩენილი ფართობის ფასი გამოკლებამდე",
+                        )}{" "}
+                        ·{" "}
+                        {money(
+                          left * slab.cost +
+                            batch.reduce(
+                              (v, b) =>
+                                v +
+                                Math.max(0, b.sheet.area - b.plan.net) *
+                                  b.sheet.rate,
+                              0,
+                            ),
+                        )}
+                      </p>
+                    )}
+                    <Yield
+                      used={
+                        plan.net + batch.reduce((a, b) => a + b.plan.net, 0)
+                      }
+                      area={
+                        slab.area + batch.reduce((a, b) => a + b.sheet.area, 0)
+                      }
+                      rate={0}
+                      currency={currency}
+                      ka={ka}
+                    />
+                  </div>
+                )}
                 {plan.placed.length !== plan.required && (
                   <p role="alert">
                     {t(
@@ -748,5 +897,54 @@ export function NestPanel({
         )}
       </fieldset>
     </section>
+  );
+}
+
+function Yield({
+  used,
+  area,
+  rate,
+  currency,
+  ka,
+}: {
+  used: number;
+  area: number;
+  rate: number;
+  currency: string;
+  ka: boolean;
+}) {
+  const pct = area ? Math.min(100, (used / area) * 100) : 0,
+    left = Math.max(0, area - used);
+  return (
+    <span style={{ display: "grid", gap: 6, marginBlock: 10 }}>
+      <span
+        style={{
+          display: "block",
+          background: "#dfc9a6",
+          borderRadius: 8,
+          overflow: "hidden",
+        }}
+      >
+        <span
+          style={{
+            display: "block",
+            height: 10,
+            background: "#556a38",
+            width: pct + "%",
+          }}
+        />
+      </span>
+      <span>
+        {ka ? "გამოყენება" : "Used"} {pct.toFixed(1)}% ·{" "}
+        {ka ? "დეტალებს გარეთ" : "Outside parts"} {(100 - pct).toFixed(1)}% ·{" "}
+        {left.toFixed(4)} m²{" "}
+        {rate > 0 ? " · " + (left * rate).toFixed(2) + " " + currency : ""}
+      </span>
+      <small>
+        {ka
+          ? "მოიცავს ჭრის დანაკარგს და შესაძლო ნარჩენს"
+          : "Includes kerf and potentially reusable stock"}
+      </small>
+    </span>
   );
 }
