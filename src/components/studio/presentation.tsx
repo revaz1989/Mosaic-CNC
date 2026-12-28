@@ -112,7 +112,8 @@ export function Presentation({
             <hr />
             <p>
               {ka ? "მოთხოვნა" : "Requested"} {+o.requested.toFixed(5)} m² ·{" "}
-              {o.quantity} {ka ? "ფილა" : "tiles"} · {o.actual.toFixed(4)} m²
+              {o.quantity} {ka ? "ფილა" : o.quantity === 1 ? "tile" : "tiles"} ·{" "}
+              {o.actual.toFixed(4)} m²
             </p>
             <p>
               {fmt(o.tile)} / {ka ? "ფილა" : "tile"} · {fmt(o.square)} / m²

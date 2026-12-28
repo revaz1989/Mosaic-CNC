@@ -155,7 +155,7 @@ export function NestPanel({
           " · " +
           trials +
           " " +
-          t("trials", "ცდა") +
+          t(trials === 1 ? "trial" : "trials", "ცდა") +
           " · " +
           best.sheets.map((x) => x.slab.code).join(" + ") +
           " · " +

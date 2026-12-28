@@ -123,7 +123,7 @@ export function DesignLibrary({
                   <small>
                     {d.parts.reduce((s, p) => s + p.count, 0)}{" "}
                     {t("pieces", "დეტალი")} · {d.parts.length}{" "}
-                    {t("groups", "ჯგუფი")}
+                    {t(d.parts.length === 1 ? "group" : "groups", "ჯგუფი")}
                   </small>
                 )}
               </span>

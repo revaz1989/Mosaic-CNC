@@ -856,6 +856,11 @@
   grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
   gap: 14px;
 }
+.ds .ds-nesting .ds-fields > label.ds-check {
+  grid-column: 1 / -1;
+  flex-wrap: nowrap;
+  align-items: center;
+}
 .ds .ds-nesting > button {
   align-self: flex-start;
   padding: 10px 18px;

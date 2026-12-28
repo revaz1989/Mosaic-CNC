@@ -1079,7 +1079,8 @@ export function Option({
                 )}
               </strong>
               <span>
-                {result.quantity} {t("tiles", "ფილა")}
+                {result.quantity}{" "}
+                {t(result.quantity === 1 ? "tile" : "tiles", "ფილა")}
               </span>
             </div>
           ) : (

@@ -33,7 +33,7 @@ export function Summary({
           {vat > 0 ? " · " + t("incl. VAT", "დღგ-ით") : ""}
         </small>
         <span>
-          {r.quantity} {t("tiles", "ფილა")}
+          {r.quantity} {t(r.quantity === 1 ? "tile" : "tiles", "ფილა")}
         </span>
       </div>
       <strong aria-live="polite">{f(r.order.sale)}</strong>
