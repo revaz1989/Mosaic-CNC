@@ -413,3 +413,30 @@ it("shows available dimensions, applies a stock-only thickness and enables trial
   fireEvent.click(screen.getByLabelText("Enable slab nesting"));
   expect(screen.queryByText("Auto nest")).toBeNull();
 });
+it("defaults to confirmed remnants before fresh slabs and lets users opt out", () => {
+  const cat = structuredClone(catalog);
+  cat.stones[0].stock.push({
+    ...cat.stones[0].stock[0],
+    code: "USED",
+    mm: 10,
+    width: 1500,
+    height: 1500,
+    area: 2,
+    remnant: true,
+    partial: true,
+    holes: [
+      [
+        [0, 0],
+        [500, 0],
+        [500, 500],
+        [0, 500],
+      ],
+    ],
+  });
+  render(<Studio {...sales} catalog={cat} initial={reference().id} manage />);
+  fireEvent.click(screen.getByText("Apply to all"));
+  fireEvent.click(screen.getByLabelText("Enable slab nesting"));
+  expect(screen.getByText("Plan remnants first")).toBeTruthy();
+  fireEvent.click(screen.getByLabelText(/Use remnants first/));
+  expect(screen.getByText("Find lowest cost")).toBeTruthy();
+});

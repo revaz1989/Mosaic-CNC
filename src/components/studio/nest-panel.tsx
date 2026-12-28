@@ -67,7 +67,17 @@ export function NestPanel({
     [h, H] = useState(""),
     [bridge, B] = useState("2"),
     [kerf, K] = useState("1"),
-    [reuse, prefer] = useState(false),
+    [reuse, prefer] = useState(() =>
+      stone.stock.some(
+        (s) =>
+          s.code &&
+          s.mm === mm &&
+          s.remnant &&
+          s.cost > 0 &&
+          s.area > 0 &&
+          (!s.partial || s.holes?.length),
+      ),
+    ),
     [rotate, R] = useState(false);
 
   const g =

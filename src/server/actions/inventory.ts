@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { requirePermission } from "@/lib/auth/current-user";
 import { isAppError } from "@/lib/errors";
 import {
+  confirmOutline,
   createSlab,
   updateSlab,
   consumeArea,
@@ -66,7 +67,10 @@ const CREATE_SLAB_FIELDS = [
   "notes",
 ] as const;
 
-function snapshot(formData: FormData, fields: readonly string[]): Record<string, string> {
+function snapshot(
+  formData: FormData,
+  fields: readonly string[],
+): Record<string, string> {
   const out: Record<string, string> = {};
   for (const f of fields) out[f] = text(formData, f);
   return out;
@@ -108,7 +112,10 @@ export async function createSlabAction(
       if (file.size > SLAB_IMAGE_MAX_BYTES) {
         return { error: "errors.imageTooLarge", values };
       }
-      image = { data: new Uint8Array(await file.arrayBuffer()), mimeType: file.type };
+      image = {
+        data: new Uint8Array(await file.arrayBuffer()),
+        mimeType: file.type,
+      };
     }
 
     const slab = await createSlab(parsed.data, user.id, image);
@@ -148,7 +155,9 @@ export async function updateSlabAction(
 
     await updateSlab(id, parsed.data, user.id);
   } catch (error) {
-    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+    return {
+      error: isAppError(error) ? error.messageKey : "errors.internalError",
+    };
   }
 
   revalidatePath(`/${locale}/inventory/slabs/${id}`);
@@ -175,7 +184,9 @@ export async function consumeSlabAction(
 
     await consumeArea(id, parsed.data, user.id);
   } catch (error) {
-    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+    return {
+      error: isAppError(error) ? error.messageKey : "errors.internalError",
+    };
   }
 
   revalidatePath(`/${locale}/inventory/slabs/${id}`);
@@ -205,7 +216,9 @@ export async function splitOffcutAction(
     const { child } = await splitOffcut(id, parsed.data, user.id);
     childId = child.id;
   } catch (error) {
-    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+    return {
+      error: isAppError(error) ? error.messageKey : "errors.internalError",
+    };
   }
 
   revalidatePath(`/${locale}/inventory/slabs/${id}`);
@@ -226,7 +239,9 @@ export async function deleteSlabAction(
     if (!id) return { error: "errors.validationError" };
     await deleteSlab(id);
   } catch (error) {
-    return { error: isAppError(error) ? error.messageKey : "errors.internalError" };
+    return {
+      error: isAppError(error) ? error.messageKey : "errors.internalError",
+    };
   }
 
   revalidatePath(`/${locale}/inventory/slabs`);
@@ -261,4 +276,19 @@ export async function scanLookupAction(
 
   if (!foundId) return { notFound: true, code };
   redirect(`/${locale}/inventory/slabs/${foundId}`);
+}
+export async function confirmOutlineAction(
+  id: string,
+  version: number,
+  points: unknown,
+) {
+  const user = await requirePermission("SLABS_EDIT");
+  try {
+    await confirmOutline(id, version, points, user.id);
+  } catch {
+    return false;
+  }
+  revalidatePath("/[locale]/inventory/slabs", "layout");
+  revalidatePath("/[locale]/calculator", "page");
+  return true;
 }

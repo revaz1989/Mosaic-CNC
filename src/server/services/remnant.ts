@@ -5,7 +5,12 @@ import { areaOf } from "@/lib/studio/lattice";
 import type { Point } from "@/lib/studio/model";
 import { ConflictError } from "@/lib/errors";
 export const latestAreaChange = {
-  where: { areaChangeM2: { not: 0 } },
+  where: {
+    OR: [
+      { areaChangeM2: { not: 0 } },
+      { metadata: { path: ["outlineConfirmed"], equals: true } },
+    ],
+  },
   orderBy: [{ createdAt: "desc" as const }, { id: "desc" as const }],
   take: 1,
   select: { id: true, metadata: true },
@@ -14,7 +19,7 @@ const geometry = z.object({
   width: z.number(),
   height: z.number(),
   area: z.number(),
-  holes: z.array(z.array(z.tuple([z.number(), z.number()])).min(3)).min(1),
+  holes: z.array(z.array(z.tuple([z.number(), z.number()])).min(3)),
 });
 type Physical = {
   widthMm: unknown;

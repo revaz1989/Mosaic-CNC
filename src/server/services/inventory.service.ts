@@ -564,3 +564,49 @@ export async function getLatestMovements() {
     },
   });
 }
+import { exclusions } from "@/lib/studio/remnant-outline";
+import { z } from "zod";
+export async function confirmOutline(
+  id: string,
+  version: number,
+  points: unknown,
+  actorId: string,
+) {
+  const ring = z
+    .array(z.tuple([z.number().finite(), z.number().finite()]))
+    .min(3)
+    .max(512)
+    .parse(points);
+  return prisma.$transaction(async (tx) => {
+    const slab = await tx.slab.findFirst({
+      where: { id, version, ...AVAILABLE_STOCK },
+    });
+    if (!slab || (!slab.parentSlabId && slab.status !== "PARTLY_USED"))
+      throw new ConflictError();
+    const width = Number(slab.widthMm),
+      height = Number(slab.heightMm),
+      area = Number(slab.remainingUsableAreaM2);
+    const holes = exclusions(ring, width, height, area);
+    const updated = await tx.slab.updateMany({
+      where: { id, version, ...AVAILABLE_STOCK },
+      data: { version: { increment: 1 } },
+    });
+    if (updated.count !== 1) throw new ConflictError();
+    await tx.stockMovement.create({
+      data: {
+        movementType: "EDITED",
+        slabId: id,
+        actorId,
+        areaBeforeM2: slab.remainingUsableAreaM2,
+        areaAfterM2: slab.remainingUsableAreaM2,
+        areaChangeM2: 0,
+        reason: "Remnant outline confirmed",
+        metadata: {
+          outlineConfirmed: true,
+          ring,
+          remnant: { width, height, area, holes },
+        },
+      },
+    });
+  });
+}

@@ -1,3 +1,4 @@
+import { OutlineEditor } from "@/components/inventory/outline-editor";
 import { remnant } from "@/server/services/remnant";
 import { notFound } from "next/navigation";
 import { setRequestLocale, getTranslations } from "next-intl/server";
@@ -57,7 +58,12 @@ export default async function SlabDetailPage({
 
   const geometry = remnant({
     ...slab,
-    movements: slab.movements.filter((m) => Number(m.areaChangeM2) !== 0),
+    movements: slab.movements.filter(
+      (m) =>
+        Number(m.areaChangeM2) !== 0 ||
+        (m.metadata as { outlineConfirmed?: boolean } | null)
+          ?.outlineConfirmed === true,
+    ),
   });
   const reserved = isReserved(slab);
   const status = reserved ? "RESERVED" : slab.status;
@@ -311,6 +317,21 @@ export default async function SlabDetailPage({
         </Card>
       ) : null}
 
+      {canEdit &&
+        (status === "PARTLY_USED" ||
+          (status === "IN_STOCK" && slab.parentSlabId)) &&
+        Number(slab.remainingUsableAreaM2) > 0 && (
+          <OutlineEditor
+            key={slab.version}
+            id={id}
+            version={slab.version}
+            w={Number(slab.widthMm)}
+            h={Number(slab.heightMm)}
+            area={Number(slab.remainingUsableAreaM2)}
+            ka={locale === "ka"}
+            replace={!!geometry}
+          />
+        )}
       {geometry && (
         <Card>
           <CardHeader>

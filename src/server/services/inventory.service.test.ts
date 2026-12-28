@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AVAILABLE_STOCK,
   RESERVED_STOCK,
+  confirmOutline,
   consumeArea,
   deleteSlab,
   getStockSummary,
@@ -12,6 +13,7 @@ import {
 
 const db = vi.hoisted(() => ({
   slab: {
+    findFirst: vi.fn(),
     findUnique: vi.fn(),
     findMany: vi.fn(),
     count: vi.fn(),
@@ -124,5 +126,39 @@ describe("production slab reservations", () => {
       status: "PARTLY_USED",
       reservedJobId: null,
     });
+  });
+});
+it("confirms only available stock and records geometry without changing area", async () => {
+  const points = [
+    [0, 0],
+    [500, 0],
+    [500, 1000],
+    [0, 1000],
+  ];
+  db.slab.findFirst.mockResolvedValue({
+    status: "PARTLY_USED",
+    widthMm: 1000,
+    heightMm: 1000,
+    remainingUsableAreaM2: 0.5,
+  });
+  db.slab.updateMany
+    .mockResolvedValueOnce({ count: 0 })
+    .mockResolvedValueOnce({ count: 1 });
+  await expect(confirmOutline("s", 2, points, "actor")).rejects.toThrow();
+  expect(db.stockMovement.create).not.toHaveBeenCalled();
+  await confirmOutline("s", 2, points, "actor");
+  expect(db.slab.updateMany).toHaveBeenCalledWith({
+    where: { id: "s", version: 2, ...AVAILABLE_STOCK },
+    data: { version: { increment: 1 } },
+  });
+  expect(db.stockMovement.create).toHaveBeenCalledWith({
+    data: expect.objectContaining({
+      actorId: "actor",
+      areaChangeM2: 0,
+      metadata: expect.objectContaining({
+        outlineConfirmed: true,
+        ring: points,
+      }),
+    }),
   });
 });
